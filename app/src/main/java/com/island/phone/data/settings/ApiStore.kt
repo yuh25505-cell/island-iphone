@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.island.phone.net.ApiConfig
 import com.island.phone.net.ApiFormat
+import com.island.phone.net.FormatTier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -42,6 +43,7 @@ data class ApiBinding(val presetId: String, val stream: Boolean)
 
 // 每个功能自己的接口设置。presetId 表示它是从哪个预设方案来的，可以空
 // groupId 只有 MiniMax 语音用得上（GID）
+// formatTier 是用户选的「格式保障」（默认自动）；probedTier 是「测试连接」时探测到的档位，换了接口、密钥或模型就作废
 data class ApiKindConfig(
     val format: ApiFormat = ApiFormat.OPENAI,
     val baseUrl: String = "",
@@ -51,6 +53,8 @@ data class ApiKindConfig(
     val temperature: Double? = null,
     val presetId: String? = null,
     val groupId: String = "",
+    val formatTier: FormatTier = FormatTier.AUTO,
+    val probedTier: FormatTier? = null,
 )
 
 fun ApiKindConfig.toJson(): JSONObject {
@@ -63,6 +67,8 @@ fun ApiKindConfig.toJson(): JSONObject {
     temperature?.let { o.put("temperature", it) }
     presetId?.let { o.put("presetId", it) }
     if (groupId.isNotBlank()) o.put("groupId", groupId)
+    if (formatTier != FormatTier.AUTO) o.put("formatTier", formatTier.key)
+    probedTier?.let { o.put("probedTier", it.key) }
     return o
 }
 
@@ -75,6 +81,10 @@ fun kindConfigFromJson(o: JSONObject, kind: ApiKind): ApiKindConfig = ApiKindCon
     temperature = if (o.has("temperature") && !o.isNull("temperature")) o.optDouble("temperature") else null,
     presetId = o.optString("presetId").ifBlank { null },
     groupId = o.optString("groupId"),
+    formatTier = FormatTier.fromKey(o.optString("formatTier").ifBlank { null }),
+    probedTier = o.optString("probedTier").ifBlank { null }
+        ?.let { FormatTier.fromKey(it) }
+        ?.takeIf { it != FormatTier.AUTO },
 )
 
 // 预设池 + 每个功能各自的接口设置。和其他设置存在同一个文件里，跟着备份走
@@ -116,8 +126,21 @@ class ApiStore(private val context: Context) {
 
     suspend fun saveKindConfig(kind: ApiKind, config: ApiKindConfig) {
         context.settingsDataStore.edit { prefs ->
+            val previous = effective(prefs)[kind]
             val map = decodeKindConfigs(prefs[kindConfigsKey]).toMutableMap()
-            map[kind] = config
+            // 换了接口、密钥或模型，之前探测到的格式保障档位作废
+            map[kind] = config.forSaving(previous)
+            prefs[kindConfigsKey] = encodeKindConfigs(map)
+        }
+    }
+
+    // 「测试连接」探测到的档位。只在这个功能的接口、密钥、模型都没变时才记下，测试途中改了设置就不记
+    suspend fun saveProbedTier(kind: ApiKind, tier: FormatTier, basedOn: ApiKindConfig) {
+        context.settingsDataStore.edit { prefs ->
+            val current = effective(prefs)[kind] ?: return@edit
+            if (!current.sameConnection(basedOn)) return@edit
+            val map = decodeKindConfigs(prefs[kindConfigsKey]).toMutableMap()
+            map[kind] = current.copy(probedTier = tier.takeIf { it != FormatTier.AUTO })
             prefs[kindConfigsKey] = encodeKindConfigs(map)
         }
     }
@@ -159,7 +182,7 @@ class ApiStore(private val context: Context) {
         }
     }
 
-    // 其他功能要调用接口时，从这里拿到可直接使用的配置
+    // 其他功能要调用接口时，从这里拿到可直接使用的配置（格式保障档位已经算成具体的一档）
     suspend fun configFor(kind: ApiKind): ApiConfig? {
         val cfg = effective(context.settingsDataStore.data.first())[kind] ?: return null
         return ApiConfig(
@@ -170,6 +193,7 @@ class ApiStore(private val context: Context) {
             stream = cfg.stream,
             temperature = cfg.temperature,
             groupId = cfg.groupId.trim(),
+            formatTier = if (kind.chatLike) cfg.resolvedTier() else FormatTier.PLAIN,
         )
     }
 

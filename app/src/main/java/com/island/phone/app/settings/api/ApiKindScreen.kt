@@ -27,15 +27,20 @@ import com.island.phone.data.settings.ApiPreset
 import com.island.phone.data.settings.ApiStore
 import com.island.phone.data.settings.OfficialApis
 import com.island.phone.data.settings.endpoint
+import com.island.phone.data.settings.tierValueText
 import com.island.phone.net.ApiConfig
 import com.island.phone.net.ApiErrorKind
 import com.island.phone.net.ApiException
 import com.island.phone.net.ApiFormat
 import com.island.phone.net.ApiProbe
 import com.island.phone.net.ChatClient
+import com.island.phone.net.FormatProbe
+import com.island.phone.net.FormatTier
+import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
 import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosAlertDialog
+import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosFormDialog
 import com.island.phone.ui.dialog.IosToast
 import com.island.phone.ui.dialog.SheetAction
@@ -66,6 +71,7 @@ fun ApiKindScreen(
     var presetSheet by remember { mutableStateOf(false) }
     var officialSheet by remember { mutableStateOf(false) }
     var formatSheet by remember { mutableStateOf(false) }
+    var tierDialog by remember { mutableStateOf(false) }
     var clearSheet by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(KindField.URL) }
     var dialogOn by remember { mutableStateOf(false) }
@@ -121,7 +127,21 @@ fun ApiKindScreen(
                 }
                 if (error == null) {
                     resultTitle = "连接成功"
-                    resultMessage = if (kind.chatLike) "" else "服务器可以连上，密钥没有被拒绝"
+                    resultMessage = if (kind.chatLike) {
+                        // 连上了再顺带探测格式保障档位，结果记在这个功能上
+                        val probed = try {
+                            FormatProbe.probe(config)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            FormatTier.PLAIN
+                        }
+                        store.saveProbedTier(kind, probed, cfg)
+                        val used = if (cfg.formatTier != FormatTier.AUTO) cfg.formatTier else probed
+                        "格式保障：第 ${used.level} 档"
+                    } else {
+                        "服务器可以连上，密钥没有被拒绝"
+                    }
                 } else {
                     resultTitle = "连接失败"
                     resultMessage = describeApiError(error)
@@ -172,6 +192,9 @@ fun ApiKindScreen(
             SettingsGap()
             SettingsGroup {
                 SettingsRow(title = "格式", value = formatLabel(cfg.format)) { formatSheet = true }
+                if (kind.chatLike) {
+                    SettingsRow(title = "格式保障", value = cfg.tierValueText()) { tierDialog = true }
+                }
                 SettingsRow(
                     title = "接口地址",
                     value = if (cfg.baseUrl.isBlank()) {
@@ -315,6 +338,19 @@ fun ApiKindScreen(
             },
             cancelText = "取消",
             onDismiss = { formatSheet = false },
+        )
+
+        IosChoiceDialog(
+            visible = tierDialog,
+            title = "格式保障",
+            items = FormatTier.values().map { t ->
+                ChoiceItem(title = t.label, selected = cfg.formatTier == t) {
+                    tierDialog = false
+                    save(cfg.copy(formatTier = t))
+                }
+            },
+            cancelText = "取消",
+            onDismiss = { tierDialog = false },
         )
 
         IosActionSheet(
