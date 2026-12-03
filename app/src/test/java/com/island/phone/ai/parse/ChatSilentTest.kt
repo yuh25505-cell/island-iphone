@@ -44,9 +44,14 @@ class ChatSilentTest {
     }
 
     @Test
-    fun emptyArrayStillMeansNotSendingInProactiveChat() {
-        val r = ChatArrayParser.parse("[]", priv(ChatScene.PROACTIVE))
-        assertTrue(messages(r).isEmpty())
+    fun emptyArrayInOtherScenesIsAlsoAFailure() {
+        assertEquals(FailReason.EMPTY, failReason(ChatArrayParser.parse("[]", priv(ChatScene.PROACTIVE))))
+    }
+
+    @Test
+    fun silentTypeIsNotAcceptedInOtherScenes() {
+        val r = ChatArrayParser.parse("""[{"type":"silent","thought":"先不回"}]""", priv(ChatScene.PROACTIVE))
+        assertTrue(r is ParseOutcome.Failed || messages(r).none { it is SilentRead })
     }
 
     @Test
