@@ -23,6 +23,7 @@ enum class BgFreq(val key: String, val label: String) {
 private val notifyDoneKey = booleanPreferencesKey("notify_done")
 private val bgActiveKey = booleanPreferencesKey("bg_active")
 private val bgFreqKey = stringPreferencesKey("bg_active_freq")
+private val saveRawRepliesKey = booleanPreferencesKey("save_raw_replies")
 
 // 系统设置里的开关。和其他设置存在同一个文件里，跟着备份走
 class SystemPrefsStore(private val context: Context) {
@@ -32,6 +33,8 @@ class SystemPrefsStore(private val context: Context) {
     val bgActive: Flow<Boolean> = context.settingsDataStore.data.map { it[bgActiveKey] ?: false }
 
     val bgFreq: Flow<BgFreq> = context.settingsDataStore.data.map { BgFreq.fromKey(it[bgFreqKey]) }
+
+    val saveRawReplies: Flow<Boolean> = context.settingsDataStore.data.map { it[saveRawRepliesKey] ?: false }
 
     suspend fun setNotifyDone(on: Boolean) {
         context.settingsDataStore.edit { it[notifyDoneKey] = on }
@@ -45,10 +48,19 @@ class SystemPrefsStore(private val context: Context) {
         context.settingsDataStore.edit { it[bgFreqKey] = freq.key }
     }
 
+    suspend fun setSaveRawReplies(on: Boolean) {
+        context.settingsDataStore.edit { it[saveRawRepliesKey] = on }
+    }
+
     companion object {
         // 发通知前同步读一次开关，数据很小，不会卡
         fun notifyDoneEnabled(context: Context): Boolean = runBlocking {
             context.settingsDataStore.data.first()[notifyDoneKey] ?: true
+        }
+
+        // 保存回复前同步读一次开关，在后台线程里调用
+        fun saveRawRepliesEnabled(context: Context): Boolean = runBlocking {
+            context.settingsDataStore.data.first()[saveRawRepliesKey] ?: false
         }
     }
 }

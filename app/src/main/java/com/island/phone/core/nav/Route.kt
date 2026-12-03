@@ -17,6 +17,7 @@ sealed interface Route {
     data object SystemBackground : Route
     data object SystemBackup : Route
     data object SystemStorage : Route
+    data object SystemDeveloper : Route
     data object Appearance : Route
     data object AppearanceWallpaper : Route
     data object AppearanceLockWallpaper : Route

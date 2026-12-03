@@ -17,18 +17,26 @@ import java.net.UnknownHostException
 class ChatClient(
     private val client: OkHttpClient = HttpClients.shared,
     private val defaultRetries: Int = 2,
+    // 每次成功拿到完整回复后调用一次（开发者开关用来保存原始回复）
+    private val onReply: (suspend (ApiConfig, String) -> Unit)? = null,
 ) {
 
     fun chat(
         config: ApiConfig,
         request: ChatRequest,
         maxRetries: Int = defaultRetries,
+        record: Boolean = true,
     ): Flow<ChatEvent> = flow {
         val effective = mergeTemperature(config, request)
         var attempt = 0
         while (true) {
+            val text = StringBuilder()
             try {
-                attemptOnce(config, effective).collect { emit(it) }
+                attemptOnce(config, effective).collect {
+                    if (it is ChatEvent.Delta) text.append(it.text)
+                    emit(it)
+                }
+                if (record) onReply?.invoke(config, text.toString())
                 return@flow
             } catch (e: ApiException) {
                 if (!e.kind.retryable || attempt >= maxRetries) throw e
@@ -44,6 +52,7 @@ class ChatClient(
             config = config,
             request = ChatRequest(messages = listOf(ChatMessage(ChatRole.USER, "hi"))),
             maxRetries = 0,
+            record = false,
         ).collect { }
         null
     } catch (e: ApiException) {
