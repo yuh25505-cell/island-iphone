@@ -1,7 +1,7 @@
 package com.island.phone.ai.parse
 
 // 已读不回：TA 看了消息但没有回，同时必须交出一段内心活动（在想什么，或者此刻在做什么）。
-// 只有私聊和群聊用，其他场景没有已读不回。写法：{"type":"silent","thought":"内心活动"}，群聊再带 from。
+// 只有私聊和群聊用，其他场景没有已读不回，也不接受空数组。写法：{"type":"silent","thought":"内心活动"}，群聊再带 from。
 // 纯文字进、结构出，不碰界面和数据库。
 
 // 内部统一形式。thought 一定不是空的
@@ -11,7 +11,7 @@ internal object ChatSilent {
     // 模型可能写成中文或别的叫法
     private val names = setOf("silent", "已读不回", "看了不回", "已读", "seen", "left_on_read")
 
-    // 只有私聊和群聊有已读不回。主动发消息、查岗、一起听歌里没有，写 [] 也算失败
+    // 只有私聊和群聊有已读不回
     fun allowedIn(scene: ChatScene): Boolean = scene == ChatScene.PRIVATE || scene == ChatScene.GROUP
 
     fun isSilent(item: JsonValue): Boolean {

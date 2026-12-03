@@ -6,11 +6,10 @@ package com.island.phone.ai.parse
 // 结果怎么看：
 // · Ok，里面有消息：照常显示；
 // · Ok，里面只有一个 SilentRead：私聊或群聊里 TA 已读不回，带着内心活动；
-// · Failed：这一次请求失败（空回复、整段拒绝、整段解析失败、每一项都被丢掉），交给降级和重试。
-//   空回复不当作「看了不回」。
-//   私聊和群聊里写了 []、或者写了没有内心活动的已读不回，原因是 NO_THOUGHT：TA 已读不回就必须有内心活动，
-//   不能调用了模型却什么都没返回。
-//   其余场景（主动发消息、查岗被发现之后、音乐一起听）没有已读不回，写 [] 同样算失败（EMPTY），必须有内容。
+// · Failed：这一次请求失败（空回复、整段拒绝、整段解析失败、每一项都被丢掉、空数组），交给降级和重试。
+//   空数组 [] 在任何场景都不算有效回复：
+//   私聊和群聊里 TA 不回，必须写带内心活动的已读不回，原因是 NO_THOUGHT；
+//   其余场景（主动发消息、查岗被发现之后、音乐一起听）没有已读不回，必须发出消息，原因是 EMPTY。
 object ChatArrayParser {
 
     fun parse(raw: String, ctx: ChatContext): ParseOutcome<List<ChatMessage>> {
@@ -45,10 +44,12 @@ object ChatArrayParser {
         val needThought = ChatSilent.allowedIn(ctx.scene)
 
         if (items.isEmpty()) {
-            // 私聊、群聊里已读不回必须带内心活动，光写 [] 不行
-            if (needThought) return ParseOutcome.Failed(FailReason.NO_THOUGHT, "写了 []，没有内心活动")
-            // 其余场景没有已读不回，[] 也不行
-            return ParseOutcome.Failed(FailReason.EMPTY, "写了 []，这个场景必须有内容")
+            // 私聊、群聊：不回必须写带内心活动的已读不回；其余场景：必须发消息。空数组都不行
+            return if (needThought) {
+                ParseOutcome.Failed(FailReason.NO_THOUGHT, "写了空数组，没有内心活动")
+            } else {
+                ParseOutcome.Failed(FailReason.EMPTY, "写了空数组，这个场景必须发消息")
+            }
         }
 
         val out = ArrayList<ChatMessage>()
