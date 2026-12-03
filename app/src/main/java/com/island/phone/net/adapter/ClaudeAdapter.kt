@@ -8,6 +8,8 @@ import com.island.phone.net.ApiFormat
 import com.island.phone.net.ChatEvent
 import com.island.phone.net.ChatRequest
 import com.island.phone.net.ChatRole
+import com.island.phone.net.FormatTier
+import com.island.phone.net.activeTier
 import com.island.phone.net.buildPost
 import com.island.phone.net.completeChatUrl
 import com.island.phone.net.errorFromJson
@@ -48,6 +50,17 @@ internal class ClaudeAdapter : ApiAdapter {
         if (systemText.isNotEmpty()) body.put("system", systemText)
         request.temperature?.let { body.put("temperature", it) }
 
+        // 格式保障：第 1 档用工具调用加强制选中。Claude 没有「只保证 JSON」的开关，第 2 档不处理
+        val structure = request.structure
+        if (structure != null && config.activeTier(request) == FormatTier.STRUCTURED) {
+            val tool = JSONObject()
+                .put("name", TOOL_NAME)
+                .put("description", "Return the result in the required structure.")
+                .put("input_schema", JSONObject(structure.schema))
+            body.put("tools", JSONArray().put(tool))
+            body.put("tool_choice", JSONObject().put("type", "tool").put("name", TOOL_NAME))
+        }
+
         val headers = linkedMapOf(
             "x-api-key" to config.apiKey,
             "Authorization" to "Bearer ${config.apiKey}",
@@ -69,12 +82,14 @@ internal class ClaudeAdapter : ApiAdapter {
         errorFromJson(json)?.let { throw it }
         return when (type) {
             "content_block_delta" -> {
-                val delta = json.optJSONObject("delta")
-                if (delta?.textOrNull("type") == "text_delta") {
-                    delta.textOrNull("text")?.let { listOf(ChatEvent.Delta(it)) } ?: emptyList()
-                } else {
-                    emptyList()
+                val delta = json.optJSONObject("delta") ?: return emptyList()
+                // 工具调用的结果是一段一段的 JSON 文字，和普通文字一样收起来
+                val piece = when (delta.textOrNull("type")) {
+                    "text_delta" -> delta.textOrNull("text")
+                    "input_json_delta" -> delta.textOrNull("partial_json")
+                    else -> null
                 }
+                if (piece != null) listOf(ChatEvent.Delta(piece)) else emptyList()
             }
             "message_delta" -> {
                 json.optJSONObject("delta")?.textOrNull("stop_reason")
@@ -96,8 +111,10 @@ internal class ClaudeAdapter : ApiAdapter {
         if (blocks != null) {
             for (i in 0 until blocks.length()) {
                 val block = blocks.optJSONObject(i) ?: continue
-                if (block.textOrNull("type") == "text") {
-                    block.textOrNull("text")?.let { text.append(it) }
+                when (block.textOrNull("type")) {
+                    "text" -> block.textOrNull("text")?.let { text.append(it) }
+                    "tool_use" -> block.optJSONObject("input")?.let { text.append(it.toString()) }
+                    else -> Unit
                 }
             }
         }
@@ -109,5 +126,6 @@ internal class ClaudeAdapter : ApiAdapter {
 
     private companion object {
         const val DEFAULT_MAX_TOKENS = 4096
+        const val TOOL_NAME = "reply"
     }
 }

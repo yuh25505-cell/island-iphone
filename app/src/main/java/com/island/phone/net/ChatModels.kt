@@ -11,6 +11,8 @@ data class ChatRequest(
     val system: String? = null,
     val temperature: Double? = null,
     val maxTokens: Int? = null,
+    // 要求模型按这个结构输出。空表示不要求；有的话按 ApiConfig.formatTier 决定怎么交给接口
+    val structure: OutputStructure? = null,
 )
 
 data class ApiConfig(
@@ -22,6 +24,8 @@ data class ApiConfig(
     val extraHeaders: Map<String, String> = emptyMap(),
     val temperature: Double? = null,
     val groupId: String = "",
+    // 这个接口现在真正用的格式保障档位（自动已经算成具体的一档）
+    val formatTier: FormatTier = FormatTier.PLAIN,
 )
 
 sealed interface ChatEvent {

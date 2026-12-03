@@ -8,6 +8,8 @@ import com.island.phone.net.ApiFormat
 import com.island.phone.net.ChatEvent
 import com.island.phone.net.ChatRequest
 import com.island.phone.net.ChatRole
+import com.island.phone.net.FormatTier
+import com.island.phone.net.activeTier
 import com.island.phone.net.buildPost
 import com.island.phone.net.completeChatUrl
 import com.island.phone.net.errorFromJson
@@ -42,12 +44,20 @@ internal class GeminiAdapter : ApiAdapter {
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText))),
             )
         }
-        if (request.temperature != null || request.maxTokens != null) {
-            val generation = JSONObject()
-            request.temperature?.let { generation.put("temperature", it) }
-            request.maxTokens?.let { generation.put("maxOutputTokens", it) }
-            body.put("generationConfig", generation)
+        val generation = JSONObject()
+        request.temperature?.let { generation.put("temperature", it) }
+        request.maxTokens?.let { generation.put("maxOutputTokens", it) }
+        // 格式保障：第 1 档交出结构，第 2 档只要求输出 JSON
+        val structure = request.structure
+        when (config.activeTier(request)) {
+            FormatTier.STRUCTURED -> if (structure != null) {
+                generation.put("responseMimeType", "application/json")
+                generation.put("responseSchema", JSONObject(structure.schema))
+            }
+            FormatTier.JSON_MODE -> generation.put("responseMimeType", "application/json")
+            else -> Unit
         }
+        if (generation.length() > 0) body.put("generationConfig", generation)
 
         val headers = linkedMapOf("x-goog-api-key" to config.apiKey)
         headers.putAll(config.extraHeaders)

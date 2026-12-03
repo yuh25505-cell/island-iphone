@@ -5,6 +5,8 @@ import com.island.phone.net.ApiConfig
 import com.island.phone.net.ApiFormat
 import com.island.phone.net.ChatEvent
 import com.island.phone.net.ChatRequest
+import com.island.phone.net.FormatTier
+import com.island.phone.net.activeTier
 import com.island.phone.net.buildPost
 import com.island.phone.net.completeChatUrl
 import com.island.phone.net.errorFromJson
@@ -31,6 +33,17 @@ internal class OpenAiAdapter : ApiAdapter {
             .put("stream", stream)
         request.temperature?.let { body.put("temperature", it) }
         request.maxTokens?.let { body.put("max_tokens", it) }
+
+        // 格式保障：第 1 档把结构交给接口，第 2 档只打开「保证 JSON」的开关
+        val structure = request.structure
+        when (config.activeTier(request)) {
+            FormatTier.STRUCTURED -> if (structure != null) {
+                val schema = JSONObject().put("name", structure.name).put("schema", JSONObject(structure.schema))
+                body.put("response_format", JSONObject().put("type", "json_schema").put("json_schema", schema))
+            }
+            FormatTier.JSON_MODE -> body.put("response_format", JSONObject().put("type", "json_object"))
+            else -> Unit
+        }
 
         val headers = linkedMapOf(
             "Authorization" to "Bearer ${config.apiKey}",
