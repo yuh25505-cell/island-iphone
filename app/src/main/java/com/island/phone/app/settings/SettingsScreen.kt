@@ -67,6 +67,7 @@ fun SettingsScreen(
     onOpenBackground: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenStorage: () -> Unit,
+    onOpenDeveloper: () -> Unit,
 ) {
     val colors = IslandTheme.colors
     val context = LocalContext.current.applicationContext
@@ -131,6 +132,16 @@ fun SettingsScreen(
                     tint = colors.gray,
                     divider = false,
                     onClick = onOpenStorage,
+                )
+            }
+            SettingsGap()
+            SettingsGroup {
+                SettingsRow(
+                    title = "开发者",
+                    glyph = SettingsGlyph.GEAR,
+                    tint = colors.gray,
+                    divider = false,
+                    onClick = onOpenDeveloper,
                 )
             }
             SettingsGap()

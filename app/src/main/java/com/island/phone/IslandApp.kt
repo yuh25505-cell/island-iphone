@@ -30,6 +30,7 @@ import com.island.phone.app.settings.prompt.PromptPresetEditScreen
 import com.island.phone.app.settings.prompt.PromptPresetsScreen
 import com.island.phone.app.settings.system.BackgroundActivityScreen
 import com.island.phone.app.settings.system.BackupScreen
+import com.island.phone.app.settings.system.DeveloperScreen
 import com.island.phone.app.settings.system.RingtoneScreen
 import com.island.phone.app.settings.system.StorageScreen
 import com.island.phone.app.settings.system.SystemNotifyScreen
@@ -73,6 +74,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onOpenBackground = { navigator.push(Route.SystemBackground) },
                     onOpenBackup = { navigator.push(Route.SystemBackup) },
                     onOpenStorage = { navigator.push(Route.SystemStorage) },
+                    onOpenDeveloper = { navigator.push(Route.SystemDeveloper) },
                 )
                 Route.Appearance -> AppearanceScreen(
                     mode = mode,
@@ -135,6 +137,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                 Route.SystemBackground -> BackgroundActivityScreen(onBack = { navigator.pop() })
                 Route.SystemBackup -> BackupScreen(onBack = { navigator.pop() })
                 Route.SystemStorage -> StorageScreen(onBack = { navigator.pop() })
+                Route.SystemDeveloper -> DeveloperScreen(onBack = { navigator.pop() })
             }
         }
         if (locked) {
