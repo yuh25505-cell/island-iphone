@@ -38,6 +38,7 @@ import com.island.phone.data.settings.ApiKind
 import com.island.phone.data.settings.ApiKindConfig
 import com.island.phone.data.settings.ApiStore
 import com.island.phone.data.settings.SettingsStore
+import com.island.phone.data.settings.SystemPrefsStore
 import com.island.phone.system.restartApp
 import com.island.phone.system.storage.StorageTools
 import com.island.phone.ui.dialog.IosActionSheet
@@ -73,9 +74,11 @@ fun SettingsScreen(
     val context = LocalContext.current.applicationContext
     val store = remember { SettingsStore(context) }
     val apiStore = remember { ApiStore(context) }
+    val prefsStore = remember { SystemPrefsStore(context) }
     val scope = rememberCoroutineScope()
     val name by store.userName.collectAsState(initial = remember { runBlocking { store.userName.first() } })
     val avatar by store.userAvatar.collectAsState(initial = remember { runBlocking { store.userAvatar.first() } })
+    val autoRetry by prefsStore.autoRetry.collectAsState(initial = true)
     val configs by rememberApiKindConfigs(apiStore)
     var warnSheet by remember { mutableStateOf(false) }
     var confirmSheet by remember { mutableStateOf(false) }
@@ -100,6 +103,12 @@ fun SettingsScreen(
                         divider = index < kinds.lastIndex,
                         onClick = { onOpenKind(kind.key) },
                     )
+                }
+            }
+            SettingsGap()
+            SettingsGroup {
+                SettingsSwitchRow(title = "自动重试", checked = autoRetry, divider = false) { v ->
+                    scope.launch { prefsStore.setAutoRetry(v) }
                 }
             }
             SettingsGap()
