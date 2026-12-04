@@ -24,6 +24,7 @@ private val notifyDoneKey = booleanPreferencesKey("notify_done")
 private val bgActiveKey = booleanPreferencesKey("bg_active")
 private val bgFreqKey = stringPreferencesKey("bg_active_freq")
 private val saveRawRepliesKey = booleanPreferencesKey("save_raw_replies")
+private val autoRetryKey = booleanPreferencesKey("auto_retry")
 
 // 系统设置里的开关。和其他设置存在同一个文件里，跟着备份走
 class SystemPrefsStore(private val context: Context) {
@@ -35,6 +36,9 @@ class SystemPrefsStore(private val context: Context) {
     val bgFreq: Flow<BgFreq> = context.settingsDataStore.data.map { BgFreq.fromKey(it[bgFreqKey]) }
 
     val saveRawReplies: Flow<Boolean> = context.settingsDataStore.data.map { it[saveRawRepliesKey] ?: false }
+
+    // 模型回复失败（空回、认不出格式）时，是否自动重新生成。默认开；关了就停下来，让用户手动重新生成
+    val autoRetry: Flow<Boolean> = context.settingsDataStore.data.map { it[autoRetryKey] ?: true }
 
     suspend fun setNotifyDone(on: Boolean) {
         context.settingsDataStore.edit { it[notifyDoneKey] = on }
@@ -52,6 +56,10 @@ class SystemPrefsStore(private val context: Context) {
         context.settingsDataStore.edit { it[saveRawRepliesKey] = on }
     }
 
+    suspend fun setAutoRetry(on: Boolean) {
+        context.settingsDataStore.edit { it[autoRetryKey] = on }
+    }
+
     companion object {
         // 发通知前同步读一次开关，数据很小，不会卡
         fun notifyDoneEnabled(context: Context): Boolean = runBlocking {
@@ -61,6 +69,11 @@ class SystemPrefsStore(private val context: Context) {
         // 保存回复前同步读一次开关，在后台线程里调用
         fun saveRawRepliesEnabled(context: Context): Boolean = runBlocking {
             context.settingsDataStore.data.first()[saveRawRepliesKey] ?: false
+        }
+
+        // 回复失败后决定要不要自动重试前，同步读一次开关，在后台线程里调用
+        fun autoRetryEnabled(context: Context): Boolean = runBlocking {
+            context.settingsDataStore.data.first()[autoRetryKey] ?: true
         }
     }
 }
