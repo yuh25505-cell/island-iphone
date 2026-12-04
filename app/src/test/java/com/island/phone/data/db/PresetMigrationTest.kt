@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 模拟从旧版（第 1 版，只有聊天消息表）一路升级到第 4 版，再验证预设相关的表能用。
+// 模拟从旧版（第 1 版，只有聊天消息表）一路升级到第 5 版，再验证预设相关的表能用。
 // 打开数据库时 Room 会自己把迁移后的表结构和实体对一遍，对不上就会报错，所以这个测试同时检查了「迁移语句和实体一致」。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -119,7 +119,7 @@ class PresetMigrationTest {
     @Test
     fun oldMessagesAreKeptAfterUpgrade() {
         val database = openMigrated(messageCount = 1000)
-        assertEquals(4, DB_VERSION)
+        assertEquals(5, DB_VERSION)
         val total = runBlocking { database.messageDao().countByChar(1) }
         assertEquals(1000, total)
     }
