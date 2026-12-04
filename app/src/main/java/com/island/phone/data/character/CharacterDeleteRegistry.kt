@@ -1,0 +1,48 @@
+package com.island.phone.data.character
+
+import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.memory.MemoryOwnerScope
+import com.island.phone.data.db.preset.MountOwner
+
+// 一项「删除角色时要一起清掉的东西」。describe 是给用户看的一句话，删除确认弹窗里的清单由它拼出来
+class CharacterCleanup(
+    val key: String,
+    val describe: String,
+    val run: suspend (characterId: Long) -> Unit,
+)
+
+// 角色删除清理登记处。
+// 以后每个带角色数据的模块（聊天、世界书、相册、日历……）在自己的小步里往这里登记一项清理；
+// 删除角色时按登记顺序依次执行，和删除角色本身在同一个事务里，任何一项失败整体回滚。
+class CharacterDeleteRegistry {
+    private val items = LinkedHashMap<String, CharacterCleanup>()
+
+    // 同一个 key 再登记会覆盖旧的
+    fun register(key: String, describe: String, run: suspend (characterId: Long) -> Unit) {
+        items[key] = CharacterCleanup(key, describe, run)
+    }
+
+    // 删除确认弹窗里「会一起删掉」的清单
+    fun descriptions(): List<String> = items.values.map { it.describe }
+
+    suspend fun cleanAll(characterId: Long) {
+        items.values.toList().forEach { it.run(characterId) }
+    }
+}
+
+// 现在已经有数据表的模块的清理。新模块做的时候在这里加一行，或者在自己的代码里调 register
+object CharacterCleanups {
+    // 记忆总结进度的来源键以「来源:角色ID:」开头；P6 定下新来源时往这里补
+    val WATERMARK_SOURCES = listOf("chat", "meet", "dream")
+
+    fun registerBuiltIn(registry: CharacterDeleteRegistry, db: IslandDatabase) {
+        registry.register("memory", "TA 的全部记忆（含向量、来源、总结、授权）") { id ->
+            WATERMARK_SOURCES.forEach { source ->
+                db.memoryDao().deleteOwnerData(MemoryOwnerScope.CHARACTER, id, "$source:$id:")
+            }
+        }
+        registry.register("worldbook_mounts", "TA 在各个场景里的世界书挂载") { id ->
+            db.presetDao().deleteMountsOfOwner(MountOwner.CHARACTER, id)
+        }
+    }
+}

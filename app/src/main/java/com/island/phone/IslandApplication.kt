@@ -1,6 +1,10 @@
 package com.island.phone
 
 import android.app.Application
+import com.island.phone.data.character.CharacterCleanups
+import com.island.phone.data.character.CharacterDeleteRegistry
+import com.island.phone.data.character.CharacterRepository
+import com.island.phone.data.character.PersonaRepository
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.preset.PresetMigrator
 import com.island.phone.data.repo.MessageRepository
@@ -31,6 +35,15 @@ class IslandApplication : Application() {
     val presetMigrator: PresetMigrator by lazy {
         PresetMigrator(this, database.presetMigrationDao()) { backupManager.autoBackup() != null }
     }
+
+    // 删除角色时要一起清掉的东西都登记在这里，先登记记忆和世界书挂载，后面各模块自己再加
+    val characterDeleteRegistry: CharacterDeleteRegistry by lazy {
+        CharacterDeleteRegistry().also { CharacterCleanups.registerBuiltIn(it, database) }
+    }
+    val characterRepository: CharacterRepository by lazy {
+        CharacterRepository(database, characterDeleteRegistry)
+    }
+    val personaRepository: PersonaRepository by lazy { PersonaRepository(database) }
 
     override fun onCreate() {
         super.onCreate()

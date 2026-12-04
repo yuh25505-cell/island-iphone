@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.island.phone.data.db.character.CharacterDao
+import com.island.phone.data.db.character.CharacterEntity
+import com.island.phone.data.db.character.PersonaDao
+import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.memory.MemoryAccessGrantEntity
 import com.island.phone.data.db.memory.MemoryAuxDao
 import com.island.phone.data.db.memory.MemoryDao
@@ -25,7 +29,7 @@ import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PromptSnapshotEntity
 import com.island.phone.data.db.preset.WorldbookMountEntity
 
-const val DB_VERSION = 4
+const val DB_VERSION = 5
 const val DB_NAME = "island.db"
 
 @Database(
@@ -47,6 +51,8 @@ const val DB_NAME = "island.db"
         PresetItemVersionEntity::class,
         WorldbookMountEntity::class,
         PromptSnapshotEntity::class,
+        CharacterEntity::class,
+        PersonaEntity::class,
     ],
     version = DB_VERSION,
     exportSchema = true,
@@ -57,12 +63,14 @@ abstract class IslandDatabase : RoomDatabase() {
     abstract fun memoryAuxDao(): MemoryAuxDao
     abstract fun presetDao(): PresetDao
     abstract fun presetMigrationDao(): PresetMigrationDao
+    abstract fun characterDao(): CharacterDao
+    abstract fun personaDao(): PersonaDao
 
     companion object {
         fun build(context: Context): IslandDatabase =
             Room.databaseBuilder(context.applicationContext, IslandDatabase::class.java, DB_NAME)
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }
