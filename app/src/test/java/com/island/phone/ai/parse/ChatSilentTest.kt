@@ -34,17 +34,17 @@ class ChatSilentTest {
     }
 
     @Test
-    fun emptyArrayInPrivateChatIsAFailure() {
-        assertEquals(FailReason.NO_THOUGHT, failReason(ChatArrayParser.parse("[]", priv())))
+    fun emptyArrayInPrivateChatIsAnEmptyReply() {
+        assertEquals(FailReason.EMPTY, failReason(ChatArrayParser.parse("[]", priv())))
     }
 
     @Test
-    fun emptyArrayInGroupChatIsAFailure() {
-        assertEquals(FailReason.NO_THOUGHT, failReason(ChatArrayParser.parse("[]", group)))
+    fun emptyArrayInGroupChatIsAnEmptyReply() {
+        assertEquals(FailReason.EMPTY, failReason(ChatArrayParser.parse("[]", group)))
     }
 
     @Test
-    fun emptyArrayInOtherScenesIsAlsoAFailure() {
+    fun emptyArrayInOtherScenesIsAnEmptyReply() {
         assertEquals(FailReason.EMPTY, failReason(ChatArrayParser.parse("[]", priv(ChatScene.PROACTIVE))))
     }
 
