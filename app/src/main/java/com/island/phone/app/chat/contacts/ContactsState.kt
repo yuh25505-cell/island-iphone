@@ -57,7 +57,8 @@ class ContactsState(
         }
     }
 
-    fun setKeyword(value: String) {
+    // 搜索框里的字变了。名字不能叫 setKeyword，会和上面 keyword 自带的写入方法撞名
+    fun updateKeyword(value: String) {
         keyword = value
         scope.launch {
             val found = if (value.isBlank()) emptyList() else repo.search(value)

@@ -9,7 +9,10 @@ internal object BackupScanner {
     // 合并用：备份已经附加成 backup，并且调用方已经开了事务
     fun scanAttached(db: SupportSQLiteDatabase): BackupPreview {
         val q: Query = { db.query(it) }
-        val characters = BackupChecks.characterIds(q, "main.")
+        // 合并时备份里的角色会一起加进来，所以授权只要在现有或备份的角色里找得到人就不算问题
+        val mainCharacters = BackupChecks.characterIds(q, "main.")
+        val backupCharacters = BackupChecks.characterIds(q, "backup.")
+        val characters = if (mainCharacters == null) null else mainCharacters + (backupCharacters ?: emptySet())
         val grants = BackupChecks.badGrants(q, "backup.", characters)
         val vectors = BackupChecks.badEmbeddingIds(q).size
         val conflicts = count(

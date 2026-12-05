@@ -77,7 +77,7 @@ fun ContactsScreen(
                 ChatSearchField(
                     value = state.keyword,
                     placeholder = stringResource(R.string.chat_search),
-                    onChange = { state.setKeyword(it) },
+                    onChange = { state.updateKeyword(it) },
                 )
                 Spacer(Modifier.height(20.dp))
                 if (state.keyword.isNotBlank()) {
