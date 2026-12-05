@@ -1,0 +1,38 @@
+package com.island.phone.ai.context.modules
+
+import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.MessageEntity
+import com.island.phone.data.db.character.CharacterEntity
+import com.island.phone.data.db.character.PersonaEntity
+
+// 读取模块要用到的资料入口。模块只认这个接口，不直接碰数据库，方便测试和以后换来源。
+interface ContextData {
+    suspend fun character(id: Long): CharacterEntity?
+
+    // NPC 绑定的角色名字
+    suspend fun boundRoleNames(npcId: Long): List<String>
+
+    // id 为空就读正在使用的我的人设
+    suspend fun persona(id: Long?): PersonaEntity?
+
+    // 这个角色最近的 limit 条消息，旧的在前、新的在后
+    suspend fun recentMessages(charId: Long, limit: Int): List<MessageEntity>
+
+    suspend fun lastMessage(charId: Long): MessageEntity?
+}
+
+class DbContextData(private val db: IslandDatabase) : ContextData {
+    override suspend fun character(id: Long): CharacterEntity? = db.characterDao().byId(id)
+
+    override suspend fun boundRoleNames(npcId: Long): List<String> =
+        db.characterDao().rolesOf(npcId).map { it.name }
+
+    override suspend fun persona(id: Long?): PersonaEntity? =
+        if (id == null) db.personaDao().current() else db.personaDao().byId(id)
+
+    override suspend fun recentMessages(charId: Long, limit: Int): List<MessageEntity> =
+        db.messageDao().latestByChar(charId, limit).reversed()
+
+    override suspend fun lastMessage(charId: Long): MessageEntity? =
+        db.messageDao().latestByChar(charId, 1).firstOrNull()
+}

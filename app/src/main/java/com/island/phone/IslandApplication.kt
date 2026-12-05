@@ -1,6 +1,8 @@
 package com.island.phone
 
 import android.app.Application
+import com.island.phone.ai.context.ContextReader
+import com.island.phone.ai.context.ContextReaders
 import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
 import com.island.phone.data.character.CharacterRepository
@@ -46,6 +48,9 @@ class IslandApplication : Application() {
     }
     val personaRepository: PersonaRepository by lazy { PersonaRepository(database) }
     val relationRepository: RelationRepository by lazy { RelationRepository(database) }
+
+    // 所有会让模型生成内容的地方，都从这里读资料（P3-2）
+    val contextReader: ContextReader by lazy { ContextReaders.standard(database) }
 
     override fun onCreate() {
         super.onCreate()
