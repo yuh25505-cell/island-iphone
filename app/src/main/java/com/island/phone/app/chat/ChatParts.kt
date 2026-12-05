@@ -131,8 +131,6 @@ fun ChatPage(
 }
 
 // 返回键：只有一个箭头，点击范围往右多留一点，好点
-private fun chatBackPlaceholder() = Unit
-
 @Composable
 private fun ChatBackButton(onClick: () -> Unit, modifier: Modifier) {
     val colors = IslandTheme.colors

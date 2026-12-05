@@ -75,6 +75,7 @@ enum class SettingsGlyph {
 
 fun settingsDisplayName(raw: String): String = raw.ifBlank { "岛民" }
 
+// backText 不为空就显示返回键，返回键只留一个箭头，不再显示「返回到哪里」的字。
 @Composable
 fun SettingsPage(
     title: String,
@@ -160,14 +161,14 @@ fun SettingsPage(
                 )
             }
             if (backText != null) {
-                BackButton(text = backText, onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
+                BackButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
             }
         }
     }
 }
 
 @Composable
-private fun BackButton(text: String, onClick: () -> Unit, modifier: Modifier) {
+private fun BackButton(onClick: () -> Unit, modifier: Modifier) {
     val colors = IslandTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -176,7 +177,7 @@ private fun BackButton(text: String, onClick: () -> Unit, modifier: Modifier) {
             .height(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(start = 8.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
@@ -191,8 +192,6 @@ private fun BackButton(text: String, onClick: () -> Unit, modifier: Modifier) {
                 style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }
-        Spacer(Modifier.width(6.dp))
-        BasicText(text = text, style = TextStyle(color = colors.accent, fontSize = 17.sp))
     }
 }
 
