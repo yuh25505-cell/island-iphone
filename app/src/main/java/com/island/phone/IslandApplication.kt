@@ -10,6 +10,7 @@ import com.island.phone.data.character.PersonaRepository
 import com.island.phone.data.character.RelationRepository
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.preset.PresetMigrator
+import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.MessageRepository
 import com.island.phone.net.ChatClient
 import com.island.phone.net.RawReplySaver
@@ -38,6 +39,9 @@ class IslandApplication : Application() {
     val presetMigrator: PresetMigrator by lazy {
         PresetMigrator(this, database.presetMigrationDao()) { backupManager.autoBackup() != null }
     }
+
+    // 预设的读写入口（P4-1）：新建、复制、改名、删除、条目编辑拖动、历史撤销、恢复默认、导入导出
+    val presetRepository: PresetRepository by lazy { PresetRepository(database) }
 
     // 删除角色时要一起清掉的东西都登记在这里，先登记记忆和世界书挂载，后面各模块自己再加
     val characterDeleteRegistry: CharacterDeleteRegistry by lazy {

@@ -183,6 +183,10 @@ abstract class PresetDao {
     @Query("SELECT * FROM preset_item_versions WHERE itemId = :itemId ORDER BY id DESC")
     abstract suspend fun versionsOf(itemId: Long): List<PresetItemVersionEntity>
 
+    // 撤销时把用掉的那一条历史正文删掉，这样连续撤销能一步一步往回退
+    @Query("DELETE FROM preset_item_versions WHERE id = :id")
+    abstract suspend fun deleteVersion(id: Long)
+
     @Query(
         "DELETE FROM preset_item_versions WHERE itemId = :itemId AND id NOT IN " +
             "(SELECT id FROM preset_item_versions WHERE itemId = :itemId ORDER BY id DESC LIMIT :keep)",
