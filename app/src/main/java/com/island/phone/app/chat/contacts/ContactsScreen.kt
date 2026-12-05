@@ -68,7 +68,10 @@ fun ContactsScreen(
             trailing = { ChatPlusButton { menuVisible = true } },
         ) {
             val empty = state.loaded && state.roleTotal + state.npcTotal == 0 && state.keyword.isBlank()
-            if (empty) {
+            // 数据还没读完的那一瞬间什么都不画，免得没有联系人时搜索框先闪一下再消失
+            if (!state.loaded) {
+                Spacer(Modifier.height(1.dp))
+            } else if (empty) {
                 ChatEmptyState(
                     buttonText = stringResource(R.string.chat_new_character),
                     onClick = { onNewCharacter(false) },
