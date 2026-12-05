@@ -20,6 +20,9 @@ import com.island.phone.app.boot.BootScreen
 import com.island.phone.app.chat.ChatApp
 import com.island.phone.app.chat.contacts.CharacterEditScreen
 import com.island.phone.app.chat.contacts.ContactDetailScreen
+import com.island.phone.app.chat.contacts.RelationsScreen
+import com.island.phone.app.chat.me.PersonaEditScreen
+import com.island.phone.app.chat.me.PersonaListScreen
 import com.island.phone.app.home.HomeScreen
 import com.island.phone.app.lock.LockScreen
 import com.island.phone.app.settings.AccountScreen
@@ -145,15 +148,31 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                 Route.Chat -> ChatApp(
                     onNewCharacter = { isNpc -> navigator.push(Route.CharacterEdit(0L, isNpc)) },
                     onOpenContact = { id -> navigator.push(Route.ContactDetail(id)) },
+                    onOpenPersonas = { navigator.push(Route.PersonaList) },
+                    onNewPersona = { navigator.push(Route.PersonaEdit(0L)) },
                 )
                 is Route.ContactDetail -> ContactDetailScreen(
                     id = route.id,
                     onBack = { navigator.pop() },
                     onEdit = { navigator.push(Route.CharacterEdit(route.id, false)) },
+                    onOpenRelations = { rootId -> navigator.push(Route.Relations(rootId)) },
                 )
                 is Route.CharacterEdit -> CharacterEditScreen(
                     id = route.id,
                     newIsNpc = route.isNpc,
+                    onBack = { navigator.pop() },
+                )
+                is Route.Relations -> RelationsScreen(
+                    id = route.id,
+                    onBack = { navigator.pop() },
+                )
+                Route.PersonaList -> PersonaListScreen(
+                    onBack = { navigator.pop() },
+                    onNew = { navigator.push(Route.PersonaEdit(0L)) },
+                    onEdit = { id -> navigator.push(Route.PersonaEdit(id)) },
+                )
+                is Route.PersonaEdit -> PersonaEditScreen(
+                    id = route.id,
                     onBack = { navigator.pop() },
                 )
             }
