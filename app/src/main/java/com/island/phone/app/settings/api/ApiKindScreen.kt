@@ -238,29 +238,31 @@ fun ApiKindScreen(
                 ) { openField(KindField.MODEL) }
                 SettingsActionRow(title = "拉取模型", onClick = onOpenModels)
             }
-            SettingsGap()
-            SettingsGroup {
-                SettingsSwitchRow(
-                    title = "流式输出",
-                    checked = cfg.stream,
-                    divider = kind == ApiKind.CHAT,
-                ) { v -> save(cfg.copy(stream = v)) }
-                if (kind == ApiKind.CHAT) {
-                    val t = cfg.temperature
+            if (kind != ApiKind.VECTOR && kind != ApiKind.RERANK) {
+                SettingsGap()
+                SettingsGroup {
                     SettingsSwitchRow(
-                        title = "自定义温度",
-                        checked = t != null,
-                        divider = t != null,
-                    ) { on -> save(cfg.copy(temperature = if (on) 0.7 else null)) }
-                    if (t != null) {
-                        SettingsSliderRow(
-                            title = "温度",
-                            valueText = String.format(Locale.US, "%.1f", t),
-                            value = t.toFloat(),
-                            min = 0f,
-                            max = 2f,
-                            step = 0.1f,
-                        ) { v -> save(cfg.copy(temperature = Math.round(v * 10f) / 10.0)) }
+                        title = "流式输出",
+                        checked = cfg.stream,
+                        divider = kind == ApiKind.CHAT,
+                    ) { v -> save(cfg.copy(stream = v)) }
+                    if (kind == ApiKind.CHAT) {
+                        val t = cfg.temperature
+                        SettingsSwitchRow(
+                            title = "自定义温度",
+                            checked = t != null,
+                            divider = t != null,
+                        ) { on -> save(cfg.copy(temperature = if (on) 0.7 else null)) }
+                        if (t != null) {
+                            SettingsSliderRow(
+                                title = "温度",
+                                valueText = String.format(Locale.US, "%.1f", t),
+                                value = t.toFloat(),
+                                min = 0f,
+                                max = 2f,
+                                step = 0.1f,
+                            ) { v -> save(cfg.copy(temperature = Math.round(v * 10f) / 10.0)) }
+                        }
                     }
                 }
             }
