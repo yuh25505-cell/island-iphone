@@ -39,6 +39,8 @@ import com.island.phone.app.settings.system.BackgroundActivityScreen
 import com.island.phone.app.settings.system.BackupScreen
 import com.island.phone.app.settings.system.DeveloperScreen
 import com.island.phone.app.settings.system.RingtoneScreen
+import com.island.phone.app.settings.system.SnapshotDetailScreen
+import com.island.phone.app.settings.system.SnapshotListScreen
 import com.island.phone.app.settings.system.StorageScreen
 import com.island.phone.app.settings.system.SystemNotifyScreen
 import com.island.phone.app.settings.system.SystemSettingsScreen
@@ -147,7 +149,18 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                 Route.SystemBackground -> BackgroundActivityScreen(onBack = { navigator.pop() })
                 Route.SystemBackup -> BackupScreen(onBack = { navigator.pop() })
                 Route.SystemStorage -> StorageScreen(onBack = { navigator.pop() })
-                Route.SystemDeveloper -> DeveloperScreen(onBack = { navigator.pop() })
+                Route.SystemDeveloper -> DeveloperScreen(
+                    onBack = { navigator.pop() },
+                    onOpenSnapshots = { navigator.push(Route.SystemSnapshots) },
+                )
+                Route.SystemSnapshots -> SnapshotListScreen(
+                    onBack = { navigator.pop() },
+                    onOpen = { id -> navigator.push(Route.SystemSnapshotDetail(id)) },
+                )
+                is Route.SystemSnapshotDetail -> SnapshotDetailScreen(
+                    requestId = route.requestId,
+                    onBack = { navigator.pop() },
+                )
                 Route.Chat -> ChatApp(
                     onNewCharacter = { isNpc -> navigator.push(Route.CharacterEdit(0L, isNpc)) },
                     onOpenContact = { id -> navigator.push(Route.ContactDetail(id)) },
