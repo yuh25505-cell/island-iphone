@@ -41,6 +41,8 @@ import com.island.phone.app.settings.SettingsRow
 import com.island.phone.app.settings.SettingsValueRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.CharacterEntity
+import com.island.phone.ui.dialog.ChoiceItem
+import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import kotlinx.coroutines.launch
 
@@ -58,15 +60,17 @@ fun ContactDetailScreen(
     val scope = rememberCoroutineScope()
     val revision = ChatRevision.characters.intValue
     var character by remember { mutableStateOf<CharacterEntity?>(null) }
-    var ownerName by remember { mutableStateOf("") }
+    // NPC 绑定的角色（可能有多个）
+    var boundRoles by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var pickingRelations by remember { mutableStateOf(false) }
     var lastName by remember { mutableStateOf("") }
 
     LaunchedEffect(id, revision) {
         val found = repo.get(id)
         character = found
-        ownerName = found?.ownerId?.let { repo.get(it)?.name }.orEmpty()
+        boundRoles = if (found != null && found.isNpc) repo.boundRoles(id) else emptyList()
         if (found != null) lastName = found.name
         loaded = true
     }
@@ -133,20 +137,27 @@ fun ContactDetailScreen(
                     if (item.isNpc) {
                         SettingsValueRow(
                             title = stringResource(R.string.chat_row_owner),
-                            value = ownerName.ifEmpty { stringResource(R.string.chat_owner_none) },
+                            value = boundRoles.joinToString("、") { it.name }
+                                .ifEmpty { stringResource(R.string.chat_owner_none) },
                             divider = false,
                         )
                     }
                 }
-                // 角色自己进关系设定；绑定了角色的 NPC 进的是它所属角色的关系设定
-                val relationsOf = if (item.isNpc) item.ownerId else item.id
-                if (relationsOf != null) {
+                // 角色自己进关系设定；绑定了角色的 NPC：只绑了一个就直接进那个角色的，绑了多个先选进哪一个
+                val showRelations = !item.isNpc || boundRoles.isNotEmpty()
+                if (showRelations) {
                     SettingsGap()
                     SettingsGroup {
                         SettingsRow(
                             title = stringResource(R.string.chat_row_relationship),
                             divider = false,
-                            onClick = { onOpenRelations(relationsOf) },
+                            onClick = {
+                                when {
+                                    !item.isNpc -> onOpenRelations(item.id)
+                                    boundRoles.size == 1 -> onOpenRelations(boundRoles.first().id)
+                                    else -> pickingRelations = true
+                                }
+                            },
                         )
                     }
                 }
@@ -160,6 +171,19 @@ fun ContactDetailScreen(
                 }
             }
         }
+
+        IosChoiceDialog(
+            visible = pickingRelations,
+            title = stringResource(R.string.chat_row_relationship),
+            items = boundRoles.map { role ->
+                ChoiceItem(role.name) {
+                    pickingRelations = false
+                    onOpenRelations(role.id)
+                }
+            },
+            cancelText = stringResource(R.string.chat_cancel),
+            onDismiss = { pickingRelations = false },
+        )
 
         val descriptions = remember(confirmDelete) { repo.deletePreview() }
         IosConfirmDialog(
