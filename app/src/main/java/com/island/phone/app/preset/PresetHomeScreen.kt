@@ -28,9 +28,9 @@ import com.island.phone.ui.dialog.IosToast
 
 // 预设 App 的首页，从主屏幕的「预设」图标进入。
 // 每套预设一张卡片，按场景分组（聊天、相遇、栖迟、记忆总结工具）；右上角「＋」可以新建、导入；
-// 点卡片或长按卡片出操作菜单：复制、导出、设为使用中、恢复默认、删除（官方预设没有删除）。所有弹窗都是屏幕居中的
+// 点卡片进详情页（P4-3）；长按卡片出操作菜单：复制、导出、设为使用中、恢复默认、删除（官方预设没有删除）。所有弹窗都是屏幕居中的
 @Composable
-fun PresetHomeScreen(onBack: () -> Unit) {
+fun PresetHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
     val app = remember { context.applicationContext as IslandApplication }
     val scope = rememberCoroutineScope()
@@ -42,7 +42,7 @@ fun PresetHomeScreen(onBack: () -> Unit) {
     var nameDialog by remember { mutableStateOf(false) }
     var newScene by remember { mutableStateOf("") }
 
-    // 点中的那张卡片；弹窗关闭动画里要用名字，所以名字和是否官方、是否使用中单独留一份
+    // 长按的那张卡片；弹窗关闭动画里要用名字，所以名字和是否官方、是否使用中单独留一份
     var menuTarget by remember { mutableStateOf<PresetCardData?>(null) }
     var menuVisible by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -81,10 +81,7 @@ fun PresetHomeScreen(onBack: () -> Unit) {
                         PresetCard(
                             data = data,
                             divider = index < list.lastIndex,
-                            onTap = {
-                                menuTarget = data
-                                menuVisible = true
-                            },
+                            onTap = { onOpen(data.profile.id) },
                             onLongPress = {
                                 menuTarget = data
                                 menuVisible = true
