@@ -41,6 +41,9 @@ object CharacterCleanups {
                 db.memoryDao().deleteOwnerData(MemoryOwnerScope.CHARACTER, id, "$source:$id:")
             }
         }
+        registry.register("relations", "TA 的关系设定（它名下的 NPC 会变成没绑定）") { id ->
+            db.characterDao().cleanupRelationsOf(id)
+        }
         registry.register("worldbook_mounts", "TA 在各个场景里的世界书挂载") { id ->
             db.presetDao().deleteMountsOfOwner(MountOwner.CHARACTER, id)
         }

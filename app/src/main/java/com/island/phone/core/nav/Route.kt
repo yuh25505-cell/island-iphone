@@ -26,4 +26,7 @@ sealed interface Route {
     data object Chat : Route
     data class ContactDetail(val id: Long) : Route
     data class CharacterEdit(val id: Long, val isNpc: Boolean) : Route
+    data class Relations(val id: Long) : Route
+    data object PersonaList : Route
+    data class PersonaEdit(val id: Long) : Route
 }
