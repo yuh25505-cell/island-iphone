@@ -48,7 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
-// 多行长文字编辑弹窗（提示词这类长内容用）。resetText 不为空时多一个红色的恢复按钮
+// 多行长文字编辑弹窗（提示词这类长内容用）。resetText 不为空时多一个红色的恢复按钮。
+// importText 和 onImport 都不为空时，编辑框下面多一个导入按钮：点了把框里现在的文字和「把结果写回框里」的方法交给调用方
 @Composable
 fun IosLongTextDialog(
     visible: Boolean,
@@ -61,6 +62,8 @@ fun IosLongTextDialog(
     onSave: (String) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
+    importText: String? = null,
+    onImport: ((current: String, apply: (String) -> Unit) -> Unit)? = null,
 ) {
     val colors = IslandTheme.colors
     val focus = LocalFocusManager.current
@@ -161,6 +164,18 @@ fun IosLongTextDialog(
                     }
 
                     Spacer(Modifier.height(16.dp))
+                    if (importText != null && onImport != null) {
+                        LongDivider()
+                        LongButton(
+                            text = importText,
+                            color = colors.accent,
+                            bold = false,
+                            onClick = {
+                                focus.clearFocus()
+                                onImport(draft) { imported -> draft = imported.take(maxLength) }
+                            },
+                        )
+                    }
                     LongDivider()
                     LongButton(
                         text = saveText,
