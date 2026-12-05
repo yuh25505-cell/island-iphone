@@ -20,8 +20,8 @@ data class CharacterDraft(
     val avatarPath: String? = null,
     val persona: String = "",
     val isNpc: Boolean = false,
-    // NPC 属于哪个角色；没绑定或不是 NPC 时为空
-    val ownerId: Long? = null,
+    // NPC 绑定的角色编号（可多个，从小到大排好）；没绑定或不是 NPC 时为空
+    val roleIds: List<Long> = emptyList(),
 )
 
 // 角色和 NPC 的读写入口。只管存取，不拼提示词。
@@ -43,10 +43,10 @@ class CharacterRepository(
                 avatarPath = draft.avatarPath,
                 persona = draft.persona,
                 isNpc = draft.isNpc,
-                ownerId = draft.ownerId,
                 createdAt = now,
                 updatedAt = now,
             ),
+            draft.roleIds,
         )
         return if (id == CharacterDao.NAME_TAKEN) SaveResult.NameTaken else SaveResult.Saved(id)
     }
@@ -61,7 +61,7 @@ class CharacterRepository(
             avatarPath = draft.avatarPath,
             persona = draft.persona,
             isNpc = draft.isNpc,
-            ownerId = draft.ownerId,
+            roleIds = draft.roleIds,
             now = clock(),
         )
         return when (code) {
@@ -85,8 +85,14 @@ class CharacterRepository(
 
     suspend fun count(isNpc: Boolean): Int = dao.countByKind(isNpc)
 
-    // 全部角色（不含 NPC），选「NPC 属于哪个角色」时用
+    // 全部角色（不含 NPC），选「NPC 绑定哪些角色」时用
     suspend fun roles(): List<CharacterEntity> = dao.allRoles()
+
+    // 这个 NPC 绑定的角色编号，从小到大
+    suspend fun boundRoleIds(npcId: Long): List<Long> = dao.roleIdsOf(npcId)
+
+    // 这个 NPC 绑定的角色，按名字排
+    suspend fun boundRoles(npcId: Long): List<CharacterEntity> = dao.rolesOf(npcId)
 
     suspend fun search(keyword: String, limit: Int = 100): List<CharacterEntity> =
         dao.searchByName(keyword.trim(), limit)
