@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +39,7 @@ import com.island.phone.app.chat.ChatNavText
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.chat.PersonaImportLayer
+import com.island.phone.app.chat.PersonaImportRequest
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.app.settings.SettingsGap
 import com.island.phone.app.settings.SettingsGroup
@@ -59,7 +59,8 @@ private class PersonaAvatarHolder {
     var saved = false
 }
 
-// 我的人设编辑页（新建和编辑共用）：id 为 0 是新建。只有头像、名字、人设正文，没有 NPC 开关和关系设定。人设正文不限制字数
+// 我的人设编辑页（新建和编辑共用）：id 为 0 是新建。只有头像、名字、人设正文，没有 NPC 开关和关系设定。
+// 人设正文不限制字数；从文件导入的按钮在人设编辑弹窗里
 @Composable
 fun PersonaEditScreen(
     id: Long,
@@ -80,7 +81,7 @@ fun PersonaEditScreen(
     var editingBody by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var importTick by remember { mutableIntStateOf(0) }
+    var importRequest by remember { mutableStateOf<PersonaImportRequest?>(null) }
 
     LaunchedEffect(id) {
         if (id != 0L) {
@@ -221,12 +222,8 @@ fun PersonaEditScreen(
                 SettingsRow(
                     title = stringResource(R.string.chat_row_persona),
                     value = draft.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(14),
-                    onClick = { editingBody = true },
-                )
-                SettingsRow(
-                    title = stringResource(R.string.chat_row_import),
                     divider = false,
-                    onClick = { importTick += 1 },
+                    onClick = { editingBody = true },
                 )
             }
         }
@@ -245,12 +242,14 @@ fun PersonaEditScreen(
             },
             onReset = {},
             onDismiss = { editingBody = false },
+            importText = stringResource(R.string.chat_row_import),
+            onImport = { current, apply -> importRequest = PersonaImportRequest(current, apply) },
         )
 
         PersonaImportLayer(
-            trigger = importTick,
-            current = draft.body,
-        ) { draft = draft.copy(body = it) }
+            request = importRequest,
+            onStarted = { importRequest = null },
+        )
 
         IosConfirmDialog(
             visible = confirmDiscard,

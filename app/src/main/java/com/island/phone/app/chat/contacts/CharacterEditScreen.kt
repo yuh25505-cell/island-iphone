@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +39,7 @@ import com.island.phone.app.chat.ChatNavText
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.chat.PersonaImportLayer
+import com.island.phone.app.chat.PersonaImportRequest
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.app.settings.SettingsGap
 import com.island.phone.app.settings.SettingsGroup
@@ -63,7 +63,8 @@ private class AvatarHolder {
     var saved = false
 }
 
-// 角色编辑页（新建和编辑共用）：id 为 0 是新建，newIsNpc 只在新建时用来决定「NPC」开关的初始值。人设正文不限制字数
+// 角色编辑页（新建和编辑共用）：id 为 0 是新建，newIsNpc 只在新建时用来决定「NPC」开关的初始值。
+// 人设正文不限制字数；从文件导入的按钮在人设编辑弹窗里。NPC 可以绑定多个角色，也可以一个都不绑
 @Composable
 fun CharacterEditScreen(
     id: Long,
@@ -85,9 +86,9 @@ fun CharacterEditScreen(
     var editingPersona by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var importTick by remember { mutableIntStateOf(0) }
+    var importRequest by remember { mutableStateOf<PersonaImportRequest?>(null) }
     var roles by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
-    var ownerPicking by remember { mutableStateOf(false) }
+    var rolePicking by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { roles = repo.roles() }
     LaunchedEffect(id) {
@@ -101,7 +102,7 @@ fun CharacterEditScreen(
                     avatarPath = found.avatarPath,
                     persona = found.persona,
                     isNpc = found.isNpc,
-                    ownerId = found.ownerId,
+                    roleIds = if (found.isNpc) repo.boundRoleIds(id) else emptyList(),
                 )
                 original = loadedDraft
                 draft = loadedDraft
@@ -241,12 +242,8 @@ fun CharacterEditScreen(
                 SettingsRow(
                     title = stringResource(R.string.chat_row_persona),
                     value = preview(draft.persona),
-                    onClick = { editingPersona = true },
-                )
-                SettingsRow(
-                    title = stringResource(R.string.chat_row_import),
                     divider = false,
-                    onClick = { importTick += 1 },
+                    onClick = { editingPersona = true },
                 )
             }
             SettingsGap()
@@ -256,16 +253,17 @@ fun CharacterEditScreen(
                     title = stringResource(R.string.chat_is_npc),
                     checked = draft.isNpc,
                     divider = draft.isNpc,
-                    onChange = { draft = draft.copy(isNpc = it, ownerId = if (it) draft.ownerId else null) },
+                    onChange = {
+                        draft = draft.copy(isNpc = it, roleIds = if (it) draft.roleIds else emptyList())
+                    },
                 )
                 if (draft.isNpc) {
-                    val ownerName = roles.firstOrNull { it.id == draft.ownerId }?.name
-                        ?: stringResource(R.string.chat_owner_none)
+                    val boundNames = roles.filter { it.id in draft.roleIds }.joinToString("、") { it.name }
                     SettingsRow(
                         title = stringResource(R.string.chat_row_owner),
-                        value = ownerName,
+                        value = boundNames.ifEmpty { stringResource(R.string.chat_owner_none) },
                         divider = false,
-                        onClick = { ownerPicking = true },
+                        onClick = { if (roles.isNotEmpty()) rolePicking = true },
                     )
                 }
             }
@@ -285,36 +283,29 @@ fun CharacterEditScreen(
             },
             onReset = {},
             onDismiss = { editingPersona = false },
+            importText = stringResource(R.string.chat_row_import),
+            onImport = { current, apply -> importRequest = PersonaImportRequest(current, apply) },
         )
 
-        val ownerChoices = buildList {
-            add(
-                ChoiceItem(stringResource(R.string.chat_owner_none), selected = draft.ownerId == null) {
-                    draft = draft.copy(ownerId = null)
-                    ownerPicking = false
-                },
-            )
-            roles.filter { it.id != id }.forEach { role ->
-                add(
-                    ChoiceItem(role.name, selected = draft.ownerId == role.id) {
-                        draft = draft.copy(ownerId = role.id)
-                        ownerPicking = false
-                    },
-                )
+        // 点一个角色就勾上或取消，可以勾多个；点「好」关闭
+        val roleChoices = roles.map { role ->
+            ChoiceItem(role.name, selected = role.id in draft.roleIds) {
+                val next = if (role.id in draft.roleIds) draft.roleIds - role.id else draft.roleIds + role.id
+                draft = draft.copy(roleIds = next.sorted())
             }
         }
         IosChoiceDialog(
-            visible = ownerPicking,
+            visible = rolePicking,
             title = stringResource(R.string.chat_row_owner),
-            items = ownerChoices,
-            cancelText = stringResource(R.string.chat_cancel),
-            onDismiss = { ownerPicking = false },
+            items = roleChoices,
+            cancelText = stringResource(R.string.chat_done),
+            onDismiss = { rolePicking = false },
         )
 
         PersonaImportLayer(
-            trigger = importTick,
-            current = draft.persona,
-        ) { draft = draft.copy(persona = it) }
+            request = importRequest,
+            onStarted = { importRequest = null },
+        )
 
         IosConfirmDialog(
             visible = confirmDiscard,
