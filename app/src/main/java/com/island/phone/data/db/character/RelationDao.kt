@@ -2,11 +2,13 @@ package com.island.phone.data.db.character
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 
 // 关系网的存取。每条线有方向：a 是起点、b 是终点，a→b 和 b→a 是两条各自独立的线。
+// 关系网里每个人拖到的位置也在这里存取。
 @Dao
 abstract class RelationDao {
 
@@ -95,4 +97,23 @@ abstract class RelationDao {
         setEdge(kindX, idX, kindY, idY, label, forward?.type ?: 0, forward?.dashed ?: false, now)
         setEdge(kindY, idY, kindX, idX, label, backward?.type ?: 0, backward?.dashed ?: false, now)
     }
+
+    // 某个角色的关系网里，每个人存过的位置
+    @Query("SELECT * FROM relation_positions WHERE rootId = :rootId")
+    abstract suspend fun positions(rootId: Long): List<RelationPositionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun savePosition(row: RelationPositionEntity)
+
+    // 重排：把某个角色关系网里存过的位置全部清掉，回到自动摆放
+    @Query("DELETE FROM relation_positions WHERE rootId = :rootId")
+    abstract suspend fun clearPositions(rootId: Long)
+
+    // 角色或我的人设已经被删掉了，它们留下的位置记录一起清掉
+    @Query(
+        "DELETE FROM relation_positions WHERE rootId NOT IN (SELECT id FROM characters) " +
+            "OR (nodeKind = 0 AND nodeId NOT IN (SELECT id FROM characters)) " +
+            "OR (nodeKind = 1 AND nodeId NOT IN (SELECT id FROM user_personas))",
+    )
+    abstract suspend fun cleanOrphanPositions()
 }

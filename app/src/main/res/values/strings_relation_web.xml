@@ -15,4 +15,5 @@
     <string name="relweb_direction">%1$s → %2$s</string>
     <string name="relweb_delete">删除这段关系</string>
     <string name="relweb_reset">复位</string>
+    <string name="relweb_rearrange">重排</string>
 </resources>

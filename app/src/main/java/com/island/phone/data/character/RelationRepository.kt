@@ -4,6 +4,7 @@ import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.character.RelationKind
+import com.island.phone.data.db.character.RelationPositionEntity
 import com.island.phone.data.db.character.RelationType
 
 // 关系网里的一个点：角色或 NPC（kind 0），或我的人设（kind 1）
@@ -17,12 +18,14 @@ data class RelationNode(val kind: Int, val id: Long) {
 // 一条有方向的关系线的内容：文字、类型、是否虚线
 data class RelationEdge(val label: String, val type: Int, val dashed: Boolean)
 
-// 一个角色的关系网：角色自己、它名下的 NPC、全部我的人设，以及它们之间已经设好的关系线（每条线有方向）
+// 一个角色的关系网：角色自己、它名下的 NPC、全部我的人设，以及它们之间已经设好的关系线（每条线有方向）。
+// positions 是用户拖过的人的位置（相对坐标 x、y），没拖过的人不在里面。
 class RelationTree(
     val root: CharacterEntity,
     val npcs: List<CharacterEntity>,
     val personas: List<PersonaEntity>,
     private val edges: Map<Pair<RelationNode, RelationNode>, RelationEdge>,
+    val positions: Map<RelationNode, Pair<Float, Float>> = emptyMap(),
 ) {
     // 起点对终点的这一条线，没设过返回空
     fun edge(start: RelationNode, end: RelationNode): RelationEdge? = edges[Pair(start, end)]
@@ -62,7 +65,12 @@ class RelationRepository(
             val bOk = b.kind != RelationKind.CHARACTER || b.id in inside
             if (aOk && bOk) edges[Pair(a, b)] = RelationEdge(r.label, r.type, r.dashed)
         }
-        return RelationTree(root, npcs, personas, edges)
+        dao.cleanOrphanPositions()
+        val positions = HashMap<RelationNode, Pair<Float, Float>>()
+        dao.positions(rootId).forEach { row ->
+            positions[RelationNode(row.nodeKind, row.nodeId)] = Pair(row.x, row.y)
+        }
+        return RelationTree(root, npcs, personas, edges, positions)
     }
 
     private fun valid(x: RelationNode, y: RelationNode): Boolean {
@@ -109,6 +117,16 @@ class RelationRepository(
     // 关系说明（整体说明，一段话）
     suspend fun setNote(characterId: Long, text: String) {
         db.characterDao().setRelationshipNote(characterId, text, clock())
+    }
+
+    // 记住一个人在某个角色关系网里被拖到的位置
+    suspend fun savePosition(rootId: Long, node: RelationNode, x: Float, y: Float) {
+        dao.savePosition(RelationPositionEntity(rootId, node.kind, node.id, x, y))
+    }
+
+    // 重排：清掉某个角色关系网里记住的所有位置
+    suspend fun resetPositions(rootId: Long) {
+        dao.clearPositions(rootId)
     }
 
     companion object {

@@ -11,6 +11,7 @@ import com.island.phone.data.db.character.PersonaDao
 import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.character.RelationDao
 import com.island.phone.data.db.character.RelationEntity
+import com.island.phone.data.db.character.RelationPositionEntity
 import com.island.phone.data.db.memory.MemoryAccessGrantEntity
 import com.island.phone.data.db.memory.MemoryAuxDao
 import com.island.phone.data.db.memory.MemoryDao
@@ -32,7 +33,7 @@ import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PromptSnapshotEntity
 import com.island.phone.data.db.preset.WorldbookMountEntity
 
-const val DB_VERSION = 8
+const val DB_VERSION = 9
 const val DB_NAME = "island.db"
 
 @Database(
@@ -58,6 +59,7 @@ const val DB_NAME = "island.db"
         NpcBindingEntity::class,
         PersonaEntity::class,
         RelationEntity::class,
+        RelationPositionEntity::class,
     ],
     version = DB_VERSION,
     exportSchema = true,
@@ -84,6 +86,7 @@ abstract class IslandDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_9,
                 )
                 .build()
     }

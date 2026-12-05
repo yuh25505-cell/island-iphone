@@ -8,11 +8,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 // 规则：
 // 1. 角色编号保持原样，不重新编号（记忆、聊天、挂载里记的都是这个编号）。
 // 2. 现有没有这个编号、并且名字没被别的角色或人设占用：整个加进来。
-// 3. 现有有这个编号、名字也一样：备份的修改时间更新才采用备份的资料；你手动改过的人生阶段摘要永远不被覆盖。
+// 3. 现有有这个编号、名字也一样：备份的修改时间更新才采用备份资料；你手动改过的人生阶段摘要永远不被覆盖。
 // 4. 现有有这个编号、但名字不一样（是另一个人）：跳过，不覆盖。
 // 5. 我的人设同理；加进来的人设不抢「正在使用」，现有一个都没有正在使用的才补一个。
-// 6. 关系设定：两端的人现在都在，并且这一对现有没设过，才加进来；现有设过的不动。
+// 6. 关系设定：两端的人现在都在，并且这一条现有没设过，才加进来；现有设过的不动。关系线有方向，a→b 和 b→a 各算一条。
 // 7. NPC 绑定：现有这个 NPC 一个绑定都没有，才把备份里它的绑定加进来；绑的角色不存在或者其实是 NPC 的，不加。
+// 8. 关系网里每个人的位置：角色和这个人现在都在，并且现有没存过位置，才加进来；现有存过的不动。
 object BackupCharacterMerger {
 
     fun merge(db: SupportSQLiteDatabase) {
@@ -26,6 +27,7 @@ object BackupCharacterMerger {
         if (tableExists(q, "backup.", "npc_bindings")) mergeBindings(db, q, boundBefore)
         cleanBindings(db)
         if (tableExists(q, "backup.", "character_relations")) mergeRelations(db)
+        if (tableExists(q, "backup.", "relation_positions")) mergePositions(db)
     }
 
     private fun mergeCharacters(db: SupportSQLiteDatabase) {
@@ -153,6 +155,17 @@ object BackupCharacterMerger {
                 db.insertOrThrow("character_relations", c.toValues(skip = setOf("id")))
             }
         }
+    }
+
+    // 关系网里每个人的位置：角色和这个人都在、现有没存过，才加进来
+    private fun mergePositions(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "INSERT OR IGNORE INTO relation_positions (rootId, nodeKind, nodeId, x, y) " +
+                "SELECT b.rootId, b.nodeKind, b.nodeId, b.x, b.y FROM backup.relation_positions b " +
+                "WHERE b.rootId IN (SELECT id FROM characters) AND (" +
+                "(b.nodeKind = 0 AND b.nodeId IN (SELECT id FROM characters)) OR " +
+                "(b.nodeKind = 1 AND b.nodeId IN (SELECT id FROM user_personas)))",
+        )
     }
 
     private fun endExists(db: SupportSQLiteDatabase, kind: Int, id: Long): Boolean {

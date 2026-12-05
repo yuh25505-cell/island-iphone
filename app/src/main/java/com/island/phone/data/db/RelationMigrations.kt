@@ -20,3 +20,19 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         )
     }
 }
+
+// 数据库版本从 8 升到 9：只新增「关系网里每个人的位置」这一张表，其余的表一点都不碰。
+// 建表语句必须和 data/db/character/RelationPositionEntity.kt 完全对得上。
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `relation_positions` (" +
+                "`rootId` INTEGER NOT NULL, " +
+                "`nodeKind` INTEGER NOT NULL, " +
+                "`nodeId` INTEGER NOT NULL, " +
+                "`x` REAL NOT NULL, " +
+                "`y` REAL NOT NULL, " +
+                "PRIMARY KEY(`rootId`, `nodeKind`, `nodeId`))",
+        )
+    }
+}
