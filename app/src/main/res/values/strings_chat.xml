@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_tab_contacts">联系人</string>
+    <string name="chat_tab_me">我</string>
+    <string name="chat_new">新建</string>
+    <string name="chat_new_character">新建角色</string>
+    <string name="chat_new_npc">新建 NPC</string>
+    <string name="chat_search">搜索</string>
+    <string name="chat_section_character">角色</string>
+    <string name="chat_section_npc">NPC</string>
+    <string name="chat_load_more">加载更多</string>
+    <string name="chat_delete">删除</string>
+    <string name="chat_cancel">取消</string>
+    <string name="chat_delete_title">删除「%1$s」？</string>
+    <string name="chat_delete_prefix">会一起删掉：</string>
+    <string name="chat_edit">编辑</string>
+    <string name="chat_row_persona">人设</string>
+    <string name="chat_row_tone">口吻</string>
+    <string name="chat_row_relationship">关系设定</string>
+    <string name="chat_row_kind">类型</string>
+    <string name="chat_kind_character">角色</string>
+    <string name="chat_kind_npc">NPC</string>
+    <string name="chat_delete_character">删除这个角色</string>
+    <string name="chat_title_new_character">新建角色</string>
+    <string name="chat_title_new_npc">新建 NPC</string>
+    <string name="chat_title_edit_character">编辑角色</string>
+    <string name="chat_back">返回</string>
+    <string name="chat_save">保存</string>
+    <string name="chat_name">名字</string>
+    <string name="chat_pick_avatar">选择头像</string>
+    <string name="chat_is_npc">NPC</string>
+    <string name="chat_done">好</string>
+    <string name="chat_discard_title">放弃修改？</string>
+    <string name="chat_discard">放弃</string>
+    <string name="chat_keep_editing">继续编辑</string>
+</resources>

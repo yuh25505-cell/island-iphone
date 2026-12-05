@@ -17,6 +17,9 @@ import com.island.phone.app.appearance.IconsScreen
 import com.island.phone.app.appearance.LockWallpaperScreen
 import com.island.phone.app.appearance.WallpaperScreen
 import com.island.phone.app.boot.BootScreen
+import com.island.phone.app.chat.ChatApp
+import com.island.phone.app.chat.contacts.CharacterEditScreen
+import com.island.phone.app.chat.contacts.ContactDetailScreen
 import com.island.phone.app.home.HomeScreen
 import com.island.phone.app.lock.LockScreen
 import com.island.phone.app.settings.AccountScreen
@@ -60,6 +63,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                                 "Setup" -> navigator.push(Route.Settings)
                                 "Style" -> navigator.push(Route.Appearance)
                                 "Preset" -> navigator.push(Route.PromptPresets)
+                                "Chat" -> navigator.push(Route.Chat)
                             }
                         },
                     )
@@ -138,6 +142,20 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                 Route.SystemBackup -> BackupScreen(onBack = { navigator.pop() })
                 Route.SystemStorage -> StorageScreen(onBack = { navigator.pop() })
                 Route.SystemDeveloper -> DeveloperScreen(onBack = { navigator.pop() })
+                Route.Chat -> ChatApp(
+                    onNewCharacter = { isNpc -> navigator.push(Route.CharacterEdit(0L, isNpc)) },
+                    onOpenContact = { id -> navigator.push(Route.ContactDetail(id)) },
+                )
+                is Route.ContactDetail -> ContactDetailScreen(
+                    id = route.id,
+                    onBack = { navigator.pop() },
+                    onEdit = { navigator.push(Route.CharacterEdit(route.id, false)) },
+                )
+                is Route.CharacterEdit -> CharacterEditScreen(
+                    id = route.id,
+                    newIsNpc = route.isNpc,
+                    onBack = { navigator.pop() },
+                )
             }
         }
         if (locked) {

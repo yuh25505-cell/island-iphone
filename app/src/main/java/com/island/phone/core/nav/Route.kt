@@ -23,4 +23,7 @@ sealed interface Route {
     data object AppearanceLockWallpaper : Route
     data object AppearanceIcons : Route
     data class AppearanceFonts(val emoji: Boolean) : Route
+    data object Chat : Route
+    data class ContactDetail(val id: Long) : Route
+    data class CharacterEdit(val id: Long, val isNpc: Boolean) : Route
 }
