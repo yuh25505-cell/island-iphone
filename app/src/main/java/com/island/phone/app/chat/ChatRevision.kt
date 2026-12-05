@@ -6,7 +6,16 @@ import androidx.compose.runtime.mutableIntStateOf
 object ChatRevision {
     val characters = mutableIntStateOf(0)
 
+    // 我的人设有变化时加一（新建、编辑、切换、删除后）
+    val personas = mutableIntStateOf(0)
+
     fun bumpCharacters() {
+        characters.intValue += 1
+    }
+
+    fun bumpPersonas() {
+        personas.intValue += 1
+        // 删掉人设会连带删掉它的关系设定，关系页也要刷新
         characters.intValue += 1
     }
 }

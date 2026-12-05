@@ -19,9 +19,9 @@ data class CharacterDraft(
     val name: String,
     val avatarPath: String? = null,
     val persona: String = "",
-    val tone: String = "",
-    val relationship: String = "",
     val isNpc: Boolean = false,
+    // NPC 属于哪个角色；没绑定或不是 NPC 时为空
+    val ownerId: Long? = null,
 )
 
 // 角色和 NPC 的读写入口。只管存取，不拼提示词。
@@ -42,9 +42,8 @@ class CharacterRepository(
                 name = name,
                 avatarPath = draft.avatarPath,
                 persona = draft.persona,
-                tone = draft.tone,
-                relationship = draft.relationship,
                 isNpc = draft.isNpc,
+                ownerId = draft.ownerId,
                 createdAt = now,
                 updatedAt = now,
             ),
@@ -61,9 +60,8 @@ class CharacterRepository(
             name = name,
             avatarPath = draft.avatarPath,
             persona = draft.persona,
-            tone = draft.tone,
-            relationship = draft.relationship,
             isNpc = draft.isNpc,
+            ownerId = draft.ownerId,
             now = clock(),
         )
         return when (code) {
@@ -86,6 +84,9 @@ class CharacterRepository(
         dao.page(isNpc, limit, offset)
 
     suspend fun count(isNpc: Boolean): Int = dao.countByKind(isNpc)
+
+    // 全部角色（不含 NPC），选「NPC 属于哪个角色」时用
+    suspend fun roles(): List<CharacterEntity> = dao.allRoles()
 
     suspend fun search(keyword: String, limit: Int = 100): List<CharacterEntity> =
         dao.searchByName(keyword.trim(), limit)
