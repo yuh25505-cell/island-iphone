@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // 聊天 App 里所有页面的外壳：导航栏（返回、标题、右上角按钮）加一块可滚动的内容区。
+// backText 不为空就显示返回键，返回键只留一个箭头，不再显示「返回到哪里」的字。
 // bottomInset 为假时不留底部系统导航条的位置（底部有标签栏的页面用，标签栏自己留）
 @Composable
 fun ChatPage(
@@ -120,7 +121,7 @@ fun ChatPage(
                 )
             }
             if (backText != null) {
-                ChatBackButton(text = backText, onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
+                ChatBackButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
             }
             if (trailing != null) {
                 Box(Modifier.align(Alignment.CenterEnd)) { trailing() }
@@ -129,8 +130,11 @@ fun ChatPage(
     }
 }
 
+// 返回键：只有一个箭头，点击范围往右多留一点，好点
+private fun chatBackPlaceholder() = Unit
+
 @Composable
-private fun ChatBackButton(text: String, onClick: () -> Unit, modifier: Modifier) {
+private fun ChatBackButton(onClick: () -> Unit, modifier: Modifier) {
     val colors = IslandTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -139,7 +143,7 @@ private fun ChatBackButton(text: String, onClick: () -> Unit, modifier: Modifier
             .height(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(start = 8.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
@@ -154,8 +158,6 @@ private fun ChatBackButton(text: String, onClick: () -> Unit, modifier: Modifier
                 style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }
-        Spacer(Modifier.width(6.dp))
-        BasicText(text = text, style = TextStyle(color = colors.accent, fontSize = 17.sp))
     }
 }
 
