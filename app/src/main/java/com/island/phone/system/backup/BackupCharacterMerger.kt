@@ -4,7 +4,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-// 把备份里的角色、NPC、我的人设、关系设定合并进现有数据。要在合并记忆之前先做，因为记忆、授权、挂载都靠角色编号找人。
+// 把备份里的角色、NPC、我的人设、NPC 绑定、关系设定合并进现有数据。要在合并记忆之前先做，因为记忆、授权、挂载都靠角色编号找人。
 // 规则：
 // 1. 角色编号保持原样，不重新编号（记忆、聊天、挂载里记的都是这个编号）。
 // 2. 现有没有这个编号、并且名字没被别的角色或人设占用：整个加进来。
@@ -12,16 +12,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 // 4. 现有有这个编号、但名字不一样（是另一个人）：跳过，不覆盖。
 // 5. 我的人设同理；加进来的人设不抢「正在使用」，现有一个都没有正在使用的才补一个。
 // 6. 关系设定：两端的人现在都在，并且这一对现有没设过，才加进来；现有设过的不动。
-// 7. NPC 所属的角色如果不存在了，就变成没绑定。
+// 7. NPC 绑定：现有这个 NPC 一个绑定都没有，才把备份里它的绑定加进来；绑的角色不存在或者其实是 NPC 的，不加。
 object BackupCharacterMerger {
 
     fun merge(db: SupportSQLiteDatabase) {
         val q: Query = { db.query(it) }
         if (!tableExists(q, "backup.", "characters") || !tableExists(q, "backup.", "user_personas")) return
+        // 现有哪些 NPC 已经有绑定，必须在合并角色之前记下来
+        val boundBefore = longSet(q, "SELECT DISTINCT npcId FROM npc_bindings")
         mergeCharacters(db)
         mergePersonas(db)
         ensureCurrentPersona(db)
-        fixOwners(db)
+        if (tableExists(q, "backup.", "npc_bindings")) mergeBindings(db, q, boundBefore)
+        cleanBindings(db)
         if (tableExists(q, "backup.", "character_relations")) mergeRelations(db)
     }
 
@@ -109,11 +112,28 @@ object BackupCharacterMerger {
         db.execSQL("UPDATE user_personas SET isCurrent = 1 WHERE id = ?", arrayOf<Any>(id))
     }
 
-    // NPC 属于的角色不存在，或者那个「角色」其实是 NPC，就变成没绑定
-    private fun fixOwners(db: SupportSQLiteDatabase) {
+    // 备份里的 NPC 绑定：这个 NPC 现在还没有任何绑定才加
+    private fun mergeBindings(db: SupportSQLiteDatabase, q: Query, boundBefore: Set<Long>) {
+        q("SELECT npcId, roleId FROM backup.npc_bindings").use { c ->
+            while (c.moveToNext()) {
+                val npc = c.getLong(0)
+                val role = c.getLong(1)
+                if (npc in boundBefore) continue
+                if (!db.exists("SELECT COUNT(*) FROM characters WHERE id = ? AND isNpc = 1", npc)) continue
+                if (!db.exists("SELECT COUNT(*) FROM characters WHERE id = ? AND isNpc = 0", role)) continue
+                db.execSQL(
+                    "INSERT OR IGNORE INTO npc_bindings (npcId, roleId) VALUES (?, ?)",
+                    arrayOf<Any>(npc, role),
+                )
+            }
+        }
+    }
+
+    // 绑定里的 NPC 不是 NPC、或者绑的「角色」不存在或其实是 NPC，就删掉这一条
+    private fun cleanBindings(db: SupportSQLiteDatabase) {
         db.execSQL(
-            "UPDATE characters SET ownerId = NULL WHERE ownerId IS NOT NULL AND ownerId NOT IN " +
-                "(SELECT id FROM characters WHERE isNpc = 0)",
+            "DELETE FROM npc_bindings WHERE npcId NOT IN (SELECT id FROM characters WHERE isNpc = 1) " +
+                "OR roleId NOT IN (SELECT id FROM characters WHERE isNpc = 0)",
         )
     }
 
