@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
 // 头像图片存在应用文件区，这里只存路径。
 @Entity(
     tableName = "characters",
-    indices = [Index(value = ["name"]), Index(value = ["isNpc"]), Index(value = ["ownerId"])],
+    indices = [Index(value = ["name"]), Index(value = ["isNpc"])],
 )
 data class CharacterEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -19,8 +19,6 @@ data class CharacterEntity(
     // 关系设定里的整体说明（角色和各人之间的具体关系在关系表里）
     val relationship: String = "",
     val isNpc: Boolean = false,
-    // NPC 属于哪个角色；不是 NPC 或没绑定时为空
-    val ownerId: Long? = null,
     // 当前人生阶段摘要；用户手动改过就把 lifeStageEdited 记成 true，后面自动整理不能直接覆盖
     val lifeStageSummary: String = "",
     val lifeStageEdited: Boolean = false,
@@ -28,6 +26,17 @@ data class CharacterEntity(
     val cardVersion: Int = 1,
     val createdAt: Long,
     val updatedAt: Long,
+)
+
+// NPC 绑定的角色：一个 NPC 可以绑定一个或多个角色，也可以一个都不绑；同一个 NPC 和同一个角色只有一条
+@Entity(
+    tableName = "npc_bindings",
+    primaryKeys = ["npcId", "roleId"],
+    indices = [Index(value = ["roleId"])],
+)
+data class NpcBindingEntity(
+    val npcId: Long,
+    val roleId: Long,
 )
 
 // 我的人设，可以有多个，同一时间只有一个正在使用（isCurrent）

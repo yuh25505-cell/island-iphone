@@ -2,12 +2,14 @@ package com.island.phone.data.db.character
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 
 // 角色和 NPC 的存取。
 // 名字在「角色、NPC、我的人设」里不能重名（模型输出里的人名要靠名字对应到人），检查和写入在同一个事务里做。
+// NPC 绑定的角色（可多个）也在这里存取，和角色本身的增删改放在同一个事务里。
 @Dao
 abstract class CharacterDao {
 
@@ -27,12 +29,23 @@ abstract class CharacterDao {
     @Query("SELECT * FROM characters WHERE isNpc = 0 ORDER BY name COLLATE NOCASE ASC, id ASC")
     abstract suspend fun allRoles(): List<CharacterEntity>
 
-    // 某个角色名下的全部 NPC
+    // 绑定了某个角色的全部 NPC
     @Query(
-        "SELECT * FROM characters WHERE isNpc = 1 AND ownerId = :ownerId " +
-            "ORDER BY name COLLATE NOCASE ASC, id ASC",
+        "SELECT c.* FROM characters c INNER JOIN npc_bindings b ON b.npcId = c.id " +
+            "WHERE b.roleId = :roleId AND c.isNpc = 1 ORDER BY c.name COLLATE NOCASE ASC, c.id ASC",
     )
-    abstract suspend fun npcsOf(ownerId: Long): List<CharacterEntity>
+    abstract suspend fun npcsOf(roleId: Long): List<CharacterEntity>
+
+    // 某个 NPC 绑定的全部角色编号
+    @Query("SELECT roleId FROM npc_bindings WHERE npcId = :npcId ORDER BY roleId ASC")
+    abstract suspend fun roleIdsOf(npcId: Long): List<Long>
+
+    // 某个 NPC 绑定的全部角色
+    @Query(
+        "SELECT c.* FROM characters c INNER JOIN npc_bindings b ON b.roleId = c.id " +
+            "WHERE b.npcId = :npcId ORDER BY c.name COLLATE NOCASE ASC, c.id ASC",
+    )
+    abstract suspend fun rolesOf(npcId: Long): List<CharacterEntity>
 
     // 联系人列表分页：角色一段、NPC 一段
     @Query(
@@ -61,19 +74,36 @@ abstract class CharacterDao {
     open suspend fun nameTaken(name: String, exceptId: Long): Boolean =
         charactersNamed(name, exceptId) + personasNamed(name) > 0
 
-    // NPC 只能绑定到「存在的、不是 NPC 的、不是自己」的角色，其余一律当作没绑定
-    private suspend fun validOwner(id: Long, isNpc: Boolean, ownerId: Long?): Long? {
-        if (!isNpc || ownerId == null || ownerId == id) return null
-        val owner = byId(ownerId) ?: return null
-        return if (owner.isNpc) null else owner.id
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertBindings(rows: List<NpcBindingEntity>)
+
+    @Query("DELETE FROM npc_bindings WHERE npcId = :npcId")
+    protected abstract suspend fun deleteBindingsOfNpc(npcId: Long)
+
+    @Query("DELETE FROM npc_bindings WHERE roleId = :roleId")
+    protected abstract suspend fun deleteBindingsOfRole(roleId: Long)
+
+    @Query("DELETE FROM npc_bindings WHERE npcId = :id OR roleId = :id")
+    protected abstract suspend fun deleteBindingsInvolving(id: Long)
+
+    // 把这个 NPC 绑定的角色整体换成 roleIds。不是 NPC 时一个都不留；
+    // 绑定的必须是存在的、不是 NPC 的、不是自己的角色，不符合的直接丢掉，重复的只留一条
+    private suspend fun writeBindings(npcId: Long, isNpc: Boolean, roleIds: List<Long>) {
+        deleteBindingsOfNpc(npcId)
+        if (!isNpc) return
+        val valid = roleIds.distinct().filter { roleId ->
+            roleId != npcId && byId(roleId)?.isNpc == false
+        }
+        if (valid.isNotEmpty()) insertBindings(valid.map { NpcBindingEntity(npcId = npcId, roleId = it) })
     }
 
     // 新建：名字被占用返回 NAME_TAKEN，否则返回新角色的 ID
     @Transaction
-    open suspend fun createUnique(character: CharacterEntity): Long {
+    open suspend fun createUnique(character: CharacterEntity, roleIds: List<Long>): Long {
         if (nameTaken(character.name, 0)) return NAME_TAKEN
-        val owner = validOwner(0, character.isNpc, character.ownerId)
-        return insert(character.copy(id = 0, ownerId = owner))
+        val id = insert(character.copy(id = 0))
+        writeBindings(id, character.isNpc, roleIds)
+        return id
     }
 
     // 编辑角色卡：只改资料部分，关系整体说明、人生阶段摘要和创建时间保持原样，角色卡版本号加一
@@ -84,24 +114,24 @@ abstract class CharacterDao {
         avatarPath: String?,
         persona: String,
         isNpc: Boolean,
-        ownerId: Long?,
+        roleIds: List<Long>,
         now: Long,
     ): Int {
         val old = byId(id) ?: return UPDATE_NOT_FOUND
         if (nameTaken(name, id)) return UPDATE_NAME_TAKEN
-        // 角色改成 NPC 后，原来挂在它名下的 NPC 不再有主人
-        if (isNpc && !old.isNpc) clearOwner(id)
+        // 角色改成 NPC 后，原来绑定它的 NPC 不再绑它
+        if (isNpc && !old.isNpc) deleteBindingsOfRole(id)
         update(
             old.copy(
                 name = name,
                 avatarPath = avatarPath,
                 persona = persona,
                 isNpc = isNpc,
-                ownerId = validOwner(id, isNpc, ownerId),
                 cardVersion = old.cardVersion + 1,
                 updatedAt = now,
             ),
         )
+        writeBindings(id, isNpc, roleIds)
         return UPDATE_OK
     }
 
@@ -116,19 +146,16 @@ abstract class CharacterDao {
     )
     abstract suspend fun setRelationshipNote(id: Long, text: String, now: Long)
 
-    @Query("UPDATE characters SET ownerId = NULL WHERE ownerId = :id")
-    protected abstract suspend fun clearOwner(id: Long)
-
     @Query(
         "DELETE FROM character_relations WHERE (aKind = 0 AND aId = :id) OR (bKind = 0 AND bId = :id)",
     )
     protected abstract suspend fun deleteRelationsOfCharacter(id: Long)
 
-    // 删除角色时的清理：它的全部关系设定删掉，它名下的 NPC 变成没绑定
+    // 删除角色时的清理：它的全部关系设定删掉，它的绑定（它绑的角色、绑它的 NPC）一起删掉
     @Transaction
     open suspend fun cleanupRelationsOf(id: Long) {
         deleteRelationsOfCharacter(id)
-        clearOwner(id)
+        deleteBindingsInvolving(id)
     }
 
     @Query("DELETE FROM characters WHERE id = :id")

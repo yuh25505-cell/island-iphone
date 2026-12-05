@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.island.phone.data.db.character.CharacterDao
 import com.island.phone.data.db.character.CharacterEntity
+import com.island.phone.data.db.character.NpcBindingEntity
 import com.island.phone.data.db.character.PersonaDao
 import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.character.RelationDao
@@ -31,7 +32,7 @@ import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PromptSnapshotEntity
 import com.island.phone.data.db.preset.WorldbookMountEntity
 
-const val DB_VERSION = 6
+const val DB_VERSION = 7
 const val DB_NAME = "island.db"
 
 @Database(
@@ -54,6 +55,7 @@ const val DB_NAME = "island.db"
         WorldbookMountEntity::class,
         PromptSnapshotEntity::class,
         CharacterEntity::class,
+        NpcBindingEntity::class,
         PersonaEntity::class,
         RelationEntity::class,
     ],
@@ -74,7 +76,14 @@ abstract class IslandDatabase : RoomDatabase() {
         fun build(context: Context): IslandDatabase =
             Room.databaseBuilder(context.applicationContext, IslandDatabase::class.java, DB_NAME)
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                )
                 .build()
     }
 }
