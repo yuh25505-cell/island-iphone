@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.R
 import com.island.phone.app.chat.contacts.ContactsScreen
+import com.island.phone.app.chat.me.MeScreen
 import com.island.phone.core.theme.IslandTheme
 
 // 聊天 App：底部标签栏现在只有「联系人」「我」两个。「消息」等后面的步骤再加到最前面。
@@ -33,6 +34,8 @@ import com.island.phone.core.theme.IslandTheme
 fun ChatApp(
     onNewCharacter: (isNpc: Boolean) -> Unit,
     onOpenContact: (Long) -> Unit,
+    onOpenPersonas: () -> Unit,
+    onNewPersona: () -> Unit,
 ) {
     val colors = IslandTheme.colors
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -42,7 +45,7 @@ fun ChatApp(
             if (tab == 0) {
                 ContactsScreen(onNewCharacter = onNewCharacter, onOpenContact = onOpenContact)
             } else {
-                ChatPage(title = stringResource(R.string.chat_tab_me), largeTitle = true, bottomInset = false) {}
+                MeScreen(onOpenPersonas = onOpenPersonas, onNewPersona = onNewPersona)
             }
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))

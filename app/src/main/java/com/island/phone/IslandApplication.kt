@@ -5,6 +5,7 @@ import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
 import com.island.phone.data.character.CharacterRepository
 import com.island.phone.data.character.PersonaRepository
+import com.island.phone.data.character.RelationRepository
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.preset.PresetMigrator
 import com.island.phone.data.repo.MessageRepository
@@ -44,6 +45,7 @@ class IslandApplication : Application() {
         CharacterRepository(database, characterDeleteRegistry)
     }
     val personaRepository: PersonaRepository by lazy { PersonaRepository(database) }
+    val relationRepository: RelationRepository by lazy { RelationRepository(database) }
 
     override fun onCreate() {
         super.onCreate()
