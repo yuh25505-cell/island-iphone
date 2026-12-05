@@ -55,7 +55,7 @@ private val EMPTY_DRAFT = RelationEdgeDraft(label = "", type = 0, dashed = false
 // 关系设定（关系网）：id 是角色的 ID。
 // 最上面是整体说明；下面是一张关系网：每个人是一个头像点，每段关系是一条有方向的线，
 // 角色和 NPC、NPC 和 NPC、我的人设和 NPC 之间的关系都在这张网里，双方对彼此的态度可以不一样。
-// 头像可以拖动换位置，位置会记住；导航栏的「重排」把所有人放回自动摆放，「复位」只回到默认的平移和缩放。
+// 头像可以拖动换位置，位置会记住；导航栏的「复位」只回到默认的平移和缩放。
 // 关系网下面保留原来的「每个人和其他人」的列表，没连线的人也能从这里设关系。
 // 点一个人再点另一个人、点一条线、点列表里的一行，都在居中弹窗里编辑这一对人的两个方向。
 @Composable
@@ -101,7 +101,6 @@ fun RelationsScreen(
     val secondName = if (t != null && second != null) nodeName(t, second) else ""
     val forward = if (t != null && first != null && second != null) draftOf(t.edge(first, second)) else EMPTY_DRAFT
     val backward = if (t != null && first != null && second != null) draftOf(t.edge(second, first)) else EMPTY_DRAFT
-    val arranged = view.dragged.isNotEmpty() || (t != null && t.positions.isNotEmpty())
 
     Box(Modifier.fillMaxSize()) {
         ChatPage(
@@ -111,18 +110,6 @@ fun RelationsScreen(
             onBack = onBack,
             trailing = {
                 Row {
-                    if (arranged) {
-                        ChatNavText(
-                            text = stringResource(R.string.relweb_rearrange),
-                            onClick = {
-                                view.clearLayout()
-                                scope.launch {
-                                    repo.resetPositions(id)
-                                    tick += 1
-                                }
-                            },
-                        )
-                    }
                     if (view.moved) {
                         ChatNavText(text = stringResource(R.string.relweb_reset), onClick = { view.reset() })
                     }
