@@ -70,6 +70,7 @@ import kotlin.math.sqrt
 
 // 关系网：每个人是一个头像点，每条有方向的关系是一条线。
 // 线的颜色是关系类型，箭头指向「对谁的态度」，虚线是虚线关系；a→b 和 b→a 是各自一条，分在两侧弯出去。
+// 线只画在两个头像外圈之间，不会穿进头像的边框线里。
 // 头像外面一圈的颜色是身份（角色、NPC、我）。
 // 头像可以直接拖动换位置，拖完自动记住；空白处拖动是平移，双指是缩放。
 // 点一个人再点另一个人，或者直接点一条线，打开这一对人的编辑弹窗。
@@ -80,7 +81,11 @@ internal const val ROLE_ME = 2
 
 private const val NODE_RADIUS_DP = 24
 
-// 关系网当前的拖动和缩放，放在页面上，导航栏的「复位」「重排」要用。
+// 头像外圈和线之间留的空隙；箭头的长度
+private const val LINE_GAP_DP = 3
+private const val ARROW_LENGTH_DP = 10
+
+// 关系网当前的拖动和缩放，放在页面上，导航栏的「复位」要用。
 // dragged 是这次打开后被拖过的人的位置（相对坐标），优先于自动摆放和已经存过的位置。
 class RelationViewState {
     var scale by mutableFloatStateOf(1f)
@@ -92,11 +97,6 @@ class RelationViewState {
     fun reset() {
         scale = 1f
         pan = Offset.Zero
-    }
-
-    // 重排：去掉这次拖过的位置
-    fun clearLayout() {
-        dragged.clear()
     }
 }
 
@@ -228,6 +228,29 @@ private fun curvePoint(p: Offset, c: Offset, q: Offset, t: Float): Offset {
     )
 }
 
+// 线真正要画的那一段：从 p 头像外圈往外 startGap 处开始，到 q 头像外圈前 endGap 处结束。
+// 两个头像贴得太近、没有可画的位置时返回空
+private fun visibleRange(p: Offset, c: Offset, q: Offset, startGap: Float, endGap: Float): Pair<Float, Float>? {
+    var t0 = 0f
+    while (t0 < 1f && distance(curvePoint(p, c, q, t0), p) < startGap) t0 += 0.01f
+    var t1 = 1f
+    while (t1 > 0f && distance(curvePoint(p, c, q, t1), q) < endGap) t1 -= 0.01f
+    return if (t1 - t0 > 0.02f) t0 to t1 else null
+}
+
+// 从原曲线上截出 t0 到 t1 这一段，仍然是一条平滑的弯线
+private fun subCurve(p: Offset, c: Offset, q: Offset, t0: Float, t1: Float): Path {
+    val s = curvePoint(p, c, q, t0)
+    val e = curvePoint(p, c, q, t1)
+    val k = t1 - t0
+    val cx = s.x + k * ((1f - t0) * (c.x - p.x) + t0 * (q.x - c.x))
+    val cy = s.y + k * ((1f - t0) * (c.y - p.y) + t0 * (q.y - c.y))
+    return Path().apply {
+        moveTo(s.x, s.y)
+        quadraticBezierTo(cx, cy, e.x, e.y)
+    }
+}
+
 private fun labelPreview(text: String): String =
     text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim()
 
@@ -239,7 +262,7 @@ private fun DrawScope.drawCentered(paint: Paint, text: String, cx: Float, cy: Fl
 
 private fun DrawScope.drawArrowHead(p: Offset, c: Offset, q: Offset, nodeR: Float, color: Color) {
     var t = 1f
-    val gap = nodeR + 3.dp.toPx()
+    val gap = nodeR + LINE_GAP_DP.dp.toPx()
     while (t > 0.1f && distance(curvePoint(p, c, q, t), q) < gap) t -= 0.01f
     val tip = curvePoint(p, c, q, t)
     val dx = 2f * (1f - t) * (c.x - p.x) + 2f * t * (q.x - c.x)
@@ -248,7 +271,7 @@ private fun DrawScope.drawArrowHead(p: Offset, c: Offset, q: Offset, nodeR: Floa
     if (len < 0.001f) return
     val ux = dx / len
     val uy = dy / len
-    val length = 10.dp.toPx()
+    val length = ARROW_LENGTH_DP.dp.toPx()
     val half = 5.dp.toPx()
     val baseX = tip.x - ux * length
     val baseY = tip.y - uy * length
@@ -349,7 +372,7 @@ internal fun RelationWeb(
             val position = HashMap<RelationNode, Offset>()
             for (n in nodes) position[n.node] = project(unitOf(n, state), w, h, scale, pan)
 
-            // 线和箭头
+            // 线和箭头：线只画在两个头像外圈之间，终点退到箭头后面
             for (e in edges) {
                 val p = position[e.from.node] ?: continue
                 val q = position[e.to.node] ?: continue
@@ -357,10 +380,14 @@ internal fun RelationWeb(
                 val base = typeColors[e.edge.type.coerceIn(0, typeColors.size - 1)]
                 val color = base.copy(alpha = if (dim) 0.18f else 1f)
                 val c = curveControl(p, q)
-                val path = Path().apply {
-                    moveTo(p.x, p.y)
-                    quadraticBezierTo(c.x, c.y, q.x, q.y)
-                }
+                val range = visibleRange(
+                    p,
+                    c,
+                    q,
+                    nodeR + LINE_GAP_DP.dp.toPx(),
+                    nodeR + (LINE_GAP_DP + ARROW_LENGTH_DP - 2).dp.toPx(),
+                ) ?: continue
+                val path = subCurve(p, c, q, range.first, range.second)
                 drawPath(
                     path = path,
                     color = color,
