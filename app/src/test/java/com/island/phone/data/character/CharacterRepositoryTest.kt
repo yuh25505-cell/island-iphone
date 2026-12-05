@@ -150,6 +150,51 @@ class CharacterRepositoryTest {
     }
 
     @Test
+    fun npcCanBindSeveralRolesOrNone() = runBlocking {
+        val a = savedId(characters.create(CharacterDraft(name = "阿远")))
+        val b = savedId(characters.create(CharacterDraft(name = "阿周")))
+        // 重复的、不存在的会被丢掉，其余从小到大排好
+        val npc = savedId(characters.create(CharacterDraft(name = "路人甲", isNpc = true, roleIds = listOf(b, a, a, 9999))))
+        assertEquals(listOf(a, b), characters.boundRoleIds(npc))
+        assertEquals(listOf("阿周", "阿远").sorted(), characters.boundRoles(npc).map { it.name }.sorted())
+
+        // 一个都不绑也能保存
+        val free = savedId(characters.create(CharacterDraft(name = "路人乙", isNpc = true)))
+        assertTrue(characters.boundRoleIds(free).isEmpty())
+
+        // 普通角色不留绑定；NPC 不能绑另一个 NPC
+        val plain = savedId(characters.create(CharacterDraft(name = "阿夏", roleIds = listOf(a))))
+        assertTrue(characters.boundRoleIds(plain).isEmpty())
+        val tryNpc = savedId(characters.create(CharacterDraft(name = "路人丙", isNpc = true, roleIds = listOf(npc))))
+        assertTrue(characters.boundRoleIds(tryNpc).isEmpty())
+
+        // 重新编辑可以换绑；关掉 NPC 后绑定一起清掉
+        assertEquals(SaveResult.Saved(npc), characters.update(npc, CharacterDraft(name = "路人甲", isNpc = true, roleIds = listOf(a))))
+        assertEquals(listOf(a), characters.boundRoleIds(npc))
+        assertEquals(SaveResult.Saved(npc), characters.update(npc, CharacterDraft(name = "路人甲", isNpc = false, roleIds = listOf(a))))
+        assertTrue(characters.boundRoleIds(npc).isEmpty())
+    }
+
+    @Test
+    fun deletingARoleOrNpcClearsBindingsButKeepsTheOthers() = runBlocking {
+        val a = savedId(characters.create(CharacterDraft(name = "阿远")))
+        val b = savedId(characters.create(CharacterDraft(name = "阿周")))
+        val npc1 = savedId(characters.create(CharacterDraft(name = "路人甲", isNpc = true, roleIds = listOf(a, b))))
+        val npc2 = savedId(characters.create(CharacterDraft(name = "路人乙", isNpc = true, roleIds = listOf(a))))
+
+        // 删角色：绑它的 NPC 还在，只是少一个绑定
+        assertTrue(characters.delete(a))
+        assertNotNull(characters.get(npc1))
+        assertEquals(listOf(b), characters.boundRoleIds(npc1))
+        assertTrue(characters.boundRoleIds(npc2).isEmpty())
+
+        // 删 NPC：它的绑定一起没了，角色不受影响
+        assertTrue(characters.delete(npc1))
+        assertNotNull(characters.get(b))
+        assertEquals(0, db.characterDao().npcsOf(b).size)
+    }
+
+    @Test
     fun deletingACharacterClearsRegisteredDataOfThatCharacterOnly() = runBlocking {
         val a = savedId(characters.create(CharacterDraft(name = "阿远", avatarPath = "/files/a.png")))
         val b = savedId(characters.create(CharacterDraft(name = "阿周")))
@@ -167,7 +212,8 @@ class CharacterRepositoryTest {
         db.presetDao().insertMount(mount(a))
         db.presetDao().insertMount(mount(b))
 
-        assertEquals(2, characters.deletePreview().size)
+        // 记忆、关系设定和绑定、世界书挂载，一共三项
+        assertEquals(3, characters.deletePreview().size)
         assertTrue(characters.delete(a))
 
         assertNull(characters.get(a))
