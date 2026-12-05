@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,8 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import com.island.phone.data.files.AvatarFiles
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosLongTextDialog
 import kotlinx.coroutines.launch
+import java.io.File
 
 private enum class TextField { PERSONA, TONE, RELATIONSHIP }
 
@@ -108,7 +110,7 @@ fun CharacterEditScreen(
         onDispose {
             val path = holder.picked
             if (!holder.saved && path != null) {
-                scope.launch { AvatarFiles.delete(path) }
+                runCatching { File(path).delete() }
             }
         }
     }
@@ -200,7 +202,7 @@ fun CharacterEditScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(if (nameInvalid) colors.red.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(if (nameInvalid) colors.red.copy(alpha = 0.12f) else Color.Transparent)
                         .heightIn(min = 44.dp)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart,
@@ -309,5 +311,5 @@ fun CharacterEditScreen(
 }
 
 // 行右边显示内容的第一行
- private fun preview(text: String): String =
+private fun preview(text: String): String =
     text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(14)

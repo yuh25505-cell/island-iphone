@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -255,22 +256,24 @@ fun SwipeDeleteRow(
     val pressed by source.collectIsPressedAsState()
 
     Box(Modifier.fillMaxWidth()) {
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .width(80.dp)
-                .matchParentHeight()
-                .background(colors.red)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    scope.launch { offset.animateTo(0f) }
-                    onDelete()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(
-                text = deleteText,
-                style = TextStyle(color = Color.White, fontSize = 17.sp),
-            )
+        // 底下的红色删除按钮，高度跟着上面那一行走
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                Modifier
+                    .width(80.dp)
+                    .fillMaxHeight()
+                    .background(colors.red)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        scope.launch { offset.animateTo(0f) }
+                        onDelete()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = deleteText,
+                    style = TextStyle(color = Color.White, fontSize = 17.sp),
+                )
+            }
         }
         Box(
             Modifier
