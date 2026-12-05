@@ -22,17 +22,16 @@ sealed interface ImportResult {
 }
 
 // 把 txt 或 docx 文件里的文字读出来，给人设正文用。不用任何额外的库：
-// docx 本质是一个压缩包，里面的 word/document.xml 存着正文，直接读它就行。
+// docx 本质上是一个压缩包，里面的 word/document.xml 存着正文，直接读它就行。
+// 文件大小和字数都不限制，整个文件原样读进来。
 object PersonaTextImporter {
-    private const val MAX_BYTES = 20 * 1024 * 1024
-    private const val MAX_CHARS = 200_000
     private const val DOCX_ENTRY = "word/document.xml"
 
     suspend fun read(context: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
         try {
             val resolver = context.contentResolver
             val name = displayName(context, uri).lowercase()
-            val bytes = resolver.openInputStream(uri)?.use { readLimited(it) } ?: return@withContext ImportResult.Failed
+            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext ImportResult.Failed
             val text = when {
                 name.endsWith(".docx") -> extractDocx(ByteArrayInputStream(bytes))
                 name.endsWith(".txt") -> decodeText(bytes)
@@ -54,20 +53,6 @@ object PersonaTextImporter {
             }
         }
         return uri.lastPathSegment ?: ""
-    }
-
-    private fun readLimited(input: InputStream): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(16 * 1024)
-        var total = 0
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            total += n
-            if (total > MAX_BYTES) throw IllegalStateException("too big")
-            out.write(buffer, 0, n)
-        }
-        return out.toByteArray()
     }
 
     private fun looksLikeZip(bytes: ByteArray): Boolean =
@@ -106,7 +91,7 @@ object PersonaTextImporter {
             val sb = StringBuilder()
             var inText = false
             var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT && sb.length < MAX_CHARS) {
+            while (event != XmlPullParser.END_DOCUMENT) {
                 when (event) {
                     XmlPullParser.START_TAG -> when (parser.name) {
                         "w:t" -> inText = true

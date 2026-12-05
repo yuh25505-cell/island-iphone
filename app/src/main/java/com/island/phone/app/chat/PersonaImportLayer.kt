@@ -19,13 +19,13 @@ import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosToast
 import kotlinx.coroutines.launch
 
-// 从 txt / docx 文件导入人设正文。页面里的「从文件导入」一行每点一次就把 trigger 加一，这里看到数字变了就打开文件选择。
+// 从 txt / docx 文件导入人设正文，整个文件原样导入，不限制大小。
+// 页面里的「从文件导入」一行每点一次就把 trigger 加一，这里看到数字变了就打开文件选择。
 // 现在人设框是空的就直接填进去；已经有字时弹出居中选项，让你选「覆盖」或「接在后面」。
 @Composable
 fun PersonaImportLayer(
     trigger: Int,
     current: String,
-    maxLength: Int,
     onApply: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -36,16 +36,14 @@ fun PersonaImportLayer(
     val unsupported = stringResource(R.string.chat_import_unsupported)
     val failed = stringResource(R.string.chat_import_failed)
     val empty = stringResource(R.string.chat_import_empty)
-    val truncated = stringResource(R.string.chat_import_truncated)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
                 val message: String? = when (val result = PersonaTextImporter.read(context, uri)) {
                     is ImportResult.Text -> {
-                        val text = result.text.take(maxLength)
-                        if (current.isBlank()) onApply(text) else pending = text
-                        if (result.text.length > maxLength) truncated else null
+                        if (current.isBlank()) onApply(result.text) else pending = result.text
+                        null
                     }
                     ImportResult.Unsupported -> unsupported
                     ImportResult.Empty -> empty
@@ -74,7 +72,7 @@ fun PersonaImportLayer(
             ChoiceItem(stringResource(R.string.chat_import_append)) {
                 val text = pending
                 pending = null
-                if (text != null) onApply((current.trimEnd() + "\n\n" + text).take(maxLength))
+                if (text != null) onApply(current.trimEnd() + "\n\n" + text)
             },
         ),
         cancelText = stringResource(R.string.chat_cancel),

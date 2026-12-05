@@ -57,15 +57,13 @@ import com.island.phone.ui.dialog.IosLongTextDialog
 import kotlinx.coroutines.launch
 import java.io.File
 
-private const val PERSONA_MAX = 20000
-
 // 头像文件的去留：选了新图但没保存就离开，要把新图删掉
 private class AvatarHolder {
     var picked: String? = null
     var saved = false
 }
 
-// 角色编辑页（新建和编辑共用）：id 为 0 是新建，newIsNpc 只在新建时用来决定「NPC」开关的初始值
+// 角色编辑页（新建和编辑共用）：id 为 0 是新建，newIsNpc 只在新建时用来决定「NPC」开关的初始值。人设正文不限制字数
 @Composable
 fun CharacterEditScreen(
     id: Long,
@@ -277,7 +275,7 @@ fun CharacterEditScreen(
             visible = editingPersona,
             title = stringResource(R.string.chat_row_persona),
             text = draft.persona,
-            maxLength = PERSONA_MAX,
+            maxLength = Int.MAX_VALUE,
             saveText = stringResource(R.string.chat_done),
             cancelText = stringResource(R.string.chat_cancel),
             resetText = null,
@@ -316,7 +314,6 @@ fun CharacterEditScreen(
         PersonaImportLayer(
             trigger = importTick,
             current = draft.persona,
-            maxLength = PERSONA_MAX,
         ) { draft = draft.copy(persona = it) }
 
         IosConfirmDialog(
