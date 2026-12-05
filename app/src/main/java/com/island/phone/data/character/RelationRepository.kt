@@ -4,8 +4,9 @@ import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.character.RelationKind
+import com.island.phone.data.db.character.RelationType
 
-// 关系树里的一个点：角色或 NPC（kind 0），或我的人设（kind 1）
+// 关系网里的一个点：角色或 NPC（kind 0），或我的人设（kind 1）
 data class RelationNode(val kind: Int, val id: Long) {
     companion object {
         fun character(id: Long) = RelationNode(RelationKind.CHARACTER, id)
@@ -13,26 +14,39 @@ data class RelationNode(val kind: Int, val id: Long) {
     }
 }
 
-// 一个角色的关系树：角色自己、它名下的 NPC、全部我的人设，以及它们两两之间已经设好的关系
+// 一条有方向的关系线的内容：文字、类型、是否虚线
+data class RelationEdge(val label: String, val type: Int, val dashed: Boolean)
+
+// 一个角色的关系网：角色自己、它名下的 NPC、全部我的人设，以及它们之间已经设好的关系线（每条线有方向）
 class RelationTree(
     val root: CharacterEntity,
     val npcs: List<CharacterEntity>,
     val personas: List<PersonaEntity>,
-    private val labels: Map<Pair<RelationNode, RelationNode>, String>,
+    private val edges: Map<Pair<RelationNode, RelationNode>, RelationEdge>,
 ) {
-    // 两个点之间的关系，没设过返回空字符串。不分先后
-    fun label(x: RelationNode, y: RelationNode): String =
-        labels[x to y] ?: labels[y to x] ?: ""
+    // from 对 to 的这一条线，没设过返回空
+    fun edge(from: RelationNode, to: RelationNode): RelationEdge? = edges[from to]
+
+    // 两个点之间的关系文字，没设过返回空字符串。先看 x 对 y，没有再看 y 对 x
+    fun label(x: RelationNode, y: RelationNode): String {
+        val forward = edges[x to y]?.label.orEmpty()
+        if (forward.isNotBlank()) return forward
+        return edges[y to x]?.label.orEmpty()
+    }
+
+    // 全部关系线：起点、终点、内容
+    fun allEdges(): List<Triple<RelationNode, RelationNode, RelationEdge>> =
+        edges.entries.map { Triple(it.key.first, it.key.second, it.value) }
 }
 
-// 关系设定的读写入口。只管存取，不拼提示词。
+// 关系网的读写入口。只管存取，不拼提示词。
 class RelationRepository(
     private val db: IslandDatabase,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
     private val dao get() = db.relationDao()
 
-    // 读某个角色的关系树；这个角色不存在，或者它自己是 NPC，返回空
+    // 读某个角色的关系网；这个角色不存在，或者它自己是 NPC，返回空
     suspend fun tree(rootId: Long): RelationTree? {
         val root = db.characterDao().byId(rootId) ?: return null
         if (root.isNpc) return null
@@ -40,21 +54,54 @@ class RelationRepository(
         val personas = db.personaDao().all()
         val ids = listOf(rootId) + npcs.map { it.id }
         val inside = ids.toSet()
-        val labels = HashMap<Pair<RelationNode, RelationNode>, String>()
+        val edges = HashMap<Pair<RelationNode, RelationNode>, RelationEdge>()
         dao.involving(ids).forEach { r ->
             val a = RelationNode(r.aKind, r.aId)
             val b = RelationNode(r.bKind, r.bId)
             val aOk = a.kind != RelationKind.CHARACTER || a.id in inside
             val bOk = b.kind != RelationKind.CHARACTER || b.id in inside
-            if (aOk && bOk) labels[a to b] = r.label
+            if (aOk && bOk) edges[a to b] = RelationEdge(r.label, r.type, r.dashed)
         }
-        return RelationTree(root, npcs, personas, labels)
+        return RelationTree(root, npcs, personas, edges)
     }
 
-    // 设置两个点之间的关系，label 为空就是清掉。两个点相同、或两个都是我的人设时不处理，返回 false
-    suspend fun setLabel(x: RelationNode, y: RelationNode, label: String): Boolean {
+    private fun valid(x: RelationNode, y: RelationNode): Boolean {
         if (x == y) return false
         if (x.kind == RelationKind.PERSONA && y.kind == RelationKind.PERSONA) return false
+        return true
+    }
+
+    private fun clean(edge: RelationEdge) = RelationEdge(
+        label = edge.label.take(MAX_LABEL),
+        type = edge.type.coerceIn(0, RelationType.COUNT - 1),
+        dashed = edge.dashed,
+    )
+
+    // 设置一条有方向的线（from 对 to）。内容全是默认就是删掉。两个点相同、或两个都是我的人设时不处理，返回 false
+    suspend fun setEdge(from: RelationNode, to: RelationNode, edge: RelationEdge): Boolean {
+        if (!valid(from, to)) return false
+        val e = clean(edge)
+        dao.setEdge(from.kind, from.id, to.kind, to.id, e.label, e.type, e.dashed, clock())
+        return true
+    }
+
+    // 一对人的两条线一起设：x 对 y、y 对 x，互相态度可以不同
+    suspend fun setPair(x: RelationNode, y: RelationNode, forward: RelationEdge, backward: RelationEdge): Boolean {
+        if (!valid(x, y)) return false
+        val f = clean(forward)
+        val b = clean(backward)
+        dao.setPair(
+            x.kind, x.id, y.kind, y.id,
+            f.label, f.type, f.dashed,
+            b.label, b.type, b.dashed,
+            clock(),
+        )
+        return true
+    }
+
+    // 老入口：两个方向设成同一句话，label 为空就是清掉。两个点相同、或两个都是我的人设时不处理，返回 false
+    suspend fun setLabel(x: RelationNode, y: RelationNode, label: String): Boolean {
+        if (!valid(x, y)) return false
         dao.setLabel(x.kind, x.id, y.kind, y.id, label.take(MAX_LABEL), clock())
         return true
     }

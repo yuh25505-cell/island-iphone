@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="relweb_type_0">普通</string>
+    <string name="relweb_type_1">亲人</string>
+    <string name="relweb_type_2">恋人</string>
+    <string name="relweb_type_3">朋友</string>
+    <string name="relweb_type_4">对立</string>
+    <string name="relweb_type_5">同事</string>
+    <string name="relweb_type_6">暧昧</string>
+    <string name="relweb_dashed">虚线</string>
+    <string name="relweb_role_char">角色</string>
+    <string name="relweb_role_npc">NPC</string>
+    <string name="relweb_role_me">我</string>
+    <string name="relweb_pair_title">%1$s 与 %2$s</string>
+    <string name="relweb_direction">%1$s → %2$s</string>
+    <string name="relweb_delete">删除这段关系</string>
+    <string name="relweb_reset">复位</string>
+</resources>

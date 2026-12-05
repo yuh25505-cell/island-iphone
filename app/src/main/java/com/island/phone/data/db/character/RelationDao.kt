@@ -6,7 +6,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 
-// 关系设定的存取。一对人只存一条；a 端永远是「小的点」（先比 kind，再比 id），调用方不用管先后。
+// 关系网的存取。每条线有方向：a 是起点、b 是终点，a→b 和 b→a 是两条各自独立的线。
 @Dao
 abstract class RelationDao {
 
@@ -24,13 +24,63 @@ abstract class RelationDao {
     @Query("DELETE FROM character_relations WHERE id = :id")
     protected abstract suspend fun deleteRow(id: Long)
 
-    // 和这些角色、NPC 有关的全部关系（我的人设只会和角色、NPC 配对，所以这样查就够了）
+    // 和这些角色、NPC 有关的全部关系线（我的人设只会和角色、NPC 连线，所以这样查就够了）
     @Query(
         "SELECT * FROM character_relations WHERE (aKind = 0 AND aId IN (:ids)) OR (bKind = 0 AND bId IN (:ids))",
     )
     abstract suspend fun involving(ids: List<Long>): List<RelationEntity>
 
-    // 设置一对人的关系；label 为空就是删掉这条关系
+    // 设置一条有方向的线：from → to。文字、类型、虚线都是默认（空、普通、实线）就是删掉这条线
+    @Transaction
+    open suspend fun setEdge(
+        fromKind: Int,
+        fromId: Long,
+        toKind: Int,
+        toId: Long,
+        label: String,
+        type: Int,
+        dashed: Boolean,
+        now: Long,
+    ) {
+        val old = find(fromKind, fromId, toKind, toId)
+        val text = label.trim()
+        if (text.isEmpty() && type == 0 && !dashed) {
+            if (old != null) deleteRow(old.id)
+            return
+        }
+        if (old == null) {
+            insert(
+                RelationEntity(
+                    aKind = fromKind, aId = fromId, bKind = toKind, bId = toId,
+                    label = text, createdAt = now, updatedAt = now,
+                    type = type, dashed = dashed,
+                ),
+            )
+        } else {
+            update(old.copy(label = text, type = type, dashed = dashed, updatedAt = now))
+        }
+    }
+
+    // 一对人的两条线一起设（x→y 和 y→x），放在同一个事务里
+    @Transaction
+    open suspend fun setPair(
+        kindX: Int,
+        idX: Long,
+        kindY: Int,
+        idY: Long,
+        labelXY: String,
+        typeXY: Int,
+        dashedXY: Boolean,
+        labelYX: String,
+        typeYX: Int,
+        dashedYX: Boolean,
+        now: Long,
+    ) {
+        setEdge(kindX, idX, kindY, idY, labelXY, typeXY, dashedXY, now)
+        setEdge(kindY, idY, kindX, idX, labelYX, typeYX, dashedYX, now)
+    }
+
+    // 老的「不分先后」入口：两个方向设成同一句话，各自原来的类型和虚线不动；label 为空就是删掉两条线
     @Transaction
     open suspend fun setLabel(
         kindX: Int,
@@ -40,26 +90,9 @@ abstract class RelationDao {
         label: String,
         now: Long,
     ) {
-        val swap = kindX > kindY || (kindX == kindY && idX > idY)
-        val aKind = if (swap) kindY else kindX
-        val aId = if (swap) idY else idX
-        val bKind = if (swap) kindX else kindY
-        val bId = if (swap) idX else idY
-        val old = find(aKind, aId, bKind, bId)
-        val text = label.trim()
-        if (text.isEmpty()) {
-            if (old != null) deleteRow(old.id)
-            return
-        }
-        if (old == null) {
-            insert(
-                RelationEntity(
-                    aKind = aKind, aId = aId, bKind = bKind, bId = bId,
-                    label = text, createdAt = now, updatedAt = now,
-                ),
-            )
-        } else {
-            update(old.copy(label = text, updatedAt = now))
-        }
+        val forward = find(kindX, idX, kindY, idY)
+        val backward = find(kindY, idY, kindX, idX)
+        setEdge(kindX, idX, kindY, idY, label, forward?.type ?: 0, forward?.dashed ?: false, now)
+        setEdge(kindY, idY, kindX, idX, label, backward?.type ?: 0, backward?.dashed ?: false, now)
     }
 }

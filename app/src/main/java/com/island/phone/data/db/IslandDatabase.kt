@@ -32,7 +32,7 @@ import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PromptSnapshotEntity
 import com.island.phone.data.db.preset.WorldbookMountEntity
 
-const val DB_VERSION = 7
+const val DB_VERSION = 8
 const val DB_NAME = "island.db"
 
 @Database(
@@ -83,6 +83,7 @@ abstract class IslandDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
+                    MIGRATION_7_8,
                 )
                 .build()
     }
