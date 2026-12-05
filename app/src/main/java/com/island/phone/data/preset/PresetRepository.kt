@@ -1,6 +1,7 @@
 package com.island.phone.data.preset
 
 import androidx.room.withTransaction
+import com.island.phone.ai.preset.official.ChatPresetOfficial
 import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetItemEntity
@@ -8,6 +9,7 @@ import com.island.phone.data.db.preset.PresetItemSource
 import com.island.phone.data.db.preset.PresetItemTag
 import com.island.phone.data.db.preset.PresetLimits
 import com.island.phone.data.db.preset.PresetProfileEntity
+import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.db.preset.PresetSeed
 import org.json.JSONArray
 import java.util.UUID
@@ -39,10 +41,19 @@ data class PresetItemEdit(
     val body: String,
 )
 
-// 现在代码里自带的官方预设（旧版默认预设拆出来的）。P4-4 到 P4-7 写好新的官方预设后，把这里换成新的
+// 现在代码里自带的官方预设。聊天已经是定稿的官方预设（P4-4）；
+// 其余场景还是旧版默认预设拆出来的，P4-5 到 P4-7 写好新的官方预设后再逐个换掉
 internal fun builtinOfficialSeed(scene: String): PresetSeed? =
-    OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 0L)
-        .firstOrNull { it.profile.scene == scene }
+    if (scene == PresetScene.CHAT) {
+        ChatPresetOfficial.seed()
+    } else {
+        OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 0L)
+            .firstOrNull { it.profile.scene == scene }
+    }
+
+// 官方条目的定稿编号 → 旧版条目名。旧预设迁移出来的条目用的是条目名，恢复默认时靠它认出来并换成定稿编号
+internal fun legacyCodesOf(scene: String): Map<String, String> =
+    if (scene == PresetScene.CHAT) ChatPresetOfficial.legacyCodes else emptyMap()
 
 // 预设的改动都要刷新「最近修改时间」，并把版本加一
 internal suspend fun touchPreset(db: IslandDatabase, presetId: Long, now: Long) {
@@ -238,15 +249,20 @@ class PresetRepository(
             return@withTransaction true
         }
         val byCode = current.associateBy { it.stableCode }
-        val officialCodes = official.items.map { it.item.stableCode }.toSet()
+        val legacy = legacyCodesOf(profile.scene)
+        val matched = HashSet<Long>()
         official.items.forEachIndexed { index, seed ->
             val sort = (index + 1).toLong() * PresetLimits.SORT_GAP
-            val existing = byCode[seed.item.stableCode]
+            val code = seed.item.stableCode
+            // 先按定稿编号找，找不到再按旧条目名找（旧预设迁移出来的条目），找到了顺手换成定稿编号
+            val existing = byCode[code] ?: legacy[code]?.let { byCode[it] }
             if (existing == null) {
                 dao.insertItem(seed.item.copy(id = 0, presetId = presetId, sortOrder = sort, version = 1))
             } else {
+                matched.add(existing.id)
                 val body = if (existing.contentSource == PresetItemSource.WORLDBOOK_SLOT) existing.body else seed.item.body
                 val restored = existing.copy(
+                    stableCode = code,
                     displayName = seed.item.displayName,
                     promptTitle = seed.item.promptTitle,
                     enabled = seed.item.enabled,
@@ -265,7 +281,7 @@ class PresetRepository(
             }
         }
         val base = official.items.size
-        current.filter { it.stableCode !in officialCodes }.forEachIndexed { index, item ->
+        current.filter { it.id !in matched }.forEachIndexed { index, item ->
             dao.updateItem(item.copy(sortOrder = (base + index + 1).toLong() * PresetLimits.SORT_GAP))
         }
         touchPreset(db, presetId, now)
