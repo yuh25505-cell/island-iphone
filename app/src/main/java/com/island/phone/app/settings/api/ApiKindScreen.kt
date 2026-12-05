@@ -57,6 +57,7 @@ fun ApiKindScreen(
     onBack: () -> Unit,
     onOpenPresets: () -> Unit,
     onOpenModels: () -> Unit,
+    onOpenImageGen: () -> Unit = {},
 ) {
     val colors = IslandTheme.colors
     val kind = ApiKind.fromKey(kindKey) ?: ApiKind.CHAT
@@ -241,6 +242,12 @@ fun ApiKindScreen(
                             step = 0.1f,
                         ) { v -> save(cfg.copy(temperature = Math.round(v * 10f) / 10.0)) }
                     }
+                }
+            }
+            if (kind == ApiKind.IMAGE) {
+                SettingsGap()
+                SettingsGroup {
+                    SettingsRow(title = "生成设定", divider = false, onClick = onOpenImageGen)
                 }
             }
             SettingsGap()
