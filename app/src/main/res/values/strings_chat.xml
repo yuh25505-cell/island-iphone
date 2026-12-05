@@ -20,7 +20,7 @@
     <string name="chat_row_persona">人设</string>
     <string name="chat_row_relationship">关系设定</string>
     <string name="chat_row_kind">类型</string>
-    <string name="chat_row_owner">所属角色</string>
+    <string name="chat_row_owner">绑定的角色</string>
     <string name="chat_owner_none">未绑定</string>
     <string name="chat_kind_character">角色</string>
     <string name="chat_kind_npc">NPC</string>
