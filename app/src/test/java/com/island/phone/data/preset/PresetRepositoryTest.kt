@@ -210,8 +210,8 @@ class PresetRepositoryTest {
             assertTrue(r.restoreProfileDefaults(copyId))
             val restored = d.presetDao().itemsOf(copyId)
             assertEquals(officialCodes, restored.map { it.stableCode })
-            assertEquals(copyStyle.defaultBody, itemOf(d, copyId, "STYLE").body)
-            assertEquals(copyStyle.enabled, itemOf(d, copyId, "STYLE").enabled)
+            assertEquals(copyStyle.defaultBody, itemOf(d, copyId, "A6").body)
+            assertEquals(copyStyle.enabled, itemOf(d, copyId, "A6").enabled)
             assertEquals("官方这套改的", d.presetDao().itemById(officialStyle.id)!!.body)
 
             val customId = r.addItem(copyId, PresetItemDraft("我的条目", "标题", "正文"))!!
