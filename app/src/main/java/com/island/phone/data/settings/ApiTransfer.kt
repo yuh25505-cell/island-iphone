@@ -32,6 +32,7 @@ object ApiTransfer {
             .put("version", 2)
             .put("presets", presetArray)
             .put("kinds", kindObject)
+            .put("imageGen", store.imageGen.current().toJson())
             .toString(2)
     }
 
@@ -89,6 +90,14 @@ object ApiTransfer {
         val alreadySet = store.kindConfigs.first().keys
         incoming.forEach { (kind, config) ->
             if (kind !in alreadySet) store.saveKindConfig(kind, config)
+        }
+
+        // 生图的生成设定：覆盖时整个换掉（文件里没有就清空）；合并时只补上没有的预设
+        val imageGen = root.optJSONObject("imageGen")
+        if (imageGen != null) {
+            store.imageGen.import(imageGen, overwrite)
+        } else if (overwrite) {
+            store.imageGen.clear()
         }
         return list.size
     }

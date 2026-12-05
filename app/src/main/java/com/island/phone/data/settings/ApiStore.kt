@@ -93,6 +93,9 @@ class ApiStore(private val context: Context) {
     private val bindingsKey = stringPreferencesKey("api_bindings")
     private val kindConfigsKey = stringPreferencesKey("api_kind_configs")
 
+    // 生图的「生成设定」（尺寸、质量、提示词、提示词预设），跟着 API 的导出导入一起走
+    val imageGen = ImageGenStore(context)
+
     val presets: Flow<List<ApiPreset>> = context.settingsDataStore.data.map { decodePresets(it[presetsKey]) }
 
     val bindings: Flow<Map<ApiKind, ApiBinding>> =
