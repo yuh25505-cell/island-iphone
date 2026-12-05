@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
+// 内容很长时弹窗里的文字可以上下滑；align 默认居中，列一长串内容时可以改成靠左
 @Composable
 fun IosAlertDialog(
     visible: Boolean,
@@ -42,6 +46,7 @@ fun IosAlertDialog(
     message: String,
     okText: String,
     onDismiss: () -> Unit,
+    align: TextAlign = TextAlign.Center,
 ) {
     val colors = IslandTheme.colors
     BackHandler(enabled = visible, onBack = onDismiss)
@@ -99,14 +104,22 @@ fun IosAlertDialog(
                         )
                         if (message.isNotEmpty()) {
                             Spacer(Modifier.height(4.dp))
-                            BasicText(
-                                text = message,
-                                style = TextStyle(
-                                    color = colors.label,
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.Center,
-                                ),
-                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 360.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                BasicText(
+                                    text = message,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = TextStyle(
+                                        color = colors.label,
+                                        fontSize = 13.sp,
+                                        textAlign = align,
+                                    ),
+                                )
+                            }
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
