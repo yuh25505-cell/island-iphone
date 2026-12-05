@@ -459,7 +459,7 @@ val C_GROUP_FORMAT_TEXT: String = """
 
   转账　　{"from":"名字","type":"transfer","amount":20,"note":"备注"}
 
-  撤回　　{"from":"名字","type":"recall"}　　撤回这个人在本次里最近的一条
+  撤回　　{"from":"名字","type":"recall"}　　撤回这个人在本次里最近的那一条
 
   引用　　{"from":"名字","type":"quote","quote_from":"被引用那句话的作者","quote":"原话","text":"回复"}
 
