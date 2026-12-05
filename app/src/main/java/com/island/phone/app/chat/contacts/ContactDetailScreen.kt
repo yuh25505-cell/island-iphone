@@ -37,6 +37,7 @@ import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.app.settings.SettingsActionRow
 import com.island.phone.app.settings.SettingsGap
 import com.island.phone.app.settings.SettingsGroup
+import com.island.phone.app.settings.SettingsRow
 import com.island.phone.app.settings.SettingsValueRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.CharacterEntity
@@ -48,6 +49,7 @@ fun ContactDetailScreen(
     id: Long,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onOpenRelations: (Long) -> Unit,
 ) {
     val colors = IslandTheme.colors
     val context = LocalContext.current
@@ -56,6 +58,7 @@ fun ContactDetailScreen(
     val scope = rememberCoroutineScope()
     val revision = ChatRevision.characters.intValue
     var character by remember { mutableStateOf<CharacterEntity?>(null) }
+    var ownerName by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var lastName by remember { mutableStateOf("") }
@@ -63,6 +66,7 @@ fun ContactDetailScreen(
     LaunchedEffect(id, revision) {
         val found = repo.get(id)
         character = found
+        ownerName = found?.ownerId?.let { repo.get(it)?.name }.orEmpty()
         if (found != null) lastName = found.name
         loaded = true
     }
@@ -119,16 +123,32 @@ fun ContactDetailScreen(
                     if (item.persona.isNotBlank()) {
                         FoldedTextRow(stringResource(R.string.chat_row_persona), item.persona)
                     }
-                    if (item.tone.isNotBlank()) {
-                        FoldedTextRow(stringResource(R.string.chat_row_tone), item.tone)
-                    }
                     SettingsValueRow(
                         title = stringResource(R.string.chat_row_kind),
                         value = stringResource(
                             if (item.isNpc) R.string.chat_kind_npc else R.string.chat_kind_character,
                         ),
-                        divider = false,
+                        divider = item.isNpc,
                     )
+                    if (item.isNpc) {
+                        SettingsValueRow(
+                            title = stringResource(R.string.chat_row_owner),
+                            value = ownerName.ifEmpty { stringResource(R.string.chat_owner_none) },
+                            divider = false,
+                        )
+                    }
+                }
+                // 角色自己进关系设定；绑定了角色的 NPC 进的是它所属角色的关系设定
+                val relationsOf = if (item.isNpc) item.ownerId else item.id
+                if (relationsOf != null) {
+                    SettingsGap()
+                    SettingsGroup {
+                        SettingsRow(
+                            title = stringResource(R.string.chat_row_relationship),
+                            divider = false,
+                            onClick = { onOpenRelations(relationsOf) },
+                        )
+                    }
                 }
                 SettingsGap()
                 SettingsGroup {

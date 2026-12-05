@@ -23,6 +23,17 @@ abstract class CharacterDao {
     @Query("SELECT * FROM characters ORDER BY name COLLATE NOCASE ASC, id ASC")
     abstract suspend fun all(): List<CharacterEntity>
 
+    // 全部角色（不含 NPC）
+    @Query("SELECT * FROM characters WHERE isNpc = 0 ORDER BY name COLLATE NOCASE ASC, id ASC")
+    abstract suspend fun allRoles(): List<CharacterEntity>
+
+    // 某个角色名下的全部 NPC
+    @Query(
+        "SELECT * FROM characters WHERE isNpc = 1 AND ownerId = :ownerId " +
+            "ORDER BY name COLLATE NOCASE ASC, id ASC",
+    )
+    abstract suspend fun npcsOf(ownerId: Long): List<CharacterEntity>
+
     // 联系人列表分页：角色一段、NPC 一段
     @Query(
         "SELECT * FROM characters WHERE isNpc = :isNpc " +
@@ -50,35 +61,43 @@ abstract class CharacterDao {
     open suspend fun nameTaken(name: String, exceptId: Long): Boolean =
         charactersNamed(name, exceptId) + personasNamed(name) > 0
 
+    // NPC 只能绑定到「存在的、不是 NPC 的、不是自己」的角色，其余一律当作没绑定
+    private suspend fun validOwner(id: Long, isNpc: Boolean, ownerId: Long?): Long? {
+        if (!isNpc || ownerId == null || ownerId == id) return null
+        val owner = byId(ownerId) ?: return null
+        return if (owner.isNpc) null else owner.id
+    }
+
     // 新建：名字被占用返回 NAME_TAKEN，否则返回新角色的 ID
     @Transaction
     open suspend fun createUnique(character: CharacterEntity): Long {
         if (nameTaken(character.name, 0)) return NAME_TAKEN
-        return insert(character.copy(id = 0))
+        val owner = validOwner(0, character.isNpc, character.ownerId)
+        return insert(character.copy(id = 0, ownerId = owner))
     }
 
-    // 编辑角色卡：只改资料部分，人生阶段摘要和创建时间保持原样，角色卡版本号加一
+    // 编辑角色卡：只改资料部分，关系整体说明、人生阶段摘要和创建时间保持原样，角色卡版本号加一
     @Transaction
     open suspend fun updateCard(
         id: Long,
         name: String,
         avatarPath: String?,
         persona: String,
-        tone: String,
-        relationship: String,
         isNpc: Boolean,
+        ownerId: Long?,
         now: Long,
     ): Int {
         val old = byId(id) ?: return UPDATE_NOT_FOUND
         if (nameTaken(name, id)) return UPDATE_NAME_TAKEN
+        // 角色改成 NPC 后，原来挂在它名下的 NPC 不再有主人
+        if (isNpc && !old.isNpc) clearOwner(id)
         update(
             old.copy(
                 name = name,
                 avatarPath = avatarPath,
                 persona = persona,
-                tone = tone,
-                relationship = relationship,
                 isNpc = isNpc,
+                ownerId = validOwner(id, isNpc, ownerId),
                 cardVersion = old.cardVersion + 1,
                 updatedAt = now,
             ),
@@ -90,6 +109,27 @@ abstract class CharacterDao {
         "UPDATE characters SET lifeStageSummary = :summary, lifeStageEdited = :edited, updatedAt = :now WHERE id = :id",
     )
     abstract suspend fun setLifeStage(id: Long, summary: String, edited: Boolean, now: Long)
+
+    // 关系设定里的整体说明
+    @Query(
+        "UPDATE characters SET relationship = :text, cardVersion = cardVersion + 1, updatedAt = :now WHERE id = :id",
+    )
+    abstract suspend fun setRelationshipNote(id: Long, text: String, now: Long)
+
+    @Query("UPDATE characters SET ownerId = NULL WHERE ownerId = :id")
+    protected abstract suspend fun clearOwner(id: Long)
+
+    @Query(
+        "DELETE FROM character_relations WHERE (aKind = 0 AND aId = :id) OR (bKind = 0 AND bId = :id)",
+    )
+    protected abstract suspend fun deleteRelationsOfCharacter(id: Long)
+
+    // 删除角色时的清理：它的全部关系设定删掉，它名下的 NPC 变成没绑定
+    @Transaction
+    open suspend fun cleanupRelationsOf(id: Long) {
+        deleteRelationsOfCharacter(id)
+        clearOwner(id)
+    }
 
     @Query("DELETE FROM characters WHERE id = :id")
     abstract suspend fun deleteRow(id: Long)

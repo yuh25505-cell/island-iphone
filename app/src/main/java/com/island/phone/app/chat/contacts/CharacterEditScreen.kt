@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +39,7 @@ import com.island.phone.R
 import com.island.phone.app.chat.ChatNavText
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.chat.ChatRevision
+import com.island.phone.app.chat.PersonaImportLayer
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.app.settings.SettingsGap
 import com.island.phone.app.settings.SettingsGroup
@@ -46,13 +48,16 @@ import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.character.CharacterDraft
 import com.island.phone.data.character.SaveResult
+import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.files.AvatarFiles
+import com.island.phone.ui.dialog.ChoiceItem
+import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosLongTextDialog
 import kotlinx.coroutines.launch
 import java.io.File
 
-private enum class TextField { PERSONA, TONE, RELATIONSHIP }
+private const val PERSONA_MAX = 20000
 
 // 头像文件的去留：选了新图但没保存就离开，要把新图删掉
 private class AvatarHolder {
@@ -79,10 +84,14 @@ fun CharacterEditScreen(
     var loaded by remember { mutableStateOf(id == 0L) }
     var nameTouched by remember { mutableStateOf(false) }
     var nameTaken by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<TextField?>(null) }
+    var editingPersona by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var importTick by remember { mutableIntStateOf(0) }
+    var roles by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
+    var ownerPicking by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) { roles = repo.roles() }
     LaunchedEffect(id) {
         if (id != 0L) {
             val found = repo.get(id)
@@ -93,9 +102,8 @@ fun CharacterEditScreen(
                     name = found.name,
                     avatarPath = found.avatarPath,
                     persona = found.persona,
-                    tone = found.tone,
-                    relationship = found.relationship,
                     isNpc = found.isNpc,
+                    ownerId = found.ownerId,
                 )
                 original = loadedDraft
                 draft = loadedDraft
@@ -235,18 +243,12 @@ fun CharacterEditScreen(
                 SettingsRow(
                     title = stringResource(R.string.chat_row_persona),
                     value = preview(draft.persona),
-                    onClick = { editing = TextField.PERSONA },
+                    onClick = { editingPersona = true },
                 )
                 SettingsRow(
-                    title = stringResource(R.string.chat_row_tone),
-                    value = preview(draft.tone),
-                    onClick = { editing = TextField.TONE },
-                )
-                SettingsRow(
-                    title = stringResource(R.string.chat_row_relationship),
-                    value = preview(draft.relationship),
+                    title = stringResource(R.string.chat_row_import),
                     divider = false,
-                    onClick = { editing = TextField.RELATIONSHIP },
+                    onClick = { importTick += 1 },
                 )
             }
             SettingsGap()
@@ -255,45 +257,67 @@ fun CharacterEditScreen(
                 SettingsSwitchRow(
                     title = stringResource(R.string.chat_is_npc),
                     checked = draft.isNpc,
-                    divider = false,
-                    onChange = { draft = draft.copy(isNpc = it) },
+                    divider = draft.isNpc,
+                    onChange = { draft = draft.copy(isNpc = it, ownerId = if (it) draft.ownerId else null) },
                 )
+                if (draft.isNpc) {
+                    val ownerName = roles.firstOrNull { it.id == draft.ownerId }?.name
+                        ?: stringResource(R.string.chat_owner_none)
+                    SettingsRow(
+                        title = stringResource(R.string.chat_row_owner),
+                        value = ownerName,
+                        divider = false,
+                        onClick = { ownerPicking = true },
+                    )
+                }
             }
         }
 
-        val field = editing
-        val currentText = when (field) {
-            TextField.PERSONA -> draft.persona
-            TextField.TONE -> draft.tone
-            TextField.RELATIONSHIP -> draft.relationship
-            null -> ""
-        }
-        val dialogTitle = when (field) {
-            TextField.PERSONA -> stringResource(R.string.chat_row_persona)
-            TextField.TONE -> stringResource(R.string.chat_row_tone)
-            TextField.RELATIONSHIP -> stringResource(R.string.chat_row_relationship)
-            null -> ""
-        }
         IosLongTextDialog(
-            visible = field != null,
-            title = dialogTitle,
-            text = currentText,
-            maxLength = if (field == TextField.PERSONA) 20000 else 4000,
+            visible = editingPersona,
+            title = stringResource(R.string.chat_row_persona),
+            text = draft.persona,
+            maxLength = PERSONA_MAX,
             saveText = stringResource(R.string.chat_done),
             cancelText = stringResource(R.string.chat_cancel),
             resetText = null,
             onSave = { value ->
-                draft = when (field) {
-                    TextField.PERSONA -> draft.copy(persona = value)
-                    TextField.TONE -> draft.copy(tone = value)
-                    TextField.RELATIONSHIP -> draft.copy(relationship = value)
-                    null -> draft
-                }
-                editing = null
+                draft = draft.copy(persona = value)
+                editingPersona = false
             },
             onReset = {},
-            onDismiss = { editing = null },
+            onDismiss = { editingPersona = false },
         )
+
+        val ownerChoices = buildList {
+            add(
+                ChoiceItem(stringResource(R.string.chat_owner_none), selected = draft.ownerId == null) {
+                    draft = draft.copy(ownerId = null)
+                    ownerPicking = false
+                },
+            )
+            roles.filter { it.id != id }.forEach { role ->
+                add(
+                    ChoiceItem(role.name, selected = draft.ownerId == role.id) {
+                        draft = draft.copy(ownerId = role.id)
+                        ownerPicking = false
+                    },
+                )
+            }
+        }
+        IosChoiceDialog(
+            visible = ownerPicking,
+            title = stringResource(R.string.chat_row_owner),
+            items = ownerChoices,
+            cancelText = stringResource(R.string.chat_cancel),
+            onDismiss = { ownerPicking = false },
+        )
+
+        PersonaImportLayer(
+            trigger = importTick,
+            current = draft.persona,
+            maxLength = PERSONA_MAX,
+        ) { draft = draft.copy(persona = it) }
 
         IosConfirmDialog(
             visible = confirmDiscard,

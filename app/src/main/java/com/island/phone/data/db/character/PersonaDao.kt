@@ -46,6 +46,12 @@ abstract class PersonaDao {
     @Query("DELETE FROM user_personas WHERE id = :id")
     protected abstract suspend fun deleteRow(id: Long)
 
+    // 这个人设和各角色、NPC 之间的关系设定
+    @Query(
+        "DELETE FROM character_relations WHERE (aKind = 1 AND aId = :id) OR (bKind = 1 AND bId = :id)",
+    )
+    protected abstract suspend fun deleteRelationsOf(id: Long)
+
     // 这个名字有没有被别的人设、角色或 NPC 占用。exceptId 是正在编辑的这个人设自己（新建时传 0）
     @Transaction
     open suspend fun nameTaken(name: String, exceptId: Long): Boolean =
@@ -77,11 +83,12 @@ abstract class PersonaDao {
         return true
     }
 
-    // 删除一个人设：只剩一个时不删；删掉的是正在使用的，就改用最近修改的另一个
+    // 删除一个人设：只剩一个时不删；删掉的是正在使用的，就改用最近修改的另一个；它的关系设定一起删掉
     @Transaction
     open suspend fun deleteSafely(id: Long): Int {
         val target = byId(id) ?: return DELETE_NOT_FOUND
         if (count() <= 1) return DELETE_LAST_ONE
+        deleteRelationsOf(id)
         deleteRow(id)
         if (target.isCurrent) {
             latest()?.let { markCurrent(it.id) }
