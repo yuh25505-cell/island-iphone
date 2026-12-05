@@ -21,6 +21,7 @@ import com.island.phone.app.settings.SettingsActionRow
 import com.island.phone.app.settings.SettingsGap
 import com.island.phone.app.settings.SettingsGroup
 import com.island.phone.app.settings.SettingsPage
+import com.island.phone.app.settings.SettingsRow
 import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.settings.SystemPrefsStore
@@ -33,12 +34,13 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun DeveloperScreen(onBack: () -> Unit) {
+fun DeveloperScreen(onBack: () -> Unit, onOpenSnapshots: () -> Unit) {
     val colors = IslandTheme.colors
     val context = LocalContext.current.applicationContext
     val store = remember { SystemPrefsStore(context) }
     val scope = rememberCoroutineScope()
     val on by store.saveRawReplies.collectAsState(initial = false)
+    val snapOn by store.savePromptSnapshots.collectAsState(initial = false)
     val tick = rememberResumeTick()
     var cleared by remember { mutableStateOf(0) }
     val count = remember(tick, cleared, on) { RawReplySaver.count(context) }
@@ -75,6 +77,13 @@ fun DeveloperScreen(onBack: () -> Unit) {
                 SettingsActionRow(title = "清空保存的回复", color = colors.red, enabled = count > 0) {
                     clearOn = true
                 }
+            }
+            SettingsGap()
+            SettingsGroup {
+                SettingsSwitchRow(title = "保存发送内容", checked = snapOn, divider = true) { v ->
+                    scope.launch { store.setSavePromptSnapshots(v) }
+                }
+                SettingsRow(title = "本次实际发送内容", divider = false, onClick = onOpenSnapshots)
             }
         }
 

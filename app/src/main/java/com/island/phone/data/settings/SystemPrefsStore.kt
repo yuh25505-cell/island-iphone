@@ -25,6 +25,7 @@ private val bgActiveKey = booleanPreferencesKey("bg_active")
 private val bgFreqKey = stringPreferencesKey("bg_active_freq")
 private val saveRawRepliesKey = booleanPreferencesKey("save_raw_replies")
 private val autoRetryKey = booleanPreferencesKey("auto_retry")
+private val savePromptSnapshotsKey = booleanPreferencesKey("save_prompt_snapshots")
 
 // 系统设置里的开关。和其他设置存在同一个文件里，跟着备份走
 class SystemPrefsStore(private val context: Context) {
@@ -39,6 +40,9 @@ class SystemPrefsStore(private val context: Context) {
 
     // 模型回复失败（空回、认不出格式）时，是否自动重新生成。默认开；关了就停下来，让用户手动重新生成
     val autoRetry: Flow<Boolean> = context.settingsDataStore.data.map { it[autoRetryKey] ?: true }
+
+    // 开发者：每次请求把实际发出去的内容存下来（只留最近一批）。默认关
+    val savePromptSnapshots: Flow<Boolean> = context.settingsDataStore.data.map { it[savePromptSnapshotsKey] ?: false }
 
     suspend fun setNotifyDone(on: Boolean) {
         context.settingsDataStore.edit { it[notifyDoneKey] = on }
@@ -60,6 +64,10 @@ class SystemPrefsStore(private val context: Context) {
         context.settingsDataStore.edit { it[autoRetryKey] = on }
     }
 
+    suspend fun setSavePromptSnapshots(on: Boolean) {
+        context.settingsDataStore.edit { it[savePromptSnapshotsKey] = on }
+    }
+
     companion object {
         // 发通知前同步读一次开关，数据很小，不会卡
         fun notifyDoneEnabled(context: Context): Boolean = runBlocking {
@@ -74,6 +82,11 @@ class SystemPrefsStore(private val context: Context) {
         // 回复失败后决定要不要自动重试前，同步读一次开关，在后台线程里调用
         fun autoRetryEnabled(context: Context): Boolean = runBlocking {
             context.settingsDataStore.data.first()[autoRetryKey] ?: true
+        }
+
+        // 发请求前读一次「保存发送内容」开关，在后台线程里调用
+        fun savePromptSnapshotsEnabled(context: Context): Boolean = runBlocking {
+            context.settingsDataStore.data.first()[savePromptSnapshotsKey] ?: false
         }
     }
 }
