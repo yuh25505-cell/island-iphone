@@ -12,6 +12,7 @@ sealed interface Route {
     data object ApiImageGen : Route
     data object PromptPresets : Route
     data class PromptPresetEdit(val id: String) : Route
+    data object PresetHome : Route
     data object SystemSettings : Route
     data object SystemNotify : Route
     data object SystemRingtone : Route
