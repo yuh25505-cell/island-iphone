@@ -56,8 +56,33 @@ import kotlin.math.max
 
 private enum class NameMode { NEW, RENAME }
 
-// 测试生图用的画面内容。提示词里填的正面提示词会接在它后面
-private const val TEST_SUBJECT = "A cute cat sitting by a window"
+// 测试生图每次从这里随机抽一个画面，不限制生什么。提示词里填的正面提示词会接在它后面
+private val TEST_SUBJECTS = listOf(
+    "A cute cat sitting by a window",
+    "A quiet mountain lake at sunrise",
+    "A bowl of steaming ramen on a wooden table",
+    "A girl holding an umbrella in the rain at night",
+    "A small lighthouse on a rocky cliff by the sea",
+    "A cozy cabin in a snowy forest",
+    "A red fox running through autumn leaves",
+    "A busy street market full of lanterns",
+    "A boy flying a kite on a green hill",
+    "A tiny robot watering a flower",
+    "A cup of coffee and an open book on a desk",
+    "A whale swimming above the clouds",
+    "A sunflower field under a big blue sky",
+    "An old train crossing a stone bridge",
+    "A castle floating on an island in the sky",
+    "A panda eating bamboo in the morning mist",
+    "A neon-lit city street after the rain",
+    "A fisherman on a small boat at dusk",
+    "A birthday cake with candles on a table",
+    "A dragon sleeping on a pile of books",
+    "A bicycle leaning against a flower-covered wall",
+    "An astronaut standing on a quiet moon",
+    "A rabbit reading a letter under a big tree",
+    "A hot air balloon over a peaceful valley",
+)
 
 @Composable
 private fun rememberImageGen(store: ImageGenStore): State<ImageGenSettings> =
@@ -136,10 +161,11 @@ fun ImageGenScreen(onBack: () -> Unit) {
                     return@launch
                 }
                 val now = store.current()
+                val subject = TEST_SUBJECTS.random()
                 val prompt = if (now.positive.isBlank()) {
-                    TEST_SUBJECT
+                    subject
                 } else {
-                    TEST_SUBJECT + "\n" + now.positive.trim()
+                    subject + "\n" + now.positive.trim()
                 }
                 val bytes = ImageClient().generate(
                     config,
