@@ -1,12 +1,9 @@
 package com.island.phone.app.settings.api
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -19,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.island.phone.app.settings.SettingsActionRow
@@ -43,6 +39,7 @@ import com.island.phone.ui.dialog.IosAlertDialog
 import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
+import com.island.phone.ui.dialog.IosImageDialog
 import com.island.phone.ui.dialog.IosLongTextDialog
 import com.island.phone.ui.dialog.IosToast
 import kotlinx.coroutines.Dispatchers
@@ -129,6 +126,7 @@ fun ImageGenScreen(onBack: () -> Unit) {
     var testJob by remember { mutableStateOf<Job?>(null) }
     // 测试出来的图只放在内存里，离开这个页面就没了，不会保存
     var testImage by remember { mutableStateOf<ImageBitmap?>(null) }
+    var imageDialog by remember { mutableStateOf(false) }
 
     val showAlert: (String, String) -> Unit = { title, message ->
         alertTitle = title
@@ -181,6 +179,7 @@ fun ImageGenScreen(onBack: () -> Unit) {
                     showAlert("生图失败", "返回的图片打不开")
                 } else {
                     testImage = image
+                    imageDialog = true
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -222,11 +221,18 @@ fun ImageGenScreen(onBack: () -> Unit) {
             }
             SettingsGap()
             SettingsGroup {
+                val canSave = settings.positive.isNotBlank() || settings.negative.isNotBlank()
                 SettingsRow(
                     title = "提示词预设",
                     value = if (active != null) shortText(active.name.ifBlank { "未命名" }, 12) else "自定义",
-                    divider = active != null,
+                    divider = canSave || active != null,
                 ) { presetDialog = true }
+                if (canSave) {
+                    SettingsActionRow(title = "存为新预设", divider = active != null) {
+                        nameMode = NameMode.NEW
+                        nameDialog = true
+                    }
+                }
                 if (active != null) {
                     SettingsActionRow(title = "重命名当前预设", divider = true) {
                         nameMode = NameMode.RENAME
@@ -241,21 +247,8 @@ fun ImageGenScreen(onBack: () -> Unit) {
             SettingsGroup {
                 SettingsActionRow(
                     title = if (testing) "生成中，点击取消" else "测试生图",
-                    divider = testImage != null,
                 ) {
                     if (testing) testJob?.cancel() else runTest()
-                }
-                val image = testImage
-                if (image != null) {
-                    Image(
-                        bitmap = image,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(image.width.toFloat() / image.height.toFloat()),
-                    )
-                    SettingsActionRow(title = "清除图片", color = colors.red) { testImage = null }
                 }
             }
         }
@@ -387,6 +380,13 @@ fun ImageGenScreen(onBack: () -> Unit) {
                 change { it.deleteActive() }
             },
             onDismiss = { deleteDialog = false },
+        )
+
+        IosImageDialog(
+            visible = imageDialog,
+            image = testImage,
+            closeText = "关闭",
+            onDismiss = { imageDialog = false },
         )
 
         IosAlertDialog(
