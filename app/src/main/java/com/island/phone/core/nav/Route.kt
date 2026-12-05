@@ -13,6 +13,7 @@ sealed interface Route {
     data object PromptPresets : Route
     data class PromptPresetEdit(val id: String) : Route
     data object PresetHome : Route
+    data class PresetDetail(val id: Long) : Route
     data object SystemSettings : Route
     data object SystemNotify : Route
     data object SystemRingtone : Route
