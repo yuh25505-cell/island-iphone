@@ -49,11 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
+// number 为真时只能输入数字，弹出数字键盘
 @Immutable
 data class FormField(
     val label: String,
     val secret: Boolean = false,
     val maxLength: Int = 30,
+    val number: Boolean = false,
 )
 
 @Composable
@@ -173,7 +175,9 @@ fun IosFormDialog(
                                     value = drafts.getOrElse(index) { "" },
                                     onValueChange = {
                                         if (index in drafts.indices) {
-                                            drafts[index] = it.replace("\n", "").take(field.maxLength)
+                                            val cleaned = it.replace("\n", "")
+                                            drafts[index] = (if (field.number) cleaned.filter { c -> c.isDigit() } else cleaned)
+                                                .take(field.maxLength)
                                         }
                                     },
                                     singleLine = true,
@@ -181,7 +185,11 @@ fun IosFormDialog(
                                     cursorBrush = SolidColor(colors.accent),
                                     visualTransformation = if (field.secret) PasswordVisualTransformation() else VisualTransformation.None,
                                     keyboardOptions = KeyboardOptions(
-                                        keyboardType = if (field.secret) KeyboardType.Password else KeyboardType.Text,
+                                        keyboardType = when {
+                                            field.secret -> KeyboardType.Password
+                                            field.number -> KeyboardType.Number
+                                            else -> KeyboardType.Text
+                                        },
                                     ),
                                     modifier = Modifier.weight(1f),
                                 )

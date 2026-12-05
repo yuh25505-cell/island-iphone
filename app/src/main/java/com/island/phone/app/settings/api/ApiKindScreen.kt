@@ -49,7 +49,13 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
-private enum class KindField { URL, KEY, GID, MODEL, NEW_PRESET }
+private enum class KindField { URL, KEY, GID, MODEL, NEW_PRESET, DIMENSIONS, BATCH, MAX_CHARS, TOP_N }
+
+// 数字输入框里填的内容变成数字；空的或填错的都当作 0（默认、不限制）
+private fun numberOf(text: String, cap: Int): Int =
+    text.toLongOrNull()?.coerceIn(0L, cap.toLong())?.toInt() ?: 0
+
+private fun numberText(value: Int, empty: String): String = if (value > 0) value.toString() else empty
 
 @Composable
 fun ApiKindScreen(
@@ -153,12 +159,21 @@ fun ApiKindScreen(
         }
     }
 
+    val batchTitle = if (kind == ApiKind.RERANK) "单次候选条数" else "单次发送条数"
     val fieldLabel = when (field) {
         KindField.URL -> "接口地址"
         KindField.KEY -> "密钥"
         KindField.GID -> "GID"
         KindField.MODEL -> "模型"
         KindField.NEW_PRESET -> "预设名称"
+        KindField.DIMENSIONS -> "向量维度"
+        KindField.BATCH -> batchTitle
+        KindField.MAX_CHARS -> "单条最大字数"
+        KindField.TOP_N -> "返回条数"
+    }
+    val fieldIsNumber = when (field) {
+        KindField.DIMENSIONS, KindField.BATCH, KindField.MAX_CHARS, KindField.TOP_N -> true
+        else -> false
     }
     val fieldMax = when (field) {
         KindField.URL -> 300
@@ -166,6 +181,7 @@ fun ApiKindScreen(
         KindField.GID -> 100
         KindField.MODEL -> 100
         KindField.NEW_PRESET -> 30
+        KindField.DIMENSIONS, KindField.BATCH, KindField.MAX_CHARS, KindField.TOP_N -> 6
     }
     val fieldValue = when (field) {
         KindField.URL -> cfg.baseUrl
@@ -173,6 +189,10 @@ fun ApiKindScreen(
         KindField.GID -> cfg.groupId
         KindField.MODEL -> cfg.model
         KindField.NEW_PRESET -> ""
+        KindField.DIMENSIONS -> numberText(cfg.dimensions, "")
+        KindField.BATCH -> numberText(cfg.batchSize, "")
+        KindField.MAX_CHARS -> numberText(cfg.maxChars, "")
+        KindField.TOP_N -> numberText(cfg.topN, "")
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -244,19 +264,72 @@ fun ApiKindScreen(
                     }
                 }
             }
+            if (kind == ApiKind.VECTOR) {
+                SettingsGap()
+                SettingsGroup {
+                    SettingsRow(
+                        title = "向量维度",
+                        value = numberText(cfg.dimensions, "默认"),
+                    ) { openField(KindField.DIMENSIONS) }
+                    SettingsRow(
+                        title = batchTitle,
+                        value = numberText(cfg.batchSize, "默认"),
+                    ) { openField(KindField.BATCH) }
+                    SettingsRow(
+                        title = "单条最大字数",
+                        value = numberText(cfg.maxChars, "不限制"),
+                        divider = false,
+                    ) { openField(KindField.MAX_CHARS) }
+                }
+            }
+            if (kind == ApiKind.RERANK) {
+                SettingsGap()
+                SettingsGroup {
+                    SettingsRow(
+                        title = "返回条数",
+                        value = numberText(cfg.topN, "全部"),
+                    ) { openField(KindField.TOP_N) }
+                    SettingsRow(
+                        title = batchTitle,
+                        value = numberText(cfg.batchSize, "默认"),
+                    ) { openField(KindField.BATCH) }
+                    SettingsRow(
+                        title = "单条最大字数",
+                        value = numberText(cfg.maxChars, "不限制"),
+                    ) { openField(KindField.MAX_CHARS) }
+                    val minScore = cfg.minScore
+                    SettingsSwitchRow(
+                        title = "过滤低分结果",
+                        checked = minScore != null,
+                        divider = minScore != null,
+                    ) { on -> save(cfg.copy(minScore = if (on) 0.3 else null)) }
+                    if (minScore != null) {
+                        SettingsSliderRow(
+                            title = "最低分数",
+                            valueText = String.format(Locale.US, "%.2f", minScore),
+                            value = minScore.toFloat(),
+                            min = 0.05f,
+                            max = 0.95f,
+                            step = 0.05f,
+                        ) { v -> save(cfg.copy(minScore = Math.round(v * 20f) / 20.0)) }
+                    }
+                }
+            }
             if (kind == ApiKind.IMAGE) {
                 SettingsGap()
                 SettingsGroup {
                     SettingsRow(title = "生成设定", divider = false, onClick = onOpenImageGen)
                 }
             }
-            SettingsGap()
-            SettingsGroup {
-                SettingsActionRow(
-                    title = if (testing) "测试中…" else "测试连接",
-                    enabled = !testing,
-                    onClick = runTest,
-                )
+            if (kind != ApiKind.IMAGE) {
+                SettingsGap()
+                SettingsGroup {
+                    SettingsActionRow(
+                        title = if (testing) "测试中…" else "测试连接",
+                        enabled = !testing,
+                        onClick = runTest,
+                    )
+                }
             }
             SettingsGap()
             SettingsGroup {
@@ -375,7 +448,13 @@ fun ApiKindScreen(
         IosFormDialog(
             visible = dialogOn,
             title = fieldLabel,
-            fields = listOf(FormField(label = fieldLabel, maxLength = fieldMax)),
+            fields = listOf(
+                FormField(
+                    label = if (fieldIsNumber) "数字" else fieldLabel,
+                    maxLength = fieldMax,
+                    number = fieldIsNumber,
+                ),
+            ),
             values = listOf(fieldValue),
             saveText = "保存",
             cancelText = "取消",
@@ -394,6 +473,10 @@ fun ApiKindScreen(
                         }
                         toast("已保存预设")
                     }
+                    KindField.DIMENSIONS -> save(cfg.copy(dimensions = numberOf(text, 16384)))
+                    KindField.BATCH -> save(cfg.copy(batchSize = numberOf(text, 2048)))
+                    KindField.MAX_CHARS -> save(cfg.copy(maxChars = numberOf(text, 100000)))
+                    KindField.TOP_N -> save(cfg.copy(topN = numberOf(text, 1000)))
                 }
                 dialogOn = false
             },

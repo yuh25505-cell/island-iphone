@@ -30,6 +30,10 @@ enum class ApiKind(val key: String, val label: String, val chatLike: Boolean) {
     }
 }
 
+// 向量、重排没填「单次条数」时用的默认值
+const val VECTOR_DEFAULT_BATCH = 16
+const val RERANK_DEFAULT_CANDIDATES = 50
+
 data class ApiPreset(
     val id: String,
     val name: String,
@@ -44,6 +48,7 @@ data class ApiBinding(val presetId: String, val stream: Boolean)
 // 每个功能自己的接口设置。presetId 表示它是从哪个预设方案来的，可以空
 // groupId 只有 MiniMax 语音用得上（GID）
 // formatTier 是用户选的「格式保障」（默认自动）；probedTier 是「测试连接」时探测到的档位，换了接口、密钥或模型就作废
+// 向量记忆用 dimensions、batchSize、maxChars；重排用 topN、batchSize、maxChars、minScore。0 或空表示默认、不限制
 data class ApiKindConfig(
     val format: ApiFormat = ApiFormat.OPENAI,
     val baseUrl: String = "",
@@ -55,6 +60,11 @@ data class ApiKindConfig(
     val groupId: String = "",
     val formatTier: FormatTier = FormatTier.AUTO,
     val probedTier: FormatTier? = null,
+    val dimensions: Int = 0,
+    val batchSize: Int = 0,
+    val maxChars: Int = 0,
+    val topN: Int = 0,
+    val minScore: Double? = null,
 )
 
 fun ApiKindConfig.toJson(): JSONObject {
@@ -69,6 +79,11 @@ fun ApiKindConfig.toJson(): JSONObject {
     if (groupId.isNotBlank()) o.put("groupId", groupId)
     if (formatTier != FormatTier.AUTO) o.put("formatTier", formatTier.key)
     probedTier?.let { o.put("probedTier", it.key) }
+    if (dimensions > 0) o.put("dimensions", dimensions)
+    if (batchSize > 0) o.put("batchSize", batchSize)
+    if (maxChars > 0) o.put("maxChars", maxChars)
+    if (topN > 0) o.put("topN", topN)
+    minScore?.let { o.put("minScore", it) }
     return o
 }
 
@@ -85,6 +100,11 @@ fun kindConfigFromJson(o: JSONObject, kind: ApiKind): ApiKindConfig = ApiKindCon
     probedTier = o.optString("probedTier").ifBlank { null }
         ?.let { FormatTier.fromKey(it) }
         ?.takeIf { it != FormatTier.AUTO },
+    dimensions = o.optInt("dimensions", 0).coerceAtLeast(0),
+    batchSize = o.optInt("batchSize", 0).coerceAtLeast(0),
+    maxChars = o.optInt("maxChars", 0).coerceAtLeast(0),
+    topN = o.optInt("topN", 0).coerceAtLeast(0),
+    minScore = if (o.has("minScore") && !o.isNull("minScore")) o.optDouble("minScore") else null,
 )
 
 // 预设池 + 每个功能各自的接口设置。和其他设置存在同一个文件里，跟着备份走
@@ -188,6 +208,11 @@ class ApiStore(private val context: Context) {
     // 其他功能要调用接口时，从这里拿到可直接使用的配置（格式保障档位已经算成具体的一档）
     suspend fun configFor(kind: ApiKind): ApiConfig? {
         val cfg = effective(context.settingsDataStore.data.first())[kind] ?: return null
+        val defaultBatch = when (kind) {
+            ApiKind.VECTOR -> VECTOR_DEFAULT_BATCH
+            ApiKind.RERANK -> RERANK_DEFAULT_CANDIDATES
+            else -> 0
+        }
         return ApiConfig(
             format = cfg.format,
             baseUrl = cfg.baseUrl.trim(),
@@ -197,6 +222,11 @@ class ApiStore(private val context: Context) {
             temperature = cfg.temperature,
             groupId = cfg.groupId.trim(),
             formatTier = if (kind.chatLike) cfg.resolvedTier() else FormatTier.PLAIN,
+            dimensions = cfg.dimensions,
+            batchSize = if (cfg.batchSize > 0) cfg.batchSize else defaultBatch,
+            maxChars = cfg.maxChars,
+            topN = cfg.topN,
+            minScore = cfg.minScore,
         )
     }
 

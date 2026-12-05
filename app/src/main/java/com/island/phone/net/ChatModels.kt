@@ -26,6 +26,12 @@ data class ApiConfig(
     val groupId: String = "",
     // 这个接口现在真正用的格式保障档位（自动已经算成具体的一档）
     val formatTier: FormatTier = FormatTier.PLAIN,
+    // 向量、重排用的设置。0 表示不传或不限制；批大小已经算成具体数字
+    val dimensions: Int = 0,
+    val batchSize: Int = 0,
+    val maxChars: Int = 0,
+    val topN: Int = 0,
+    val minScore: Double? = null,
 )
 
 sealed interface ChatEvent {
