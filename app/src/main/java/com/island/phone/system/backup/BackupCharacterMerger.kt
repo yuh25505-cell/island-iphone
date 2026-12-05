@@ -4,14 +4,16 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-// 把备份里的角色、NPC、我的人设合并进现有数据。要在合并记忆之前先做，因为记忆、授权、挂载都靠角色编号找人。
+// 把备份里的角色、NPC、我的人设、关系设定合并进现有数据。要在合并记忆之前先做，因为记忆、授权、挂载都靠角色编号找人。
 // 规则：
 // 1. 角色编号保持原样，不重新编号（记忆、聊天、挂载里记的都是这个编号）。
 // 2. 现有没有这个编号、并且名字没被别的角色或人设占用：整个加进来。
 // 3. 现有有这个编号、名字也一样：备份的修改时间更新才采用备份的资料；你手动改过的人生阶段摘要永远不被覆盖。
 // 4. 现有有这个编号、但名字不一样（是另一个人）：跳过，不覆盖。
 // 5. 我的人设同理；加进来的人设不抢「正在使用」，现有一个都没有正在使用的才补一个。
-internal object BackupCharacterMerger {
+// 6. 关系设定：两端的人现在都在，并且这一对现有没设过，才加进来；现有设过的不动。
+// 7. NPC 所属的角色如果不存在了，就变成没绑定。
+object BackupCharacterMerger {
 
     fun merge(db: SupportSQLiteDatabase) {
         val q: Query = { db.query(it) }
@@ -19,6 +21,8 @@ internal object BackupCharacterMerger {
         mergeCharacters(db)
         mergePersonas(db)
         ensureCurrentPersona(db)
+        fixOwners(db)
+        if (tableExists(q, "backup.", "character_relations")) mergeRelations(db)
     }
 
     private fun mergeCharacters(db: SupportSQLiteDatabase) {
@@ -103,6 +107,37 @@ internal object BackupCharacterMerger {
         val id = db.query("SELECT id FROM user_personas ORDER BY updatedAt DESC, id DESC LIMIT 1")
             .use { if (it.moveToFirst()) it.getLong(0) else null } ?: return
         db.execSQL("UPDATE user_personas SET isCurrent = 1 WHERE id = ?", arrayOf<Any>(id))
+    }
+
+    // NPC 属于的角色不存在，或者那个「角色」其实是 NPC，就变成没绑定
+    private fun fixOwners(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE characters SET ownerId = NULL WHERE ownerId IS NOT NULL AND ownerId NOT IN " +
+                "(SELECT id FROM characters WHERE isNpc = 0)",
+        )
+    }
+
+    private fun mergeRelations(db: SupportSQLiteDatabase) {
+        db.query("SELECT * FROM backup.character_relations ORDER BY id").use { c ->
+            while (c.moveToNext()) {
+                val aKind = c.int("aKind")
+                val aId = c.long("aId")
+                val bKind = c.int("bKind")
+                val bId = c.long("bId")
+                if (!endExists(db, aKind, aId) || !endExists(db, bKind, bId)) continue
+                val already = db.exists(
+                    "SELECT COUNT(*) FROM character_relations WHERE aKind = ? AND aId = ? AND bKind = ? AND bId = ?",
+                    aKind, aId, bKind, bId,
+                )
+                if (already) continue
+                db.insertOrThrow("character_relations", c.toValues(skip = setOf("id")))
+            }
+        }
+    }
+
+    private fun endExists(db: SupportSQLiteDatabase, kind: Int, id: Long): Boolean {
+        val table = if (kind == 0) "characters" else "user_personas"
+        return db.exists("SELECT COUNT(*) FROM $table WHERE id = ?", id)
     }
 
     // 名字不分大小写，在角色、NPC、我的人设之间都不能重名
