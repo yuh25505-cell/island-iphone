@@ -25,6 +25,7 @@ import com.island.phone.app.chat.me.PersonaEditScreen
 import com.island.phone.app.chat.me.PersonaListScreen
 import com.island.phone.app.home.HomeScreen
 import com.island.phone.app.lock.LockScreen
+import com.island.phone.app.preset.PresetDetailScreen
 import com.island.phone.app.preset.PresetHomeScreen
 import com.island.phone.app.settings.AccountScreen
 import com.island.phone.app.settings.SettingsScreen
@@ -135,7 +136,14 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     id = route.id,
                     onBack = { navigator.pop() },
                 )
-                Route.PresetHome -> PresetHomeScreen(onBack = { navigator.pop() })
+                Route.PresetHome -> PresetHomeScreen(
+                    onBack = { navigator.pop() },
+                    onOpen = { id -> navigator.push(Route.PresetDetail(id)) },
+                )
+                is Route.PresetDetail -> PresetDetailScreen(
+                    id = route.id,
+                    onBack = { navigator.pop() },
+                )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
                     onOpenNotify = { navigator.push(Route.SystemNotify) },
