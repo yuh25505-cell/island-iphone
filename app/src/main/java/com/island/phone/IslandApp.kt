@@ -32,6 +32,7 @@ import com.island.phone.app.settings.api.ApiListScreen
 import com.island.phone.app.settings.api.ApiModelPickScreen
 import com.island.phone.app.settings.api.ApiPresetEditScreen
 import com.island.phone.app.settings.api.ApiPresetsScreen
+import com.island.phone.app.settings.api.ImageGenScreen
 import com.island.phone.app.settings.prompt.PromptPresetEditScreen
 import com.island.phone.app.settings.prompt.PromptPresetsScreen
 import com.island.phone.app.settings.system.BackgroundActivityScreen
@@ -113,6 +114,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onBack = { navigator.pop() },
                     onOpenPresets = { navigator.push(Route.ApiPresets) },
                     onOpenModels = { navigator.push(Route.ApiModelPick(route.kindKey)) },
+                    onOpenImageGen = { navigator.push(Route.ApiImageGen) },
                 )
                 is Route.ApiPresetEdit -> ApiPresetEditScreen(
                     id = route.id,
@@ -122,6 +124,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     kindKey = route.kindKey,
                     onBack = { navigator.pop() },
                 )
+                Route.ApiImageGen -> ImageGenScreen(onBack = { navigator.pop() })
                 Route.PromptPresets -> PromptPresetsScreen(
                     onOpenEdit = { id -> navigator.push(Route.PromptPresetEdit(id)) },
                 )

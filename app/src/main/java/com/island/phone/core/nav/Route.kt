@@ -9,6 +9,7 @@ sealed interface Route {
     data class ApiKindPage(val kindKey: String) : Route
     data class ApiPresetEdit(val id: String) : Route
     data class ApiModelPick(val kindKey: String) : Route
+    data object ApiImageGen : Route
     data object PromptPresets : Route
     data class PromptPresetEdit(val id: String) : Route
     data object SystemSettings : Route
