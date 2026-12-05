@@ -24,14 +24,14 @@ class RelationTree(
     val personas: List<PersonaEntity>,
     private val edges: Map<Pair<RelationNode, RelationNode>, RelationEdge>,
 ) {
-    // from 对 to 的这一条线，没设过返回空
-    fun edge(from: RelationNode, to: RelationNode): RelationEdge? = edges[from to]
+    // 起点对终点的这一条线，没设过返回空
+    fun edge(start: RelationNode, end: RelationNode): RelationEdge? = edges[Pair(start, end)]
 
     // 两个点之间的关系文字，没设过返回空字符串。先看 x 对 y，没有再看 y 对 x
     fun label(x: RelationNode, y: RelationNode): String {
-        val forward = edges[x to y]?.label.orEmpty()
+        val forward = edges[Pair(x, y)]?.label.orEmpty()
         if (forward.isNotBlank()) return forward
-        return edges[y to x]?.label.orEmpty()
+        return edges[Pair(y, x)]?.label.orEmpty()
     }
 
     // 全部关系线：起点、终点、内容
@@ -60,7 +60,7 @@ class RelationRepository(
             val b = RelationNode(r.bKind, r.bId)
             val aOk = a.kind != RelationKind.CHARACTER || a.id in inside
             val bOk = b.kind != RelationKind.CHARACTER || b.id in inside
-            if (aOk && bOk) edges[a to b] = RelationEdge(r.label, r.type, r.dashed)
+            if (aOk && bOk) edges[Pair(a, b)] = RelationEdge(r.label, r.type, r.dashed)
         }
         return RelationTree(root, npcs, personas, edges)
     }
@@ -77,11 +77,11 @@ class RelationRepository(
         dashed = edge.dashed,
     )
 
-    // 设置一条有方向的线（from 对 to）。内容全是默认就是删掉。两个点相同、或两个都是我的人设时不处理，返回 false
-    suspend fun setEdge(from: RelationNode, to: RelationNode, edge: RelationEdge): Boolean {
-        if (!valid(from, to)) return false
+    // 设置一条有方向的线（start 对 end）。内容全是默认就是删掉。两个点相同、或两个都是我的人设时不处理，返回 false
+    suspend fun setEdge(start: RelationNode, end: RelationNode, edge: RelationEdge): Boolean {
+        if (!valid(start, end)) return false
         val e = clean(edge)
-        dao.setEdge(from.kind, from.id, to.kind, to.id, e.label, e.type, e.dashed, clock())
+        dao.setEdge(start.kind, start.id, end.kind, end.id, e.label, e.type, e.dashed, clock())
         return true
     }
 
