@@ -17,6 +17,9 @@ object ContextScenes {
     // 番外小剧场永不读记忆、聊天、相遇
     fun isTheater(taskType: String): Boolean = taskType == "dream_theater" || taskType == "theater"
 
+    // 这个任务的内容永远不写进记忆（P6 写入管线按它拒收）。现在只有番外小剧场
+    fun neverWritesMemory(taskType: String): Boolean = isTheater(taskType)
+
     // 最近原文从哪来：聊天读聊天，相遇读相遇历史，栖迟读梦境历史
     enum class HistorySource { CHAT, MEET, DREAM }
 
