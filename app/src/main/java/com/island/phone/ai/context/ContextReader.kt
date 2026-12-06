@@ -5,10 +5,12 @@ import com.island.phone.ai.context.modules.ContextData
 import com.island.phone.ai.context.modules.ContextEnv
 import com.island.phone.ai.context.modules.ContextModule
 import com.island.phone.ai.context.modules.DbContextData
+import com.island.phone.ai.context.modules.DbWorldbookSource
 import com.island.phone.ai.context.modules.DriveSource
 import com.island.phone.ai.context.modules.InnerDriveModule
 import com.island.phone.ai.context.modules.NoDriveSource
 import com.island.phone.ai.context.modules.NoSceneSettings
+import com.island.phone.ai.context.modules.NoWorldbookSource
 import com.island.phone.ai.context.modules.PendingModules
 import com.island.phone.ai.context.modules.RecentChatModule
 import com.island.phone.ai.context.modules.SceneSettingsSource
@@ -16,6 +18,8 @@ import com.island.phone.ai.context.modules.SummarySupplementModule
 import com.island.phone.ai.context.modules.TimeAndLastTalkModule
 import com.island.phone.ai.context.modules.UserPersonaModule
 import com.island.phone.ai.context.modules.WordCountModule
+import com.island.phone.ai.context.modules.WorldbookModule
+import com.island.phone.ai.context.modules.WorldbookSource
 import com.island.phone.data.db.IslandDatabase
 import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
@@ -103,24 +107,26 @@ object ContextReaders {
         drive: DriveSource = NoDriveSource,
         settings: SceneSettingsSource = NoSceneSettings,
         zone: () -> ZoneId = { ZoneId.systemDefault() },
+        worldbook: WorldbookSource = NoWorldbookSource,
     ): List<ContextModule> = listOf(
-        PendingModules.worldbookHighest,
-        PendingModules.worldbookBefore,
+        WorldbookModule.highest(worldbook),
+        WorldbookModule.before(worldbook),
         CharacterProfileModule(),
         UserPersonaModule(),
         PendingModules.summaryMemory,
         PendingModules.vectorMemory,
-        PendingModules.worldbookMiddle,
+        WorldbookModule.middle(worldbook),
         PendingModules.currentState,
         TimeAndLastTalkModule(zone),
         InnerDriveModule(drive),
         PendingModules.appData,
         PendingModules.plans,
-        PendingModules.worldbookAfter,
+        WorldbookModule.after(worldbook),
         RecentChatModule(),
         WordCountModule(settings),
         SummarySupplementModule(settings),
     )
 
-    fun standard(db: IslandDatabase): ContextReader = ContextReader(DbContextData(db), modules())
+    fun standard(db: IslandDatabase): ContextReader =
+        ContextReader(DbContextData(db), modules(worldbook = DbWorldbookSource(db)))
 }
