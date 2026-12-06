@@ -7,7 +7,6 @@ import com.island.phone.data.db.preset.PresetItemTag
 import com.island.phone.data.db.preset.PresetLimits
 import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PresetSeed
-import com.island.phone.data.settings.PromptTransfer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,16 +16,15 @@ data class PresetExportEntry(
     val items: List<PresetItemEntity>,
 )
 
-// 新版预设文件的导出和导入。只做文字和结构之间的转换，不碰数据库和界面。
-// 新版文件：format 是 island-preset，一个文件里可以放多套预设，每套写明场景、名字和全部条目；条目按文件里的先后顺序排，导入时重新编号。
-// 旧版文件（format 是 island-prompt，一套预设装着所有场景）导入时自动拆成每个场景一套，拆法和旧预设迁移完全一样。
+// 预设文件的导出和导入。只做文字和结构之间的转换，不碰数据库和界面。
+// 文件格式：format 是 island-preset，一个文件里可以放多套预设，每套写明场景、名字和全部条目；条目按文件里的先后顺序排，导入时重新编号。
+// P4-8 起只认这一种格式，旧版预设文件（format 是 island-prompt）不再支持。
 // 导入出来的预设一律不是官方、不在使用中；导出不带历史正文
 object PresetTransfer {
 
     const val FORMAT = "island-preset"
     const val VERSION = 1
     const val DEFAULT_NAME = "导入的预设"
-    private const val OLD_FORMAT = "island-prompt"
 
     fun export(entries: List<PresetExportEntry>): String {
         val presets = JSONArray()
@@ -50,11 +48,8 @@ object PresetTransfer {
     // 文件不对、里面一套预设都没有，都返回 null，调用方什么都不写
     fun parse(raw: String, now: Long): List<PresetSeed>? {
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
-        val seeds = when (root.optString("format")) {
-            FORMAT -> runCatching { parseNew(root, now) }.getOrNull()
-            OLD_FORMAT -> parseOld(raw, now)
-            else -> null
-        }
+        if (root.optString("format") != FORMAT) return null
+        val seeds = runCatching { parseNew(root, now) }.getOrNull()
         return seeds?.takeIf { it.isNotEmpty() }
     }
 
@@ -71,13 +66,6 @@ object PresetTransfer {
             .put("defaultBody", item.defaultBody)
             .put("enabled", item.enabled)
             .put("deletable", item.deletable)
-    }
-
-    // 旧版文件先读成旧预设，再用旧预设迁移的同一个转换器拆开
-    private fun parseOld(raw: String, now: Long): List<PresetSeed>? {
-        val presets = PromptTransfer.parse(raw)?.takeIf { it.isNotEmpty() } ?: return null
-        val seeds = runCatching { OldPresetConverter.convert(presets, null, null, now) }.getOrNull() ?: return null
-        return seeds.map { it.copy(profile = it.profile.copy(official = false, inUse = false)) }
     }
 
     private fun parseNew(root: JSONObject, now: Long): List<PresetSeed>? {

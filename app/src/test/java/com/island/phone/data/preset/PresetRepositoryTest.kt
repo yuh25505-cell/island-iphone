@@ -9,7 +9,6 @@ import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.db.preset.PresetWorldbookSlot
 import com.island.phone.data.db.preset.WorldbookMountEntity
-import com.island.phone.data.settings.PromptTransfer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -21,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 预设读写层：复制只复制条目、官方不能删、拖动和编辑和撤销和恢复默认、导入导出（新旧两种文件）
+// 预设读写层：复制只复制条目、官方不能删、拖动和编辑和撤销和恢复默认、导入导出
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PresetRepositoryTest {
@@ -45,7 +44,7 @@ class PresetRepositoryTest {
 
     private fun repo(d: IslandDatabase) = PresetRepository(d, clock = { tick++ })
 
-    // 放进四套官方预设（和旧预设迁移之后的样子一样）
+    // 放进四套官方预设
     private suspend fun seedOfficial(d: IslandDatabase) {
         d.presetMigrationDao().writeAll(
             OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
@@ -277,33 +276,20 @@ class PresetRepositoryTest {
     }
 
     @Test
-    fun oldFormatFileIsSplitIntoScenesAndNeverOfficial() {
-        runBlocking {
-            val d = open()
-            seedOfficial(d)
-            val r = repo(d)
-            val raw = PromptTransfer.export(PromptDefaults.preset())
-
-            assertEquals(4, r.importFrom(raw))
-            assertEquals(8, d.presetDao().allProfiles().size)
-            assertEquals(4, d.presetDao().allProfiles().count { it.official })
-            assertEquals(
-                listOf("聊天预设", "聊天预设 2"),
-                d.presetDao().profilesOfScene(PresetScene.CHAT).map { it.name },
-            )
-            listOf(PresetScene.CHAT, PresetScene.MEET, PresetScene.DREAM, PresetScene.MEMORY_SUMMARY).forEach { scene ->
-                assertEquals(1, d.presetDao().profilesOfScene(scene).count { it.inUse })
-            }
-        }
-    }
-
-    @Test
     fun importIntoEmptyDatabaseMakesFirstPresetOfEachSceneInUse() {
         runBlocking {
             val d = open()
             val r = repo(d)
-            assertEquals(4, r.importFrom(PromptTransfer.export(PromptDefaults.preset())))
-            listOf(PresetScene.CHAT, PresetScene.MEET, PresetScene.DREAM, PresetScene.MEMORY_SUMMARY).forEach { scene ->
+            val scenes = listOf(PresetScene.CHAT, PresetScene.MEET, PresetScene.DREAM, PresetScene.MEMORY_SUMMARY)
+            val raw = scenes.joinToString(
+                separator = ",",
+                prefix = "{\"format\":\"island-preset\",\"version\":1,\"presets\":[",
+                postfix = "]}",
+            ) { scene ->
+                "{\"scene\":\"$scene\",\"name\":\"导入的\",\"items\":[{\"code\":\"custom_a\",\"name\":\"一\",\"body\":\"x\"}]}"
+            }
+            assertEquals(4, r.importFrom(raw))
+            scenes.forEach { scene ->
                 val list = d.presetDao().profilesOfScene(scene)
                 assertEquals(1, list.size)
                 assertTrue(list.single().inUse)

@@ -1,7 +1,6 @@
 package com.island.phone.data.preset
 
 import com.island.phone.ai.prompt.DEFAULT_PRESET_ID
-import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.ai.prompt.PromptModule
 import com.island.phone.ai.prompt.PromptPreset
 import com.island.phone.ai.prompt.PromptSlot
@@ -14,18 +13,16 @@ import com.island.phone.data.db.preset.PresetLimits
 import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.db.preset.PresetSeed
-import com.island.phone.data.settings.ApiKind
-import com.island.phone.data.settings.PromptJson
 import org.json.JSONArray
-import org.json.JSONObject
 
-// 把旧的「一套预设装着所有场景」拆成新的「每个场景一套预设」。只做转换，不碰数据库和界面。
+// 把代码里自带的默认预设（一套预设装着所有场景）拆成「每个场景一套预设」，给官方预设当起点。只做转换，不碰数据库和界面。
+// P4-8 起不再读用户手机里的旧预设存档，也不再读旧版预设文件。
 // 规则：
-// 1. 没写任务的条目（原来的 A、B 两组，加上用户自己新增的通用条目）每个叙事场景都拿一份：聊天、相遇、栖迟，以及用户自己新增过任务条目的其他场景
+// 1. 没写任务的条目（原来的 A、B 两组，加上自己新增的通用条目）每个叙事场景都拿一份：聊天、相遇、栖迟，以及自己新增过任务条目的其他场景
 // 2. 写了任务的条目只去它那个任务所在的场景
 // 3. 记忆总结工具只拿「世界书·最高」和相遇、栖迟两个总结任务
-// 4. 条目顺序保持用户现在看到的顺序，排序值按固定间隔重新编号
-// 5. 条目的稳定编号用条目名（比如 STYLE），不用旧的 A3 这类代码编号，因为旧编号和定稿对不上；用户自己新增的用 custom_ 开头
+// 4. 条目顺序保持当前看到的顺序，排序值按固定间隔重新编号
+// 5. 条目的稳定编号用条目名（比如 STYLE），官方预设再把它换成定稿编号；用户自己新增的用 custom_ 开头
 internal object OldPresetConverter {
 
     private val CHAT_TASKS = setOf("chat", "group", "chat_active")
@@ -36,7 +33,7 @@ internal object OldPresetConverter {
 
     private class Built(val oldId: String, val seed: PresetSeed)
 
-    // 旧任务对应哪个场景；没有对应的官方场景就用任务自己的名字当场景名
+    // 任务对应哪个场景；没有对应的官方场景就用任务自己的名字当场景名
     fun sceneOfTask(task: String?): String? = when {
         task == null -> null
         task in CHAT_TASKS -> PresetScene.CHAT
@@ -46,30 +43,7 @@ internal object OldPresetConverter {
         else -> task
     }
 
-    // 读旧预设。存的文字坏了会直接抛错，由调用方决定不迁移；没存过就是只有默认预设
-    fun parsePresets(raw: String?): List<PromptPreset> {
-        val list: List<PromptPreset> = if (raw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            val array = JSONArray(raw)
-            (0 until array.length()).map { PromptJson.presetFromJson(array.getJSONObject(it)) }
-        }
-        return if (list.any { it.id == DEFAULT_PRESET_ID }) list else listOf(PromptDefaults.preset()) + list
-    }
-
-    // 读旧的「每个接口位置用哪一套」
-    fun parseSelection(raw: String?): Map<ApiKind, String> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        val obj = JSONObject(raw)
-        val map = LinkedHashMap<ApiKind, String>()
-        obj.keys().forEach { key ->
-            val kind = ApiKind.fromKey(key) ?: return@forEach
-            map[kind] = obj.optString(key)
-        }
-        return map
-    }
-
-    // chatSelectedId 是「聊天」接口位置选的旧预设，memorySelectedId 是「记忆总结」接口位置选的；没选或选的已被删，就用默认预设。
+    // chatSelectedId 是「聊天」接口位置选的预设，memorySelectedId 是「记忆总结」接口位置选的；没选或选的已被删，就用默认预设。
     // 每个场景只有一套「使用中」：聊天、相遇、栖迟和其他场景跟着聊天的选择，记忆总结工具跟着记忆总结的选择
     fun convert(
         presets: List<PromptPreset>,
