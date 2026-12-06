@@ -46,6 +46,28 @@ abstract class PresetDao {
         return id
     }
 
+    // 整批写入若干套预设（连条目和历史正文），在同一个事务里，要么全成功要么什么都不改。
+    // 开机写入官方预设、导入预设文件都走这里
+    @Transaction
+    open suspend fun writeAll(seeds: List<PresetSeed>, now: Long) {
+        seeds.forEach { seed ->
+            val presetId = insertProfile(seed.profile.copy(id = 0))
+            seed.items.forEach { itemSeed ->
+                val itemId = insertItem(itemSeed.item.copy(id = 0, presetId = presetId))
+                itemSeed.history.forEachIndexed { index, body ->
+                    insertVersion(
+                        PresetItemVersionEntity(
+                            itemId = itemId,
+                            versionNo = index + 1,
+                            body = body,
+                            savedAt = now,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     // 复制一套预设：只复制条目（包括最高、前、中、后四个世界书位置条目），不复制世界书挂载，也不复制历史正文。复制出来的不是官方、不在使用中
     @Transaction
     open suspend fun copyProfile(sourceId: Long, newName: String, now: Long): Long? {
