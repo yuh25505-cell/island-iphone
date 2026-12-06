@@ -9,7 +9,6 @@ import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.files.autoBackupDir
 import com.island.phone.data.files.mediaDir
 import com.island.phone.data.files.settingsFile
-import com.island.phone.data.preset.PresetMigrator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -32,8 +31,6 @@ private const val KEEP_AUTO_BACKUPS = 3
 private const val FORMAT_VERSION = 3
 private const val FORMAT_WITH_EXTRAS = 3
 
-// 清单里记下「预设迁移状态」的键，覆盖导入时把它一起恢复
-private const val MANIFEST_PRESET_STATE = "presetMigration"
 private const val MANIFEST_EXTRAS = "extras"
 
 private class Checked(val reject: RejectReason?, val manifest: JSONObject?)
@@ -240,8 +237,6 @@ class BackupManager(
         }
         mediaOld.deleteRecursively()
 
-        // 预设迁移状态跟着备份走：备份里没记（旧备份）就清空，下次启动由迁移工具自己判断要不要搬
-        PresetMigrator.writeState(context, manifest?.optString(MANIFEST_PRESET_STATE, "").orEmpty())
         return ImportResult.NeedRestart
     }
 
@@ -374,7 +369,6 @@ class BackupManager(
             .put("formatVersion", FORMAT_VERSION)
             .put("dbVersion", DB_VERSION)
             .put("appVersion", versionName)
-            .put(MANIFEST_PRESET_STATE, PresetMigrator.readState(context))
             .put(MANIFEST_EXTRAS, extraList)
             .put("createdAt", System.currentTimeMillis())
             .toString()
