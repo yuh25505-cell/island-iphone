@@ -28,8 +28,7 @@ object MemorySummaryParser {
         if (parsed.truncated) {
             return ParseOutcome.Failed(FailReason.TRUNCATED, "回复中途被截断")
         }
-        // 旧格式的根叫 memories，迁移期继续认
-        val items = ShapeFix.asItems(parsed.values, listOf("memories"))
+        val items = ShapeFix.asItems(parsed.values)
             ?: return ParseOutcome.Failed(FailReason.UNPARSEABLE, "认出了结构，但不是记忆总结")
 
         val reader = ItemReader(kind, names)
@@ -46,7 +45,7 @@ object MemorySummaryParser {
     }
 
     private class ItemReader(private val kind: MemorySummaryKind, private val names: NameBook) {
-        // 有没有靠容错改过东西（取值写错被换掉、旧格式、梦境被强制改写等），用来记「靠容错救回」
+        // 有没有靠容错改过东西（取值写错被换掉、梦境被强制改写等），用来记「靠容错救回」
         var fixed: Boolean = false
             private set
 
@@ -65,12 +64,8 @@ object MemorySummaryParser {
                 return null
             }
 
-            val isLegacy = obj["importance"] == null && obj["weight"] != null ||
-                obj["is_commitment"] == null && (obj.string("promise").orEmpty().isNotBlank())
-            if (isLegacy) fixed = true
-
             val type = choice(FieldKey.MEMORY_TYPE, obj["memory_type"])
-            val importance = whole(FieldKey.MEMORY_IMPORTANCE, obj["importance"] ?: obj["weight"])
+            val importance = whole(FieldKey.MEMORY_IMPORTANCE, obj["importance"])
             val confidence = ValueFallback.fraction(FieldKey.MEMORY_CONFIDENCE, obj["confidence"])
             note(confidence)
 
@@ -119,16 +114,13 @@ object MemorySummaryParser {
         // 是约定但没写内容，就用这条记忆的 content；是约定但没写到期时间，到期时间留空
         private fun commitmentOf(obj: JsonObject, content: String): MemoryCommitment? {
             val box = obj.obj("commitment")
-            val promise = obj.string("promise")?.trim().orEmpty()
             val flag = ValueFallback.yesNo(FieldKey.MEMORY_COMMITMENT, obj["is_commitment"])
             note(flag)
-            // 旧格式没有 is_commitment，写了 promise 就是约定
-            val said = if (obj["is_commitment"] == null && promise.isNotEmpty()) true else flag.value == true
+            val said = flag.value == true
 
             val described = box?.string("description")?.trim().orEmpty()
                 .ifEmpty { (obj.string("commitment") ?: "").trim() }
-                .ifEmpty { promise }
-            val due = (box?.string("due_at") ?: obj.string("when"))?.trim()?.takeIf { it.isNotEmpty() }
+            val due = box?.string("due_at")?.trim()?.takeIf { it.isNotEmpty() }
 
             if (kind == MemorySummaryKind.DREAM) {
                 if (said || described.isNotEmpty()) fixed = true
