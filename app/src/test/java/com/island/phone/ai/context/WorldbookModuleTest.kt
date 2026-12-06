@@ -16,7 +16,7 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 // 世界书读取：通用加角色的挂载合并、同一本书只留一份、身份范围、关键词、位置、工具类只读最高
@@ -113,7 +113,7 @@ class WorldbookModuleTest {
             ),
             books = mapOf(10L to true, 11L to true),
             entries = mapOf(
-                10L to listOf(entry(10, "a", "别人的")),
+                10L to listOf(entry(10, "a", "二号自己的书")),
                 11L to listOf(
                     entry(11, "b", "全局"),
                     entry(11, "c", "只给一号", WorldbookScope.CHARACTER, "[1]"),
@@ -123,10 +123,10 @@ class WorldbookModuleTest {
             ),
         )
         assertEquals("全局\n\n只给一号", read(s).find(ContextBlockKind.WORLDBOOK_AFTER)!!.text)
-        assertEquals("全局\n\n只给二号", read(s, char = 2).find(ContextBlockKind.WORLDBOOK_AFTER)!!.text.let {
-            // 角色 2 的私有挂载里的「别人的」是 10 号书，属于角色 2 自己，所以也读得到
-            it.substringAfter("别人的\n\n")
-        })
+        assertEquals(
+            "全局\n\n只给二号\n\n二号自己的书",
+            read(s, char = 2).find(ContextBlockKind.WORLDBOOK_AFTER)!!.text,
+        )
     }
 
     @Test
@@ -134,8 +134,8 @@ class WorldbookModuleTest {
         val s = FakeSource(
             mounts = listOf(
                 mount("chat", MountOwner.SCENE, 0, PresetWorldbookSlot.MIDDLE, 10),
-                mount("chat", MountOwner.SCENE, 0, PresetWorldbookSlot.MIDDLE, 11, on = false),
-                mount("chat", MountOwner.SCENE, 0, PresetWorldbookSlot.MIDDLE, 12),
+                mount("chat", MountOwner.SCENE, 0, PresetWorldbookSlot.MIDDLE, 11, sort = 1, on = false),
+                mount("chat", MountOwner.SCENE, 0, PresetWorldbookSlot.MIDDLE, 12, sort = 2),
             ),
             books = mapOf(10L to true, 11L to true, 12L to false),
             entries = mapOf(
@@ -176,8 +176,8 @@ class WorldbookModuleTest {
         )
         val r = read(s, scene = "memory_summary", task = "chat_summary")
         assertEquals("通用最高", r.find(ContextBlockKind.WORLDBOOK_HIGHEST)!!.text)
-        assertTrue(r.find(ContextBlockKind.WORLDBOOK_BEFORE) == null)
-        assertTrue(r.find(ContextBlockKind.WORLDBOOK_MIDDLE) == null)
-        assertTrue(r.find(ContextBlockKind.WORLDBOOK_AFTER) == null)
+        assertNull(r.find(ContextBlockKind.WORLDBOOK_BEFORE))
+        assertNull(r.find(ContextBlockKind.WORLDBOOK_MIDDLE))
+        assertNull(r.find(ContextBlockKind.WORLDBOOK_AFTER))
     }
 }
