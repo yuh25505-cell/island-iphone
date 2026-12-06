@@ -22,7 +22,7 @@ class PresetBootstrap(
         val seeds = CORE_SCENES.mapNotNull { officialOf(it) }.map { seed ->
             seed.copy(profile = seed.profile.copy(createdAt = now, updatedAt = now))
         }
-        db.presetMigrationDao().writeAll(seeds, now)
+        dao.writeAll(seeds, now)
         seeds.size
     }
 
