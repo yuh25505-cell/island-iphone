@@ -5,7 +5,6 @@ import com.island.phone.ai.preset.official.ChatPresetOfficial
 import com.island.phone.ai.preset.official.DreamPresetOfficial
 import com.island.phone.ai.preset.official.MeetPresetOfficial
 import com.island.phone.ai.preset.official.MemorySummaryPresetOfficial
-import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.data.db.preset.PresetItemSource
@@ -44,15 +43,14 @@ data class PresetItemEdit(
     val body: String,
 )
 
-// 现在代码里自带的官方预设。聊天（P4-4）、相遇（P4-5）、栖迟（P4-6）、记忆总结工具（P4-7）都已经是定稿的官方预设；
-// 其余场景还是旧版默认预设拆出来的，各 App 做官方预设时再换掉
+// 现在代码里自带的官方预设：聊天、相遇、栖迟、记忆总结工具四套。
+// 其余场景还没有官方预设，各 App 做官方预设的时候在这里补一行
 internal fun builtinOfficialSeed(scene: String): PresetSeed? = when (scene) {
     PresetScene.CHAT -> ChatPresetOfficial.seed()
     PresetScene.MEET -> MeetPresetOfficial.seed()
     PresetScene.DREAM -> DreamPresetOfficial.seed()
     PresetScene.MEMORY_SUMMARY -> MemorySummaryPresetOfficial.seed()
-    else -> OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 0L)
-        .firstOrNull { it.profile.scene == scene }
+    else -> null
 }
 
 // 一个条目限定在哪些任务里，空表示所有任务都用。存的是一个 JSON 数组的文字，读不出来就当没有限定
