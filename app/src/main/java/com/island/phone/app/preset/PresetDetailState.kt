@@ -124,17 +124,15 @@ class PresetDetailState(
         toastOn = true
     }
 
-    // 读预设和条目，再把预览重新拼一遍。「记忆总结工具」先把缺的官方条目补齐（旧预设迁移出来的没有聊天总结这一组）
+    // 读预设和条目，再把预览重新拼一遍
     fun reload() {
         scope.launch {
-            val first = repo.profile(id)
-            if (first == null) {
+            val p = repo.profile(id)
+            if (p == null) {
                 missing = true
                 loaded = true
                 return@launch
             }
-            if (first.scene == PresetScene.MEMORY_SUMMARY) repo.addMissingOfficialItems(id)
-            val p = repo.profile(id) ?: first
             profile = p
             items = repo.items(id)
             characters = app.characterRepository.all()
