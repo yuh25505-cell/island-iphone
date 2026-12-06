@@ -55,15 +55,6 @@ internal fun builtinOfficialSeed(scene: String): PresetSeed? = when (scene) {
         .firstOrNull { it.profile.scene == scene }
 }
 
-// 官方条目的定稿编号 → 旧版条目名。旧预设迁移出来的条目用的是条目名，恢复默认时靠它认出来并换成定稿编号
-internal fun legacyCodesOf(scene: String): Map<String, String> = when (scene) {
-    PresetScene.CHAT -> ChatPresetOfficial.legacyCodes
-    PresetScene.MEET -> MeetPresetOfficial.legacyCodes
-    PresetScene.DREAM -> DreamPresetOfficial.legacyCodes
-    PresetScene.MEMORY_SUMMARY -> MemorySummaryPresetOfficial.legacyCodes
-    else -> emptyMap()
-}
-
 // 一个条目限定在哪些任务里，空表示所有任务都用。存的是一个 JSON 数组的文字，读不出来就当没有限定
 fun presetTaskLimitsOf(item: PresetItemEntity): List<String> {
     val raw = item.taskLimit
@@ -81,7 +72,7 @@ internal suspend fun touchPreset(db: IslandDatabase, presetId: Long, now: Long) 
     dao.updateProfile(profile.copy(updatedAt = now, version = profile.version + 1))
 }
 
-// 预设的读写入口，取代旧的 PromptStore 的职责（旧类先留着，P4-8 再清理）。只管存取，不拼提示词。
+// 预设的读写入口。只管存取，不拼提示词。
 // 世界书挂载和预设互不相干：复制、删除预设都不碰挂载。
 // 官方预设不能删，只能恢复默认；每个场景同一时间只有一套「使用中」
 class PresetRepository(
@@ -237,39 +228,7 @@ class PresetRepository(
         return true
     }
 
-    // ---------- 官方条目补齐、总结分组复制 ----------
-
-    // 把这一套预设里缺的官方条目补进来，放在最后；已有的条目（定稿编号或旧条目名认得出的）一条都不动。
-    // 返回补了几条。旧预设迁移出来的「记忆总结工具」没有聊天总结这一组，靠它补上
-    suspend fun addMissingOfficialItems(presetId: Long): Int = db.withTransaction {
-        val profile = dao.profileById(presetId) ?: return@withTransaction 0
-        val official = officialOf(profile.scene) ?: return@withTransaction 0
-        val current = dao.itemsOf(presetId)
-        val have = current.map { it.stableCode }.toSet()
-        val legacy = legacyCodesOf(profile.scene)
-        val missing = official.items.filter { seed ->
-            val code = seed.item.stableCode
-            val legacyName = legacy[code]
-            code !in have && (legacyName == null || legacyName !in have)
-        }
-        if (missing.isEmpty()) return@withTransaction 0
-        var sort = current.maxOfOrNull { it.sortOrder } ?: 0L
-        for (seed in missing) {
-            sort += PresetLimits.SORT_GAP
-            dao.insertItem(seed.item.copy(id = 0, presetId = presetId, sortOrder = sort, version = 1))
-        }
-        touchPreset(db, presetId, clock())
-        missing.size
-    }
-
-    // 给这个场景的每一套预设都补一遍缺的官方条目，返回一共补了几条
-    suspend fun addMissingOfficialItemsOfScene(scene: String): Int {
-        var total = 0
-        for (profile in dao.profilesOfScene(scene)) {
-            total += addMissingOfficialItems(profile.id)
-        }
-        return total
-    }
+    // ---------- 总结分组复制 ----------
 
     // 「记忆总结工具」里把一组总结复制给另一组：目标组的官方总结条目换成来源组的正文（原来的正文进历史，可以撤销），
     // 来源组里自己新增的条目复制一份到目标组，之后两边各改各的，不再同步。来源组和目标组任何一边找不到官方条目就什么都不做，返回 false
@@ -331,20 +290,17 @@ class PresetRepository(
             return@withTransaction true
         }
         val byCode = current.associateBy { it.stableCode }
-        val legacy = legacyCodesOf(profile.scene)
         val matched = HashSet<Long>()
         official.items.forEachIndexed { index, seed ->
             val sort = (index + 1).toLong() * PresetLimits.SORT_GAP
             val code = seed.item.stableCode
-            // 先按定稿编号找，找不到再按旧条目名找（旧预设迁移出来的条目），找到了顺手换成定稿编号
-            val existing = byCode[code] ?: legacy[code]?.let { byCode[it] }
+            val existing = byCode[code]
             if (existing == null) {
                 dao.insertItem(seed.item.copy(id = 0, presetId = presetId, sortOrder = sort, version = 1))
             } else {
                 matched.add(existing.id)
                 val body = if (existing.contentSource == PresetItemSource.WORLDBOOK_SLOT) existing.body else seed.item.body
                 val restored = existing.copy(
-                    stableCode = code,
                     displayName = seed.item.displayName,
                     promptTitle = seed.item.promptTitle,
                     enabled = seed.item.enabled,
@@ -372,13 +328,13 @@ class PresetRepository(
 
     // ---------- 导出、导入 ----------
 
-    // 导出一套预设成新版文件的文字；预设不存在返回 null
+    // 导出一套预设成文件的文字；预设不存在返回 null
     suspend fun export(presetId: Long): String? {
         val profile = dao.profileById(presetId) ?: return null
         return PresetTransfer.export(listOf(PresetExportEntry(profile, dao.itemsOf(presetId))))
     }
 
-    // 导入新版或旧版预设文件，返回导入了几套；文件不对返回 null，什么都不写。
+    // 导入预设文件，返回导入了几套；文件不对返回 null，什么都不写。
     // 整批在同一个事务里，中途失败或取消一套都不留。导入的预设不是官方、不在使用中（场景里原来一套都没有的，第一套自动成为使用中）；
     // 重名的往名字后面加数字
     suspend fun importFrom(raw: String): Int? {
