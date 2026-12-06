@@ -2,6 +2,7 @@ package com.island.phone.data.preset
 
 import androidx.room.withTransaction
 import com.island.phone.ai.preset.official.ChatPresetOfficial
+import com.island.phone.ai.preset.official.MeetPresetOfficial
 import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetItemEntity
@@ -41,19 +42,21 @@ data class PresetItemEdit(
     val body: String,
 )
 
-// 现在代码里自带的官方预设。聊天已经是定稿的官方预设（P4-4）；
-// 其余场景还是旧版默认预设拆出来的，P4-5 到 P4-7 写好新的官方预设后再逐个换掉
-internal fun builtinOfficialSeed(scene: String): PresetSeed? =
-    if (scene == PresetScene.CHAT) {
-        ChatPresetOfficial.seed()
-    } else {
-        OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 0L)
-            .firstOrNull { it.profile.scene == scene }
-    }
+// 现在代码里自带的官方预设。聊天（P4-4）、相遇（P4-5）已经是定稿的官方预设；
+// 其余场景还是旧版默认预设拆出来的，P4-6、P4-7 写好新的官方预设后再逐个换掉
+internal fun builtinOfficialSeed(scene: String): PresetSeed? = when (scene) {
+    PresetScene.CHAT -> ChatPresetOfficial.seed()
+    PresetScene.MEET -> MeetPresetOfficial.seed()
+    else -> OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 0L)
+        .firstOrNull { it.profile.scene == scene }
+}
 
 // 官方条目的定稿编号 → 旧版条目名。旧预设迁移出来的条目用的是条目名，恢复默认时靠它认出来并换成定稿编号
-internal fun legacyCodesOf(scene: String): Map<String, String> =
-    if (scene == PresetScene.CHAT) ChatPresetOfficial.legacyCodes else emptyMap()
+internal fun legacyCodesOf(scene: String): Map<String, String> = when (scene) {
+    PresetScene.CHAT -> ChatPresetOfficial.legacyCodes
+    PresetScene.MEET -> MeetPresetOfficial.legacyCodes
+    else -> emptyMap()
+}
 
 // 预设的改动都要刷新「最近修改时间」，并把版本加一
 internal suspend fun touchPreset(db: IslandDatabase, presetId: Long, now: Long) {
