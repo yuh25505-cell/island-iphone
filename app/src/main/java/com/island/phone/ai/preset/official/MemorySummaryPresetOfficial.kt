@@ -30,12 +30,9 @@ object MemorySummaryPresetOfficial {
     const val CODE_MEET = "C27"
     const val CODE_DREAM = "C36"
 
-    // 定稿编号 → 旧版条目名（旧预设迁移出来的条目用的是条目名）。恢复默认时靠它把旧编号认出来并换成新编号
-    val legacyCodes: Map<String, String> get() = ChatPresetOfficial.legacyCodes
-
     private fun limitOf(task: String): String = JSONArray().put(task).toString()
 
-    // 官方记忆总结预设：按顺序排好的条目，每条的编号都是定稿编号。聊天总结是新增的一组，旧预设里没有
+    // 官方记忆总结预设：按顺序排好的条目，每条的编号都是定稿编号
     fun seed(now: Long = 0L): PresetSeed? {
         val base = OldPresetConverter
             .convert(listOf(PromptDefaults.preset()), null, null, now)
