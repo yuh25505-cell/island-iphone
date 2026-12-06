@@ -79,21 +79,12 @@ class MemorySummaryParserTest {
     }
 
     @Test
-    fun oldSixFieldFormatIsStillAccepted() {
+    fun oldSixFieldFormatIsNoLongerAccepted() {
         val r = parse(
             """{"memories":[{"content":"阿远答应周日打电话","feeling":"安心","weight":4,"people":["阿远"],
             "promise":"周日打电话","when":"周日晚上"}]}""",
         )
-        val m = items(r).single()
-        assertEquals(4, m.importance)
-        assertEquals("安心", m.feeling)
-        assertEquals("c1", m.people.single().id)
-        assertTrue(m.isCommitment)
-        assertEquals("周日打电话", m.commitment?.description)
-        assertEquals("周日晚上", m.commitment?.dueAt)
-        // 旧格式没有事件时间，由写入那一步用来源记录的时间补
-        assertTrue(m.eventTime.isEmpty)
-        assertTrue(rescued(r))
+        assertEquals(FailReason.INVALID, failReason(r))
     }
 
     @Test
