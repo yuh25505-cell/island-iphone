@@ -3,6 +3,7 @@ package com.island.phone.data.character
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.character.PersonaDao
 import com.island.phone.data.db.character.PersonaEntity
+import com.island.phone.data.db.preset.MountOwner
 import java.io.File
 
 // 我的人设编辑页填的内容
@@ -68,7 +69,7 @@ class PersonaRepository(
         return trimmed.isNotEmpty() && dao.nameTaken(trimmed, exceptId)
     }
 
-    // 只剩一个时不删；删掉正在使用的，自动改用最近修改的另一个
+    // 只剩一个时不删；删掉正在使用的，自动改用最近修改的另一个；删掉后，这个人设在各个场景里的世界书挂载也一起清掉
     suspend fun delete(id: Long): PersonaDeleteResult {
         val old = dao.byId(id)
         val result = when (dao.deleteSafely(id)) {
@@ -76,7 +77,10 @@ class PersonaRepository(
             PersonaDao.DELETE_LAST_ONE -> PersonaDeleteResult.LAST_ONE
             else -> PersonaDeleteResult.NOT_FOUND
         }
-        if (result == PersonaDeleteResult.DELETED) old?.avatarPath?.let(avatarDeleter)
+        if (result == PersonaDeleteResult.DELETED) {
+            db.presetDao().deleteMountsOfOwner(MountOwner.USER_PERSONA, id)
+            old?.avatarPath?.let(avatarDeleter)
+        }
         return result
     }
 }

@@ -3,6 +3,7 @@ package com.island.phone.data.character
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.memory.MemoryOwnerScope
 import com.island.phone.data.db.preset.MountOwner
+import com.island.phone.data.db.worldbook.WorldbookScope
 
 // 一项「删除角色时要一起清掉的东西」。describe 是给用户看的一句话，删除确认弹窗里的清单由它拼出来
 class CharacterCleanup(
@@ -44,8 +45,10 @@ object CharacterCleanups {
         registry.register("relations", "TA 的关系设定和 NPC 绑定（绑 TA 的 NPC 会少一个绑定）") { id ->
             db.characterDao().cleanupRelationsOf(id)
         }
-        registry.register("worldbook_mounts", "TA 在各个场景里的世界书挂载") { id ->
+        // 挂载整条清掉；世界书里绑定了 TA 的条目，把 TA 从绑定里去掉，只剩 TA 一个的条目变成停用（不会变成所有角色都读到）
+        registry.register("worldbook_mounts", "TA 在各个场景里的世界书挂载，以及世界书里只给 TA 看的条目（会变成停用）") { id ->
             db.presetDao().deleteMountsOfOwner(MountOwner.CHARACTER, id)
+            db.worldbookDao().unbindOwner(WorldbookScope.CHARACTER, id, System.currentTimeMillis())
         }
     }
 }

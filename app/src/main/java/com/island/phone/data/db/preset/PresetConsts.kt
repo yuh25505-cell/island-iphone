@@ -37,11 +37,13 @@ object PresetWorldbookSlot {
     const val AFTER = 3
 }
 
-// 世界书挂载属于谁：整个场景通用 / 指定角色 / 指定群聊。属于场景通用时 ownerId 固定写 0
+// 世界书挂载属于谁：整个场景通用 / 指定角色 / 指定群聊 / 指定我的人设。属于场景通用时 ownerId 固定写 0。
+// 数字存进数据库，不能改顺序，以后只能往后加
 object MountOwner {
     const val SCENE = 0
     const val CHARACTER = 1
     const val GROUP = 2
+    const val USER_PERSONA = 3
 }
 
 object PresetLimits {
