@@ -1,12 +1,9 @@
 package com.island.phone.ai.preset.official
 
 import com.island.phone.ai.context.ContextScenes
-import com.island.phone.ai.prompt.PromptDefaults
-import com.island.phone.ai.prompt.PromptSlot
 import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.db.preset.PresetSeed
-import com.island.phone.data.preset.OldPresetConverter
 import org.json.JSONArray
 
 // 栖迟场景的官方预设：通用条目 A1 到 A12、读取条目 B1 到 B8、栖迟的任务条目 C28 到 C35。
@@ -19,18 +16,8 @@ object DreamPresetOfficial {
     const val NAME = "栖迟预设"
 
     // 官方栖迟预设：按定稿顺序排好的条目，每条的编号都是定稿编号
-    fun seed(now: Long = 0L): PresetSeed? {
-        val base = OldPresetConverter
-            .convert(listOf(PromptDefaults.preset()), null, null, now)
-            .firstOrNull { it.profile.scene == PresetScene.DREAM }
-            ?: return null
-        val bySlotName = PromptSlot.values().associateBy { it.name }
-        val items = base.items.map { itemSeed ->
-            val slot = bySlotName[itemSeed.item.stableCode]
-            if (slot == null) itemSeed else itemSeed.copy(item = itemSeed.item.copy(stableCode = ChatPresetOfficial.codeOf(slot)))
-        }
-        return base.copy(profile = base.profile.copy(name = NAME), items = items)
-    }
+    fun seed(now: Long = 0L): PresetSeed? =
+        OfficialSeedBuilder.build(PresetScene.DREAM, NAME, OfficialSeedBuilder.dreamSlots(), now)
 
     // 这个条目「永不写记忆」吗：限定在番外小剧场任务里的条目都算。
     // 标记跟着任务走，不单独存一列：用户不会改丢，也不用升数据库版本。P6 写入管线收到这个标记就拒收

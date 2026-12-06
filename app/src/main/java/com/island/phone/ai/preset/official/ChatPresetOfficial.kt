@@ -1,10 +1,8 @@
 package com.island.phone.ai.preset.official
 
-import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.ai.prompt.PromptSlot
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.db.preset.PresetSeed
-import com.island.phone.data.preset.OldPresetConverter
 
 // 聊天场景的官方预设：通用条目 A1 到 A12、读取条目 B1 到 B8、聊天任务条目（私聊、群聊、主动发消息）。
 // 条目正文取自代码里已经和定稿文档对齐的那一份（PromptTexts*），这里只负责两件事：
@@ -35,16 +33,6 @@ object ChatPresetOfficial {
     fun codeOf(slot: PromptSlot): String = GENERAL_CODES[slot] ?: slot.key
 
     // 官方聊天预设：按定稿顺序排好的条目，每条的编号都是定稿编号
-    fun seed(now: Long = 0L): PresetSeed? {
-        val base = OldPresetConverter
-            .convert(listOf(PromptDefaults.preset()), null, null, now)
-            .firstOrNull { it.profile.scene == PresetScene.CHAT }
-            ?: return null
-        val bySlotName = PromptSlot.values().associateBy { it.name }
-        val items = base.items.map { itemSeed ->
-            val slot = bySlotName[itemSeed.item.stableCode]
-            if (slot == null) itemSeed else itemSeed.copy(item = itemSeed.item.copy(stableCode = codeOf(slot)))
-        }
-        return base.copy(profile = base.profile.copy(name = NAME), items = items)
-    }
+    fun seed(now: Long = 0L): PresetSeed? =
+        OfficialSeedBuilder.build(PresetScene.CHAT, NAME, OfficialSeedBuilder.chatSlots(), now)
 }

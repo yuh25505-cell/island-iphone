@@ -1,7 +1,5 @@
 package com.island.phone.ai.preset.official
 
-import com.island.phone.ai.prompt.PromptDefaults
-import com.island.phone.ai.prompt.PromptSlot
 import com.island.phone.ai.prompt.SUMMARY_CHAT_TEXT
 import com.island.phone.ai.prompt.SUMMARY_DREAM_TEXT
 import com.island.phone.ai.prompt.SUMMARY_MEET_TEXT
@@ -9,7 +7,6 @@ import com.island.phone.data.db.preset.PresetItemSeed
 import com.island.phone.data.db.preset.PresetLimits
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.db.preset.PresetSeed
-import com.island.phone.data.preset.OldPresetConverter
 import org.json.JSONArray
 
 // 「记忆总结工具」的官方预设：一个「世界书·最高」位置条目，加三组互相独立的总结任务条目。
@@ -34,18 +31,10 @@ object MemorySummaryPresetOfficial {
 
     // 官方记忆总结预设：按顺序排好的条目，每条的编号都是定稿编号
     fun seed(now: Long = 0L): PresetSeed? {
-        val base = OldPresetConverter
-            .convert(listOf(PromptDefaults.preset()), null, null, now)
-            .firstOrNull { it.profile.scene == PresetScene.MEMORY_SUMMARY }
-            ?: return null
-        val bySlotName = PromptSlot.values().associateBy { it.name }
-        val renamed = base.items.map { itemSeed ->
-            val slot = bySlotName[itemSeed.item.stableCode]
-            if (slot == null) itemSeed else itemSeed.copy(item = itemSeed.item.copy(stableCode = ChatPresetOfficial.codeOf(slot)))
-        }
-        val world = renamed.firstOrNull { it.item.stableCode == CODE_WORLD } ?: return null
-        val meet = renamed.firstOrNull { it.item.stableCode == CODE_MEET } ?: return null
-        val dream = renamed.firstOrNull { it.item.stableCode == CODE_DREAM } ?: return null
+        val base = OfficialSeedBuilder.build(PresetScene.MEMORY_SUMMARY, NAME, OfficialSeedBuilder.summarySlots(), now)
+        val world = base.items.firstOrNull { it.item.stableCode == CODE_WORLD } ?: return null
+        val meet = base.items.firstOrNull { it.item.stableCode == CODE_MEET } ?: return null
+        val dream = base.items.firstOrNull { it.item.stableCode == CODE_DREAM } ?: return null
         val chat = PresetItemSeed(
             meet.item.copy(
                 stableCode = CODE_CHAT,
@@ -64,6 +53,6 @@ object MemorySummaryPresetOfficial {
         ).mapIndexed { index, itemSeed ->
             itemSeed.copy(item = itemSeed.item.copy(sortOrder = (index + 1).toLong() * PresetLimits.SORT_GAP))
         }
-        return base.copy(profile = base.profile.copy(name = NAME), items = ordered)
+        return base.copy(items = ordered)
     }
 }
