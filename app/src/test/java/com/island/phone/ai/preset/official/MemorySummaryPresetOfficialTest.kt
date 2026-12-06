@@ -75,12 +75,13 @@ class MemorySummaryPresetOfficialTest {
     }
 
     @Test
-    fun allThreeUseTheItemsShellAndNoOldSixFieldFormat() {
+    fun allThreeUseTheItemsShellAndNoOldSixFieldFormatAndNeverMentionEmptyList() {
         listOf("C37", "C27", "C36").forEach { code ->
             val text = body(code)
             assertTrue(code, text.contains("输出格式（必须遵守）"))
             assertTrue(code, text.contains("{\"items\":[{\"memory_type\":\"event\""))
-            assertTrue(code, text.contains("没有值得记的：{\"items\":[]}"))
+            assertFalse(code, text.contains("{\"items\":[]}"))
+            assertFalse(code, text.contains("空列表"))
             assertFalse(code, text.contains("memories"))
             assertFalse(code, text.contains("\"weight\""))
             assertFalse(code, text.contains("\"promise\""))
