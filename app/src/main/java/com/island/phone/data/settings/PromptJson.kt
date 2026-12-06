@@ -1,6 +1,5 @@
 package com.island.phone.data.settings
 
-import com.island.phone.ai.prompt.PromptAssembler
 import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.ai.prompt.PromptGroup
 import com.island.phone.ai.prompt.PromptModule
@@ -19,6 +18,9 @@ internal object PromptJson {
 
     private const val SCHEMA = 2
     private const val OLD_TASK_HEAD = "=== 任务指令 ==="
+
+    // 任务指令发给模型的默认标题（原来放在已经删掉的旧拼装器里）
+    private const val TASK_TITLE = "这一次"
 
     fun presetToJson(p: PromptPreset, withHistory: Boolean = true): JSONObject {
         val modules = JSONArray()
@@ -103,7 +105,7 @@ internal object PromptJson {
                     title = label + "任务指令",
                     enabled = true,
                     text = text,
-                    modelTitle = PromptAssembler.TASK_TITLE,
+                    modelTitle = TASK_TITLE,
                     task = key,
                 ),
             )

@@ -62,6 +62,7 @@ object PromptStats {
 
     // 体检：只提醒，不拦。说的都是用大白话能看懂的话
     // worldBookLoaded：用户有没有加载世界书。加载了，就提醒容易和世界书重复的几条（世界书功能做好后由它传进来）
+    // 「输出格式有没有放在最后」这一项，新的体检（ai/prompt/check）已经管了，这里不再重复
     fun check(
         preset: PromptPreset,
         task: PromptTask?,
@@ -103,11 +104,6 @@ object PromptStats {
                 val m = active.firstOrNull { it.slot == slot } ?: continue
                 hints.add("「${m.name}」开着，你的世界书如果已经写了同样的内容，可以关掉这一条")
             }
-        }
-        val parts = PromptAssembler.assemble(preset, PromptAssembler.sampleBlocks(), task, limits).parts
-        val lastTask = parts.indexOfLast { it.isTask }
-        if (lastTask >= 0 && lastTask != parts.lastIndex) {
-            hints.add("输出格式没有放在最后，模型可能不按格式回复")
         }
         return hints
     }
