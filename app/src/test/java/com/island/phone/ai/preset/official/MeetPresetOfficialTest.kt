@@ -2,16 +2,14 @@ package com.island.phone.ai.preset.official
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.ai.prompt.PromptVariables
 import com.island.phone.ai.prompt.WordLimit
 import com.island.phone.data.db.DB_NAME
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetScene
-import com.island.phone.data.preset.OldPresetConverter
+import com.island.phone.data.preset.PresetBootstrap
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.preset.builtinOfficialSeed
-import com.island.phone.data.preset.legacyCodesOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 相遇官方预设：编号是定稿编号、顺序是定稿顺序、任务条目都限定在相遇任务、正文和定稿对得上、恢复默认认得旧编号
+// 相遇官方预设：编号是定稿编号、顺序是定稿顺序、任务条目都限定在相遇任务、正文和定稿对得上、恢复默认能补回被删的官方条目
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MeetPresetOfficialTest {
@@ -92,12 +90,7 @@ class MeetPresetOfficialTest {
     }
 
     @Test
-    fun legacyCodesPointBackToOldItemNames() {
-        assertEquals("ENC_SCENE", MeetPresetOfficial.legacyCodes["C15"])
-        assertEquals("ENC_STYLE_D", MeetPresetOfficial.legacyCodes["C19"])
-        assertEquals("ENC_FORMAT", MeetPresetOfficial.legacyCodes["C26"])
-        assertEquals("STYLE", MeetPresetOfficial.legacyCodes["A6"])
-        assertEquals(MeetPresetOfficial.legacyCodes, legacyCodesOf(PresetScene.MEET))
+    fun builtinSeedOfTheSceneIsThisPreset() {
         assertEquals(seed.items.map { it.item.stableCode }, builtinOfficialSeed(PresetScene.MEET)!!.items.map { it.item.stableCode })
     }
 
@@ -133,20 +126,17 @@ class MeetPresetOfficialTest {
     }
 
     @Test
-    fun restoringDefaultsOnAMigratedMeetPresetSwitchesToFinalCodesAndKeepsCustomItems() {
+    fun restoringDefaultsBringsBackADeletedOfficialItemAndKeepsCustomItems() {
         runBlocking {
             val d = IslandDatabase.build(context)
             db = d
             d.openHelper.writableDatabase
-            d.presetMigrationDao().writeAll(
-                OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
-                1L,
-            )
+            PresetBootstrap(d, clock = { 1L }).run()
             val repo = PresetRepository(d, clock = { 2000L })
             val meet = d.presetDao().inUseOfScene(PresetScene.MEET)!!
-            val before = d.presetDao().itemsOf(meet.id).map { it.stableCode }
-            assertTrue(before.contains("ENC_SCENE"))
-            assertFalse(before.contains("C15"))
+            val scene = d.presetDao().itemsOf(meet.id).first { it.stableCode == "C15" }
+            d.presetDao().deleteItem(scene.id)
+            assertFalse(d.presetDao().itemsOf(meet.id).any { it.stableCode == "C15" })
 
             val customId = repo.addItem(meet.id, com.island.phone.data.preset.PresetItemDraft("我的条目", "标题", "正文", listOf("encounter")))!!
             assertTrue(repo.restoreProfileDefaults(meet.id))
