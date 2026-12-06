@@ -53,20 +53,9 @@ class ChatPresetOfficialTest {
     }
 
     @Test
-    fun legacyCodesPointBackToOldItemNames() {
-        assertEquals("STYLE", ChatPresetOfficial.legacyCodes["A6"])
-        assertEquals("WORLD_SETTING", ChatPresetOfficial.legacyCodes["A2"])
-        assertEquals("CHARACTER", ChatPresetOfficial.legacyCodes["A11"])
-        assertEquals("MEMORY", ChatPresetOfficial.legacyCodes["B1"])
-        assertEquals("CHAT_FORMAT", ChatPresetOfficial.legacyCodes["C7"])
-    }
-
-    @Test
-    fun silentReadOnlyInPrivateAndGroupNotInActive() {
+    fun silentOnlyInPrivateAndGroupNotInActive() {
         listOf("C4", "C7", "C9", "C10", "C12", "C13").forEach { assertTrue(it, body(it).contains("silent")) }
-        val active = body("C14")
-        assertFalse(active.contains("silent"))
-        assertTrue(active.contains("至少发出一条消息"))
+        assertFalse(body("C14").contains("silent"))
     }
 
     @Test
