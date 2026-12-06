@@ -55,7 +55,8 @@ import com.island.phone.ui.dialog.IosToast
 
 // 预设详情页：顶上一条两段切换「条目」「预览」，同一页内切换。
 // 条目：拖动排序、点一行编辑、开关、新增；预览：真实拼出来的整段文字加体检结果。
-// 右上角「⋯」：复制、导出、导入、恢复默认；点标题改名。所有弹窗都是屏幕居中的
+// 「记忆总结工具」的条目页多一条分组切换（聊天、相遇、栖迟），三组互相独立，切换后只显示那一组的条目。
+// 右上角「⋯」：复制、导出、导入、恢复默认（记忆总结工具多一项「复制另一组作为起点」）；点标题改名。所有弹窗都是屏幕居中的
 @Composable
 fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -120,9 +121,18 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 IosSegmented(options = listOf("条目", "预览"), selected = tab, onSelect = { tab = it })
             }
+            if (tab == 0 && state.groups.isNotEmpty()) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                    IosSegmented(
+                        options = state.groups.map { it.second },
+                        selected = state.groupIndex,
+                        onSelect = { index -> state.pickTask(state.groups[index].first) },
+                    )
+                }
+            }
             if (tab == 0) {
                 PresetItemListView(
-                    items = state.items,
+                    items = state.shownItems,
                     issueCount = state.issueLines.size,
                     onIssues = { issuesOn = true },
                     onToggle = { item, on -> state.toggle(item, on) },
@@ -131,7 +141,7 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
                         editOn = true
                         state.loadHistory(item.id)
                     },
-                    onMove = { itemId, newIndex -> state.move(itemId, newIndex) },
+                    onMove = { itemId, newIndex -> state.moveShown(itemId, newIndex) },
                     onAdd = { addOn = true },
                     modifier = Modifier.weight(1f),
                 )
@@ -170,7 +180,16 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
                     menu = false
                     restoreOn = true
                 },
-            ),
+            ) + if (state.groups.isEmpty()) {
+                emptyList()
+            } else {
+                listOf(
+                    ChoiceItem("复制另一组作为起点") {
+                        menu = false
+                        pick = 4
+                    },
+                )
+            },
             cancelText = "取消",
             onDismiss = { menu = false },
         )
@@ -266,6 +285,19 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
                 ChoiceItem(label, selected = key == state.taskKey) {
                     pick = 0
                     state.pickTask(key)
+                }
+            },
+            cancelText = "取消",
+            onDismiss = { pick = 0 },
+        )
+
+        IosChoiceDialog(
+            visible = pick == 4,
+            title = "复制哪一组",
+            items = state.groups.filter { it.first != state.taskKey }.map { (key, label) ->
+                ChoiceItem(label) {
+                    pick = 0
+                    state.copyGroupFrom(key)
                 }
             },
             cancelText = "取消",
