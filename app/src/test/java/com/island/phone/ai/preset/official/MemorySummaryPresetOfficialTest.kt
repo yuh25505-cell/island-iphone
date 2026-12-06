@@ -13,6 +13,7 @@ import com.island.phone.data.preset.PresetItemDraft
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.preset.builtinOfficialSeed
 import com.island.phone.data.preset.legacyCodesOf
+import com.island.phone.data.preset.presetTaskLimitsOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -24,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 // 记忆总结工具官方预设：编号是定稿编号、三组各自限定在自己的总结任务、只有「世界书·最高」一个位置条目、
-// 输出都是 items 外壳、聊天总结带已读不回的说法、恢复默认和补条目都认得旧编号
+// 输出都是 items 外壳、聊天总结带已读不回的说法、恢复默认和补条目都认得旧编号、一组总结可以复制给另一组
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MemorySummaryPresetOfficialTest {
@@ -180,6 +181,44 @@ class MemorySummaryPresetOfficialTest {
             assertEquals(before.map { it.sortOrder }, after.dropLast(1).map { it.sortOrder })
 
             assertEquals(0, repo.addMissingOfficialItems(memory.id))
+            assertEquals(after.size, d.presetDao().itemsOf(memory.id).size)
+        }
+    }
+
+    @Test
+    fun copyingOneGroupToAnotherReplacesOnlyTheTargetMainItemAndCopiesCustomItems() {
+        runBlocking {
+            val d = IslandDatabase.build(context)
+            db = d
+            d.openHelper.writableDatabase
+            d.presetMigrationDao().writeAll(
+                OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
+                1L,
+            )
+            val repo = PresetRepository(d, clock = { 4000L })
+            val memory = d.presetDao().inUseOfScene(PresetScene.MEMORY_SUMMARY)!!
+            repo.addMissingOfficialItems(memory.id)
+            repo.addItem(memory.id, PresetItemDraft("我的聊天条目", "标题", "自己写的", listOf("chat_summary")))!!
+            val before = d.presetDao().itemsOf(memory.id)
+            val dreamBefore = before.first { presetTaskLimitsOf(it) == listOf("dream_summary") && !it.deletable }
+
+            assertTrue(repo.copyTaskGroup(memory.id, "chat_summary", "encounter_summary"))
+            val after = d.presetDao().itemsOf(memory.id)
+            val meet = after.first { presetTaskLimitsOf(it) == listOf("encounter_summary") && !it.deletable }
+            assertEquals(body("C37"), meet.body)
+            assertEquals(dreamBefore.body, after.first { it.id == dreamBefore.id }.body)
+            assertEquals(
+                1,
+                after.count { it.deletable && it.body == "自己写的" && presetTaskLimitsOf(it) == listOf("encounter_summary") },
+            )
+            assertEquals(
+                1,
+                after.count { it.deletable && it.body == "自己写的" && presetTaskLimitsOf(it) == listOf("chat_summary") },
+            )
+            assertEquals(before.size + 1, after.size)
+
+            assertFalse(repo.copyTaskGroup(memory.id, "chat_summary", "chat_summary"))
+            assertFalse(repo.copyTaskGroup(memory.id, "chat_summary", "no_such_task"))
             assertEquals(after.size, d.presetDao().itemsOf(memory.id).size)
         }
     }
