@@ -4,7 +4,7 @@ package com.island.phone.ai.prompt
 // 正文出处：docs/预设提示词/06_其余App任务指令.md（聊天）、04_线下相遇预设.md（相遇）、05_栖迟预设.md（梦境）。
 // 三份的输出外壳一样：根是 items 数组，软件校验通过才入库。
 // {{相遇总结字数}} 由用户在「相遇」App 的设置里填，写在一句话的末尾，不填就整句消失。
-// 旧的 C_ENC_SUMMARY_TEXT、C_DREAM_SUMMARY_TEXT 还留给旧版默认预设用（旧的是六字段格式），P4-8 清理旧代码时一起删，新的官方预设不再用它们
+// 总结提示词里不写「空列表」「没有就不写」这类说法：模型只管写出内容，空回归模型接口管
 
 val SUMMARY_CHAT_TEXT: String = """
 这一次：下面是{{char}}和{{user}}最近的一段聊天记录。要从{{char}}的角度，把这段聊天里值得记住的事整理成几条记忆。
@@ -27,7 +27,7 @@ val SUMMARY_CHAT_TEXT: String = """
 
 · 约定单独成一条：约了什么、什么时候。
 
-· 一段聊天一般整理出零到五条。什么都不值得记，就输出空列表。
+· 一段聊天一般整理出一到五条。聊得很平淡时，也挑其中最值得记的一件写下来。
 
 · 只记记录里明说的事，或者从记录里合理归纳出的事。猜的、不确定的，不写进 content，写进 uncertainties。不添加，不推测以后。
 
@@ -58,8 +58,6 @@ val SUMMARY_CHAT_TEXT: String = """
 · topics：零到三个主题词，每个二到六个字。
 
 · uncertainties：这一条里哪里不确定，每项一句话；没有就写 []。
-
-· 没有值得记的：{"items":[]}
 """.trimIndent()
 
 val SUMMARY_MEET_TEXT: String = """
@@ -108,8 +106,6 @@ val SUMMARY_MEET_TEXT: String = """
 · topics：零到三个主题词，每个二到六个字。
 
 · uncertainties：这一条里哪里不确定，每项一句话；没有就写 []。
-
-· 没有值得记的：{"items":[]}
 """.trimIndent()
 
 val SUMMARY_DREAM_TEXT: String = """
@@ -160,6 +156,4 @@ val SUMMARY_DREAM_TEXT: String = """
 · topics：零到三个主题词，每个二到六个字。
 
 · uncertainties：这一条里哪里不确定，每项一句话；没有就写 []。
-
-· 没有值得记的：{"items":[]}
 """.trimIndent()
