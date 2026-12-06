@@ -80,10 +80,9 @@ class PresetListState(
 
     private var importJob: Job? = null
 
-    // 读列表。「记忆总结工具」先把每一套里缺的官方条目补齐（旧预设迁移出来的没有聊天总结这一组），卡片上的条目数才对
+    // 读列表
     fun reload() {
         scope.launch {
-            repo.addMissingOfficialItemsOfScene(PresetScene.MEMORY_SUMMARY)
             val profiles = repo.profiles().filter { it.scene in PresetScenes.listed }
             val sorted = profiles.sortedWith(
                 compareBy<PresetProfileEntity>(
