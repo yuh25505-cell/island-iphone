@@ -2,7 +2,6 @@ package com.island.phone.data.preset
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.data.db.DB_NAME
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetItemEntity
@@ -46,10 +45,7 @@ class PresetRepositoryTest {
 
     // 放进四套官方预设
     private suspend fun seedOfficial(d: IslandDatabase) {
-        d.presetMigrationDao().writeAll(
-            OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
-            1L,
-        )
+        PresetBootstrap(d, clock = { 1L }).run()
     }
 
     private suspend fun officialChat(d: IslandDatabase) = d.presetDao().inUseOfScene(PresetScene.CHAT)!!
@@ -149,7 +145,7 @@ class PresetRepositoryTest {
             seedOfficial(d)
             val r = repo(d)
             val chat = officialChat(d)
-            val style = itemOf(d, chat.id, "STYLE")
+            val style = itemOf(d, chat.id, "A6")
             for (n in 1..7) {
                 assertEquals(
                     PresetItemResult.OK,
@@ -180,7 +176,7 @@ class PresetRepositoryTest {
             seedOfficial(d)
             val r = repo(d)
             val chat = officialChat(d)
-            val style = itemOf(d, chat.id, "STYLE")
+            val style = itemOf(d, chat.id, "A6")
             r.updateItem(style.id, PresetItemEdit(style.displayName, style.promptTitle, "改过了"))
             assertTrue(r.restoreItemDefault(style.id))
             assertEquals(style.defaultBody, d.presetDao().itemById(style.id)!!.body)
@@ -199,8 +195,8 @@ class PresetRepositoryTest {
             val copyId = r.copy(official.id)!!
             val officialCodes = builtinOfficialSeed(PresetScene.CHAT)!!.items.map { it.item.stableCode }
 
-            val officialStyle = itemOf(d, official.id, "STYLE")
-            val copyStyle = itemOf(d, copyId, "STYLE")
+            val officialStyle = itemOf(d, official.id, "A6")
+            val copyStyle = itemOf(d, copyId, "A6")
             r.updateItem(officialStyle.id, PresetItemEdit(officialStyle.displayName, officialStyle.promptTitle, "官方这套改的"))
             r.updateItem(copyStyle.id, PresetItemEdit(copyStyle.displayName, copyStyle.promptTitle, "副本这套改的"))
             r.setEnabled(copyStyle.id, false)
@@ -235,7 +231,7 @@ class PresetRepositoryTest {
             assertEquals(customId, d.presetDao().itemsOf(chat.id).last().id)
             assertNull(r.addItem(chat.id, PresetItemDraft("  ")))
 
-            assertFalse(r.deleteItem(itemOf(d, chat.id, "STYLE").id))
+            assertFalse(r.deleteItem(itemOf(d, chat.id, "A6").id))
             assertTrue(r.deleteItem(customId))
             assertEquals(before, d.presetDao().countItems(chat.id))
         }
@@ -248,7 +244,7 @@ class PresetRepositoryTest {
             seedOfficial(d)
             val r = repo(d)
             val chat = officialChat(d)
-            val style = itemOf(d, chat.id, "STYLE")
+            val style = itemOf(d, chat.id, "A6")
             r.updateItem(style.id, PresetItemEdit(style.displayName, style.promptTitle, "导出的正文\n带\"引号\""))
             r.setEnabled(style.id, false)
             r.addItem(chat.id, PresetItemDraft("我的条目", "标题", "正文", listOf("chat")))
