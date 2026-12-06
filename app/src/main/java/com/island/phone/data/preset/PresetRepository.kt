@@ -347,7 +347,7 @@ class PresetRepository(
                 used.add(name)
                 seed.copy(profile = seed.profile.copy(name = name))
             }
-            db.presetMigrationDao().writeAll(seeds, now)
+            dao.writeAll(seeds, now)
             seeds.map { it.profile.scene }.distinct().forEach { scene ->
                 if (dao.inUseOfScene(scene) == null) {
                     val first = dao.profilesOfScene(scene).firstOrNull()
