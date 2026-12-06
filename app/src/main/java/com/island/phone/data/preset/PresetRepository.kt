@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.island.phone.ai.preset.official.ChatPresetOfficial
 import com.island.phone.ai.preset.official.DreamPresetOfficial
 import com.island.phone.ai.preset.official.MeetPresetOfficial
+import com.island.phone.ai.preset.official.MemorySummaryPresetOfficial
 import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetItemEntity
@@ -43,12 +44,13 @@ data class PresetItemEdit(
     val body: String,
 )
 
-// 现在代码里自带的官方预设。聊天（P4-4）、相遇（P4-5）、栖迟（P4-6）已经是定稿的官方预设；
-// 其余场景还是旧版默认预设拆出来的，P4-7 写好新的官方预设后再换掉
+// 现在代码里自带的官方预设。聊天（P4-4）、相遇（P4-5）、栖迟（P4-6）、记忆总结工具（P4-7）都已经是定稿的官方预设；
+// 其余场景还是旧版默认预设拆出来的，各 App 做官方预设时再换掉
 internal fun builtinOfficialSeed(scene: String): PresetSeed? = when (scene) {
     PresetScene.CHAT -> ChatPresetOfficial.seed()
     PresetScene.MEET -> MeetPresetOfficial.seed()
     PresetScene.DREAM -> DreamPresetOfficial.seed()
+    PresetScene.MEMORY_SUMMARY -> MemorySummaryPresetOfficial.seed()
     else -> OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 0L)
         .firstOrNull { it.profile.scene == scene }
 }
@@ -58,7 +60,18 @@ internal fun legacyCodesOf(scene: String): Map<String, String> = when (scene) {
     PresetScene.CHAT -> ChatPresetOfficial.legacyCodes
     PresetScene.MEET -> MeetPresetOfficial.legacyCodes
     PresetScene.DREAM -> DreamPresetOfficial.legacyCodes
+    PresetScene.MEMORY_SUMMARY -> MemorySummaryPresetOfficial.legacyCodes
     else -> emptyMap()
+}
+
+// 一个条目限定在哪些任务里，空表示所有任务都用。存的是一个 JSON 数组的文字，读不出来就当没有限定
+fun presetTaskLimitsOf(item: PresetItemEntity): List<String> {
+    val raw = item.taskLimit
+    if (raw.isBlank()) return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { array.optString(it) }.filter { it.isNotEmpty() }
+    }.getOrDefault(emptyList())
 }
 
 // 预设的改动都要刷新「最近修改时间」，并把版本加一
@@ -222,6 +235,69 @@ class PresetRepository(
             touchPreset(db, item.presetId, clock())
         }
         return true
+    }
+
+    // ---------- 官方条目补齐、总结分组复制 ----------
+
+    // 把这一套预设里缺的官方条目补进来，放在最后；已有的条目（定稿编号或旧条目名认得出的）一条都不动。
+    // 返回补了几条。旧预设迁移出来的「记忆总结工具」没有聊天总结这一组，靠它补上
+    suspend fun addMissingOfficialItems(presetId: Long): Int = db.withTransaction {
+        val profile = dao.profileById(presetId) ?: return@withTransaction 0
+        val official = officialOf(profile.scene) ?: return@withTransaction 0
+        val current = dao.itemsOf(presetId)
+        val have = current.map { it.stableCode }.toSet()
+        val legacy = legacyCodesOf(profile.scene)
+        val missing = official.items.filter { seed ->
+            val code = seed.item.stableCode
+            val legacyName = legacy[code]
+            code !in have && (legacyName == null || legacyName !in have)
+        }
+        if (missing.isEmpty()) return@withTransaction 0
+        var sort = current.maxOfOrNull { it.sortOrder } ?: 0L
+        for (seed in missing) {
+            sort += PresetLimits.SORT_GAP
+            dao.insertItem(seed.item.copy(id = 0, presetId = presetId, sortOrder = sort, version = 1))
+        }
+        touchPreset(db, presetId, clock())
+        missing.size
+    }
+
+    // 给这个场景的每一套预设都补一遍缺的官方条目，返回一共补了几条
+    suspend fun addMissingOfficialItemsOfScene(scene: String): Int {
+        var total = 0
+        for (profile in dao.profilesOfScene(scene)) {
+            total += addMissingOfficialItems(profile.id)
+        }
+        return total
+    }
+
+    // 「记忆总结工具」里把一组总结复制给另一组：目标组的官方总结条目换成来源组的正文（原来的正文进历史，可以撤销），
+    // 来源组里自己新增的条目复制一份到目标组，之后两边各改各的，不再同步。来源组和目标组任何一边找不到官方条目就什么都不做，返回 false
+    suspend fun copyTaskGroup(presetId: Long, fromTask: String, toTask: String): Boolean = db.withTransaction {
+        if (fromTask == toTask) return@withTransaction false
+        val all = dao.itemsOf(presetId)
+        val from = all.filter { presetTaskLimitsOf(it) == listOf(fromTask) }
+        val to = all.filter { presetTaskLimitsOf(it) == listOf(toTask) }
+        val fromMain = from.firstOrNull { !it.deletable } ?: return@withTransaction false
+        val toMain = to.firstOrNull { !it.deletable } ?: return@withTransaction false
+        val now = clock()
+        writeBody(toMain, fromMain.body, now)
+        var sort = all.maxOfOrNull { it.sortOrder } ?: 0L
+        val limit = JSONArray().put(toTask).toString()
+        for (custom in from.filter { it.deletable }) {
+            sort += PresetLimits.SORT_GAP
+            dao.insertItem(
+                custom.copy(
+                    id = 0,
+                    stableCode = "custom_" + UUID.randomUUID().toString().replace("-", "").take(12),
+                    taskLimit = limit,
+                    sortOrder = sort,
+                    version = 1,
+                ),
+            )
+        }
+        touchPreset(db, presetId, now)
+        true
     }
 
     // ---------- 恢复默认 ----------
