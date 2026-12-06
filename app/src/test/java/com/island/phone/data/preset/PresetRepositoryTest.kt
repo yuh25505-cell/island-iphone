@@ -302,7 +302,7 @@ class PresetRepositoryTest {
             assertNull(r.importFrom("这不是预设"))
             assertNull(r.importFrom("{\"format\":\"island-preset\",\"presets\":[{\"name\":\"x\"}]}"))
             assertNull(r.importFrom("{\"format\":\"别的格式\",\"presets\":[]}"))
-            assertEquals(0, d.presetMigrationDao().profileCount())
+            assertEquals(0, d.presetDao().allProfiles().size)
         }
     }
 
