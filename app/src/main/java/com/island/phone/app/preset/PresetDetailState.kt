@@ -19,6 +19,7 @@ import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.preset.PresetItemDraft
 import com.island.phone.data.preset.PresetItemEdit
 import com.island.phone.data.preset.PresetItemResult
+import com.island.phone.data.preset.presetTaskLimitsOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
@@ -29,8 +30,22 @@ object PresetTasks {
         PresetScene.CHAT -> listOf("chat" to "私聊", "group" to "群聊", "chat_active" to "主动发消息")
         PresetScene.MEET -> listOf("encounter" to "相遇")
         PresetScene.DREAM -> listOf("dream" to "梦境文游", "dream_if" to "if线番外", "dream_theater" to "番外小剧场")
-        PresetScene.MEMORY_SUMMARY -> listOf("encounter_summary" to "相遇总结", "dream_summary" to "梦境总结")
+        PresetScene.MEMORY_SUMMARY -> listOf(
+            "chat_summary" to "聊天总结",
+            "encounter_summary" to "相遇总结",
+            "dream_summary" to "梦境总结",
+        )
         else -> listOf(scene to PresetScenes.label(scene))
+    }
+
+    // 条目页顶上的分组切换条：只有「记忆总结工具」有，聊天、相遇、栖迟三组互相独立，切换后只显示那一组的条目
+    fun groups(scene: String): List<Pair<String, String>> = when (scene) {
+        PresetScene.MEMORY_SUMMARY -> listOf(
+            "chat_summary" to "聊天",
+            "encounter_summary" to "相遇",
+            "dream_summary" to "栖迟",
+        )
+        else -> emptyList()
     }
 }
 
@@ -82,6 +97,19 @@ class PresetDetailState(
     val charLabel: String get() = characters.firstOrNull { it.id == charId }?.name ?: "没有角色"
     val personaLabel: String get() = personas.firstOrNull { it.id == personaId }?.name ?: "没有人设"
 
+    // 分组切换条里的各组（没有分组的预设是空的）和当前是第几组；条目页和预览页共用同一个任务，切一边另一边跟着变
+    val groups: List<Pair<String, String>> get() = PresetTasks.groups(profile?.scene.orEmpty())
+    val groupIndex: Int get() = groups.indexOfFirst { it.first == taskKey }.coerceAtLeast(0)
+
+    // 条目页显示的条目：有分组的预设只显示当前这一组，加上所有任务都用的条目（比如世界书·最高）；没有分组的显示全部
+    val shownItems: List<PresetItemEntity>
+        get() = if (groups.isEmpty()) items else items.filter { inCurrentGroup(it) }
+
+    private fun inCurrentGroup(item: PresetItemEntity): Boolean {
+        val limits = presetTaskLimitsOf(item)
+        return limits.isEmpty() || taskKey in limits
+    }
+
     // 体检提示，一条一行
     val issueLines: List<String>
         get() = build?.report?.issues.orEmpty().map { issue ->
@@ -96,15 +124,17 @@ class PresetDetailState(
         toastOn = true
     }
 
-    // 读预设和条目，再把预览重新拼一遍
+    // 读预设和条目，再把预览重新拼一遍。「记忆总结工具」先把缺的官方条目补齐（旧预设迁移出来的没有聊天总结这一组）
     fun reload() {
         scope.launch {
-            val p = repo.profile(id)
-            if (p == null) {
+            val first = repo.profile(id)
+            if (first == null) {
                 missing = true
                 loaded = true
                 return@launch
             }
+            if (first.scene == PresetScene.MEMORY_SUMMARY) repo.addMissingOfficialItems(id)
+            val p = repo.profile(id) ?: first
             profile = p
             items = repo.items(id)
             characters = app.characterRepository.all()
@@ -215,6 +245,16 @@ class PresetDetailState(
         }
     }
 
+    // 「记忆总结工具」里把另一组总结复制到当前这一组，复制出来的是独立的一份，之后不同步
+    fun copyGroupFrom(sourceTask: String) {
+        val target = taskKey
+        scope.launch {
+            val ok = repo.copyTaskGroup(id, sourceTask, target)
+            say(if (ok) "已复制" else "复制失败")
+            changed()
+        }
+    }
+
     fun toggle(item: PresetItemEntity, on: Boolean) {
         items = items.map { if (it.id == item.id) it.copy(enabled = on) else it }
         scope.launch {
@@ -237,11 +277,32 @@ class PresetDetailState(
         }
     }
 
+    // 条目页拖动：列表里只显示了当前这一组时，把「这一组里的第几个」换算成「整套里的第几个」再去排
+    fun moveShown(itemId: Long, newIndex: Int) {
+        if (groups.isEmpty()) {
+            move(itemId, newIndex)
+            return
+        }
+        val shown = shownItems.filter { it.id != itemId }
+        val rest = items.filter { it.id != itemId }
+        val target = when {
+            shown.isEmpty() -> 0
+            newIndex < shown.size -> rest.indexOfFirst { it.id == shown[newIndex].id }
+            else -> rest.indexOfFirst { it.id == shown.last().id } + 1
+        }
+        move(itemId, target.coerceAtLeast(0))
+    }
+
+    // 新增条目：有分组的预设里，新增的条目限定在当前这一组的任务里
     fun addItem(name: String, title: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
+        val limit = if (groups.isEmpty()) emptyList() else listOf(taskKey)
         scope.launch {
-            val newId = repo.addItem(id, PresetItemDraft(displayName = trimmed, promptTitle = title.trim().ifEmpty { trimmed }))
+            val newId = repo.addItem(
+                id,
+                PresetItemDraft(displayName = trimmed, promptTitle = title.trim().ifEmpty { trimmed }, taskLimit = limit),
+            )
             say(if (newId != null) "已新增" else "新增失败")
             changed()
         }
