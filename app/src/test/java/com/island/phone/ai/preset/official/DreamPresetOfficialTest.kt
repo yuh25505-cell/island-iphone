@@ -3,17 +3,15 @@ package com.island.phone.ai.preset.official
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.island.phone.ai.context.ContextScenes
-import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.ai.prompt.PromptVariables
 import com.island.phone.ai.prompt.WordLimit
 import com.island.phone.data.db.DB_NAME
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetScene
-import com.island.phone.data.preset.OldPresetConverter
+import com.island.phone.data.preset.PresetBootstrap
 import com.island.phone.data.preset.PresetItemDraft
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.preset.builtinOfficialSeed
-import com.island.phone.data.preset.legacyCodesOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 // 栖迟官方预设：编号是定稿编号、顺序是定稿顺序、任务条目各自限定在自己的任务、正文和定稿对得上、
-// 番外小剧场带「永不写记忆」标记、恢复默认认得旧编号
+// 番外小剧场带「永不写记忆」标记、恢复默认能补回被删的官方条目
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DreamPresetOfficialTest {
@@ -98,13 +96,7 @@ class DreamPresetOfficialTest {
     }
 
     @Test
-    fun legacyCodesPointBackToOldItemNames() {
-        assertEquals("DREAM_RULES", DreamPresetOfficial.legacyCodes["C28"])
-        assertEquals("DREAM_FORMAT", DreamPresetOfficial.legacyCodes["C33"])
-        assertEquals("DREAM_IF", DreamPresetOfficial.legacyCodes["C34"])
-        assertEquals("DREAM_THEATER", DreamPresetOfficial.legacyCodes["C35"])
-        assertEquals("STYLE", DreamPresetOfficial.legacyCodes["A6"])
-        assertEquals(DreamPresetOfficial.legacyCodes, legacyCodesOf(PresetScene.DREAM))
+    fun builtinSeedOfTheSceneIsThisPreset() {
         assertEquals(seed.items.map { it.item.stableCode }, builtinOfficialSeed(PresetScene.DREAM)!!.items.map { it.item.stableCode })
     }
 
@@ -156,20 +148,17 @@ class DreamPresetOfficialTest {
     }
 
     @Test
-    fun restoringDefaultsOnAMigratedDreamPresetSwitchesToFinalCodesAndKeepsCustomItems() {
+    fun restoringDefaultsBringsBackADeletedOfficialItemAndKeepsCustomItems() {
         runBlocking {
             val d = IslandDatabase.build(context)
             db = d
             d.openHelper.writableDatabase
-            d.presetMigrationDao().writeAll(
-                OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
-                1L,
-            )
+            PresetBootstrap(d, clock = { 1L }).run()
             val repo = PresetRepository(d, clock = { 2000L })
             val dream = d.presetDao().inUseOfScene(PresetScene.DREAM)!!
-            val before = d.presetDao().itemsOf(dream.id).map { it.stableCode }
-            assertTrue(before.contains("DREAM_RULES"))
-            assertFalse(before.contains("C28"))
+            val rules = d.presetDao().itemsOf(dream.id).first { it.stableCode == "C28" }
+            d.presetDao().deleteItem(rules.id)
+            assertFalse(d.presetDao().itemsOf(dream.id).any { it.stableCode == "C28" })
 
             val customId = repo.addItem(dream.id, PresetItemDraft("我的条目", "标题", "正文", listOf("dream")))!!
             assertTrue(repo.restoreProfileDefaults(dream.id))
