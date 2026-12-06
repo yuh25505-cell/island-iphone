@@ -2,6 +2,7 @@ package com.island.phone.data.preset
 
 import androidx.room.withTransaction
 import com.island.phone.ai.preset.official.ChatPresetOfficial
+import com.island.phone.ai.preset.official.DreamPresetOfficial
 import com.island.phone.ai.preset.official.MeetPresetOfficial
 import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.data.db.IslandDatabase
@@ -42,11 +43,12 @@ data class PresetItemEdit(
     val body: String,
 )
 
-// 现在代码里自带的官方预设。聊天（P4-4）、相遇（P4-5）已经是定稿的官方预设；
-// 其余场景还是旧版默认预设拆出来的，P4-6、P4-7 写好新的官方预设后再逐个换掉
+// 现在代码里自带的官方预设。聊天（P4-4）、相遇（P4-5）、栖迟（P4-6）已经是定稿的官方预设；
+// 其余场景还是旧版默认预设拆出来的，P4-7 写好新的官方预设后再换掉
 internal fun builtinOfficialSeed(scene: String): PresetSeed? = when (scene) {
     PresetScene.CHAT -> ChatPresetOfficial.seed()
     PresetScene.MEET -> MeetPresetOfficial.seed()
+    PresetScene.DREAM -> DreamPresetOfficial.seed()
     else -> OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 0L)
         .firstOrNull { it.profile.scene == scene }
 }
@@ -55,6 +57,7 @@ internal fun builtinOfficialSeed(scene: String): PresetSeed? = when (scene) {
 internal fun legacyCodesOf(scene: String): Map<String, String> = when (scene) {
     PresetScene.CHAT -> ChatPresetOfficial.legacyCodes
     PresetScene.MEET -> MeetPresetOfficial.legacyCodes
+    PresetScene.DREAM -> DreamPresetOfficial.legacyCodes
     else -> emptyMap()
 }
 
