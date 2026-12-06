@@ -1,0 +1,183 @@
+package com.island.phone.ai.preset.official
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.island.phone.ai.context.ContextScenes
+import com.island.phone.ai.prompt.PromptDefaults
+import com.island.phone.ai.prompt.PromptVariables
+import com.island.phone.ai.prompt.WordLimit
+import com.island.phone.data.db.DB_NAME
+import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.preset.PresetScene
+import com.island.phone.data.preset.OldPresetConverter
+import com.island.phone.data.preset.PresetItemDraft
+import com.island.phone.data.preset.PresetRepository
+import com.island.phone.data.preset.builtinOfficialSeed
+import com.island.phone.data.preset.legacyCodesOf
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+// 栖迟官方预设：编号是定稿编号、顺序是定稿顺序、任务条目各自限定在自己的任务、正文和定稿对得上、
+// 番外小剧场带「永不写记忆」标记、恢复默认认得旧编号
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class DreamPresetOfficialTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private var db: IslandDatabase? = null
+
+    private val seed = DreamPresetOfficial.seed()!!
+    private val items get() = seed.items.map { it.item }
+
+    private fun item(code: String) = items.first { it.stableCode == code }
+
+    private fun body(code: String): String = item(code).body
+
+    @After
+    fun cleanup() {
+        db?.close()
+        context.deleteDatabase(DB_NAME)
+    }
+
+    @Test
+    fun codesAreFinalCodesInFinalOrder() {
+        val expected = (1..12).map { "A$it" } + (1..8).map { "B$it" } + (28..35).map { "C$it" }
+        assertEquals(expected, items.map { it.stableCode })
+        assertEquals(items.size, items.map { it.stableCode }.toSet().size)
+        assertEquals(items.map { it.sortOrder }.sorted(), items.map { it.sortOrder })
+        assertEquals(PresetScene.DREAM, seed.profile.scene)
+        assertEquals(DreamPresetOfficial.NAME, seed.profile.name)
+        assertTrue(seed.profile.official)
+    }
+
+    @Test
+    fun generalItemsUseTheSameCodesAsTheChatPreset() {
+        val chat = ChatPresetOfficial.seed()!!.items.map { it.item }
+        listOf("A1", "A2", "A6", "A9", "A11", "A12", "B1", "B8").forEach { code ->
+            assertEquals(
+                chat.first { it.stableCode == code }.displayName,
+                item(code).displayName,
+            )
+        }
+    }
+
+    @Test
+    fun everyTaskItemIsLimitedToItsOwnDreamTask() {
+        (28..33).forEach { assertEquals("C$it", "[\"dream\"]", item("C$it").taskLimit) }
+        assertEquals("[\"dream_if\"]", item("C34").taskLimit)
+        assertEquals("[\"dream_theater\"]", item("C35").taskLimit)
+        (1..12).forEach { assertEquals("[]", item("A$it").taskLimit) }
+        (1..8).forEach { assertEquals("[]", item("B$it").taskLimit) }
+        assertFalse(items.any { it.stableCode == "C36" })
+    }
+
+    @Test
+    fun everythingIsOnByDefaultExceptTheInnerDrive() {
+        items.forEach { assertEquals(it.stableCode, it.stableCode != "B5", it.enabled) }
+    }
+
+    @Test
+    fun formatItemEndsTheDreamGroupAndNamesMatchTheFinalDraft() {
+        assertEquals("C35", items.last().stableCode)
+        assertTrue(body("C33").startsWith("输出格式（必须遵守）"))
+        assertEquals("栖迟·文游规则", item("C28").displayName)
+        assertEquals("栖迟·开场", item("C29").displayName)
+        assertEquals("栖迟·选项写法", item("C30").displayName)
+        assertEquals("栖迟·分支与结局", item("C31").displayName)
+        assertEquals("栖迟·节奏与篇幅", item("C32").displayName)
+        assertEquals("栖迟·输出格式", item("C33").displayName)
+        assertEquals("栖迟·if线番外", item("C34").displayName)
+        assertEquals("栖迟·番外小剧场", item("C35").displayName)
+    }
+
+    @Test
+    fun legacyCodesPointBackToOldItemNames() {
+        assertEquals("DREAM_RULES", DreamPresetOfficial.legacyCodes["C28"])
+        assertEquals("DREAM_FORMAT", DreamPresetOfficial.legacyCodes["C33"])
+        assertEquals("DREAM_IF", DreamPresetOfficial.legacyCodes["C34"])
+        assertEquals("DREAM_THEATER", DreamPresetOfficial.legacyCodes["C35"])
+        assertEquals("STYLE", DreamPresetOfficial.legacyCodes["A6"])
+        assertEquals(DreamPresetOfficial.legacyCodes, legacyCodesOf(PresetScene.DREAM))
+        assertEquals(seed.items.map { it.item.stableCode }, builtinOfficialSeed(PresetScene.DREAM)!!.items.map { it.item.stableCode })
+    }
+
+    @Test
+    fun textsMatchTheFinalDraftAndHaveNoOldWording() {
+        assertTrue(body("C30").contains("「推开那扇一直在响的门」「跟着穿红雨衣的小孩走」「假装没看见，继续找钥匙」"))
+        assertTrue(body("C33").contains("「类型」只能是：好梦、噩梦、怅然、怪梦、隐藏，五选一。"))
+        assertTrue(body("C34").contains("输出格式（必须遵守）\n\n【番外】番外的名字"))
+        assertTrue(body("C35").contains("【小剧场】小剧场的名字"))
+        val banned = listOf(Regex("""\[\]"""), Regex("silent"), Regex("上面几段"), Regex("下面几段"), Regex("见最后"), Regex("最前面"), Regex("最后面"))
+        items.filter { it.stableCode.startsWith("C") }.forEach { item ->
+            banned.forEach { rule ->
+                assertFalse("${item.stableCode} 里还有旧说法：${rule.pattern}", rule.containsMatchIn(item.body))
+            }
+        }
+    }
+
+    @Test
+    fun wordCountVariablesFollowTheSentenceAndTheSentenceDisappearsWhenEmpty() {
+        val limits = mapOf(
+            "dream_round" to WordLimit(300, 500),
+            "dream_wake" to WordLimit(100, 200),
+            "if_chapter" to WordLimit(1500, 2500),
+            "theater" to WordLimit(null, 400),
+        )
+        val pace = PromptVariables.expand(body("C32"), limits)
+        assertTrue(pace.contains("结局那一轮可以长一些。每一轮正文的字数在300到500字之间。醒来那一段的字数在100到200字之间。"))
+        val ifLine = PromptVariables.expand(body("C34"), limits)
+        assertTrue(ifLine.contains("停在这一章自然的落点上。每一章的字数在1500到2500字之间。"))
+        val theater = PromptVariables.expand(body("C35"), limits)
+        assertTrue(theater.contains("不拖成长篇。字数不超过400字。"))
+
+        listOf("C32" to "结局那一轮可以长一些。", "C34" to "停在这一章自然的落点上。", "C35" to "不拖成长篇。").forEach { (code, tail) ->
+            val empty = PromptVariables.expand(body(code), emptyMap())
+            assertTrue(code, empty.contains(tail))
+            assertFalse(code, empty.contains("字数}}"))
+            assertFalse(code, empty.contains("字数在"))
+            assertFalse(code, empty.contains(tail + "每"))
+        }
+    }
+
+    @Test
+    fun onlyTheTheaterTaskNeverWritesMemory() {
+        assertTrue(DreamPresetOfficial.neverWritesMemory(item("C35")))
+        (items - item("C35")).forEach { assertFalse(it.stableCode, DreamPresetOfficial.neverWritesMemory(it)) }
+        assertTrue(ContextScenes.neverWritesMemory("dream_theater"))
+        assertFalse(ContextScenes.neverWritesMemory("dream"))
+        assertFalse(ContextScenes.neverWritesMemory("dream_if"))
+    }
+
+    @Test
+    fun restoringDefaultsOnAMigratedDreamPresetSwitchesToFinalCodesAndKeepsCustomItems() {
+        runBlocking {
+            val d = IslandDatabase.build(context)
+            db = d
+            d.openHelper.writableDatabase
+            d.presetMigrationDao().writeAll(
+                OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
+                1L,
+            )
+            val repo = PresetRepository(d, clock = { 2000L })
+            val dream = d.presetDao().inUseOfScene(PresetScene.DREAM)!!
+            val before = d.presetDao().itemsOf(dream.id).map { it.stableCode }
+            assertTrue(before.contains("DREAM_RULES"))
+            assertFalse(before.contains("C28"))
+
+            val customId = repo.addItem(dream.id, PresetItemDraft("我的条目", "标题", "正文", listOf("dream")))!!
+            assertTrue(repo.restoreProfileDefaults(dream.id))
+            val after = d.presetDao().itemsOf(dream.id)
+            val official = seed.items.map { it.item.stableCode }
+            assertEquals(official, after.dropLast(1).map { it.stableCode })
+            assertEquals(customId, after.last().id)
+            assertEquals(official.size + 1, after.size)
+        }
+    }
+}
