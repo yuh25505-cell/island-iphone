@@ -2,17 +2,15 @@ package com.island.phone.ai.preset.official
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.island.phone.ai.prompt.PromptDefaults
 import com.island.phone.ai.prompt.PromptVariables
 import com.island.phone.ai.prompt.WordLimit
 import com.island.phone.data.db.DB_NAME
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.preset.PresetScene
-import com.island.phone.data.preset.OldPresetConverter
+import com.island.phone.data.preset.PresetBootstrap
 import com.island.phone.data.preset.PresetItemDraft
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.preset.builtinOfficialSeed
-import com.island.phone.data.preset.legacyCodesOf
 import com.island.phone.data.preset.presetTaskLimitsOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -25,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 // 记忆总结工具官方预设：编号是定稿编号、三组各自限定在自己的总结任务、只有「世界书·最高」一个位置条目、
-// 输出都是 items 外壳、聊天总结带已读不回的说法、恢复默认和补条目都认得旧编号、一组总结可以复制给另一组
+// 输出都是 items 外壳、聊天总结带已读不回的说法、恢复默认能补回被删的官方条目、一组总结可以复制给另一组
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MemorySummaryPresetOfficialTest {
@@ -44,6 +42,14 @@ class MemorySummaryPresetOfficialTest {
     fun cleanup() {
         db?.close()
         context.deleteDatabase(DB_NAME)
+    }
+
+    private fun openWithOfficial(): IslandDatabase {
+        val d = IslandDatabase.build(context)
+        db = d
+        d.openHelper.writableDatabase
+        runBlocking { PresetBootstrap(d, clock = { 1L }).run() }
+        return d
     }
 
     @Test
@@ -120,11 +126,7 @@ class MemorySummaryPresetOfficialTest {
     }
 
     @Test
-    fun legacyCodesPointBackToOldItemNames() {
-        assertEquals("WORLD_TOP", MemorySummaryPresetOfficial.legacyCodes["A1"])
-        assertEquals("ENC_SUMMARY", MemorySummaryPresetOfficial.legacyCodes["C27"])
-        assertEquals("DREAM_SUMMARY", MemorySummaryPresetOfficial.legacyCodes["C36"])
-        assertEquals(MemorySummaryPresetOfficial.legacyCodes, legacyCodesOf(PresetScene.MEMORY_SUMMARY))
+    fun builtinSeedOfTheSceneIsThisPreset() {
         assertEquals(
             seed.items.map { it.item.stableCode },
             builtinOfficialSeed(PresetScene.MEMORY_SUMMARY)!!.items.map { it.item.stableCode },
@@ -132,20 +134,14 @@ class MemorySummaryPresetOfficialTest {
     }
 
     @Test
-    fun restoringDefaultsOnAMigratedPresetAddsTheChatGroupAndKeepsCustomItems() {
+    fun restoringDefaultsBringsBackADeletedChatGroupAndKeepsCustomItems() {
         runBlocking {
-            val d = IslandDatabase.build(context)
-            db = d
-            d.openHelper.writableDatabase
-            d.presetMigrationDao().writeAll(
-                OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
-                1L,
-            )
+            val d = openWithOfficial()
             val repo = PresetRepository(d, clock = { 2000L })
             val memory = d.presetDao().inUseOfScene(PresetScene.MEMORY_SUMMARY)!!
-            val before = d.presetDao().itemsOf(memory.id).map { it.stableCode }
-            assertEquals(3, before.size)
-            assertFalse(before.contains("C37"))
+            val chat = d.presetDao().itemsOf(memory.id).first { it.stableCode == "C37" }
+            d.presetDao().deleteItem(chat.id)
+            assertFalse(d.presetDao().itemsOf(memory.id).any { it.stableCode == "C37" })
 
             val customId = repo.addItem(memory.id, PresetItemDraft("我的条目", "标题", "正文", listOf("chat_summary")))!!
             assertTrue(repo.restoreProfileDefaults(memory.id))
@@ -159,46 +155,11 @@ class MemorySummaryPresetOfficialTest {
     }
 
     @Test
-    fun addingMissingOfficialItemsOnlyAddsTheChatGroupAndTouchesNothingElse() {
-        runBlocking {
-            val d = IslandDatabase.build(context)
-            db = d
-            d.openHelper.writableDatabase
-            d.presetMigrationDao().writeAll(
-                OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
-                1L,
-            )
-            val repo = PresetRepository(d, clock = { 3000L })
-            val memory = d.presetDao().inUseOfScene(PresetScene.MEMORY_SUMMARY)!!
-            val before = d.presetDao().itemsOf(memory.id)
-
-            assertEquals(1, repo.addMissingOfficialItems(memory.id))
-            val after = d.presetDao().itemsOf(memory.id)
-            assertEquals(before.size + 1, after.size)
-            assertEquals("C37", after.last().stableCode)
-            assertEquals("[\"chat_summary\"]", after.last().taskLimit)
-            assertEquals(before.map { it.stableCode }, after.dropLast(1).map { it.stableCode })
-            assertEquals(before.map { it.body }, after.dropLast(1).map { it.body })
-            assertEquals(before.map { it.sortOrder }, after.dropLast(1).map { it.sortOrder })
-
-            assertEquals(0, repo.addMissingOfficialItems(memory.id))
-            assertEquals(after.size, d.presetDao().itemsOf(memory.id).size)
-        }
-    }
-
-    @Test
     fun copyingOneGroupToAnotherReplacesOnlyTheTargetMainItemAndCopiesCustomItems() {
         runBlocking {
-            val d = IslandDatabase.build(context)
-            db = d
-            d.openHelper.writableDatabase
-            d.presetMigrationDao().writeAll(
-                OldPresetConverter.convert(listOf(PromptDefaults.preset()), null, null, 1L),
-                1L,
-            )
+            val d = openWithOfficial()
             val repo = PresetRepository(d, clock = { 4000L })
             val memory = d.presetDao().inUseOfScene(PresetScene.MEMORY_SUMMARY)!!
-            repo.addMissingOfficialItems(memory.id)
             repo.addItem(memory.id, PresetItemDraft("我的聊天条目", "标题", "自己写的", listOf("chat_summary")))!!
             val before = d.presetDao().itemsOf(memory.id)
             val dreamBefore = before.first { presetTaskLimitsOf(it) == listOf("dream_summary") && !it.deletable }
