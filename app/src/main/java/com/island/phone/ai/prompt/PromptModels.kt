@@ -79,7 +79,7 @@ enum class PromptSlot(
     ENC_FORMAT("C26", "相遇·输出格式", PromptGroup.C, "输出格式", true, false, C_ENC_FORMAT_TEXT, task = "encounter"),
 
     // 任务指令·相遇记忆总结（相遇结束后单独发的一次请求，输出格式写在同一条里）
-    ENC_SUMMARY("C27", "相遇记忆总结", PromptGroup.C, "这一次", true, false, C_ENC_SUMMARY_TEXT, task = "encounter_summary"),
+    ENC_SUMMARY("C27", "相遇记忆总结", PromptGroup.C, "这一次", true, false, SUMMARY_MEET_TEXT, task = "encounter_summary"),
 
     // 任务指令·栖迟·梦境文游（只在梦境文游任务里拼）。输出格式放在这一组的最后
     DREAM_RULES("C28", "栖迟·文游规则", PromptGroup.C, "这一次", true, false, C_DREAM_RULES_TEXT, task = "dream"),
@@ -92,7 +92,7 @@ enum class PromptSlot(
     // 任务指令·栖迟·if 线番外、番外小剧场、梦境记忆总结（各自单独一次请求，输出格式写在同一条里）
     DREAM_IF("C34", "栖迟·if线番外", PromptGroup.C, "这一次", true, false, C_DREAM_IF_TEXT, task = "dream_if"),
     DREAM_THEATER("C35", "栖迟·番外小剧场", PromptGroup.C, "这一次", true, false, C_DREAM_THEATER_TEXT, task = "dream_theater"),
-    DREAM_SUMMARY("C36", "栖迟·梦境记忆总结", PromptGroup.C, "这一次", true, false, C_DREAM_SUMMARY_TEXT, task = "dream_summary"),
+    DREAM_SUMMARY("C36", "栖迟·梦境记忆总结", PromptGroup.C, "这一次", true, false, SUMMARY_DREAM_TEXT, task = "dream_summary"),
     ;
 
     // 世界书这类：不加标题，也没有说明，读到什么就原样拼入
