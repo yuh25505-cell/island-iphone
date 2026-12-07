@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.island.phone.app.chat.PersonaImportLayer
+import com.island.phone.app.chat.PersonaImportRequest
 import com.island.phone.app.settings.IosSwitch
 import com.island.phone.app.settings.SettingsChevron
 import com.island.phone.core.theme.IslandTheme
@@ -56,16 +58,20 @@ import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.worldbook.WorldbookCategoryEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookIdList
+import com.island.phone.data.db.worldbook.WorldbookKeywords
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
 import com.island.phone.data.worldbook.WorldbookEntryDraft
 import com.island.phone.ui.dialog.ChoiceItem
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosLongTextDialog
+import com.island.phone.ui.dialog.SheetAction
 
 // 条目编辑弹窗（屏幕居中）。entry 为空表示新建。
-// 标题、正文、范围（全局、指定角色、指定群聊）、触发方式（常驻、关键词）、所属分类、开关；已有条目多一个「删除」
+// 标题、正文、范围（全局、指定角色、指定群聊）、触发方式（常驻、关键词）、所属分类、开关；已有条目多一个「删除」。
+// 正文编辑里可以从 txt、docx 文件导入；范围、触发方式、分类这几个单选用操作表，选对象（可多选）用居中选项
 @Composable
 fun WorldbookEntryEditor(
     visible: Boolean,
@@ -94,6 +100,7 @@ fun WorldbookEntryEditor(
     var triggerDialog by remember { mutableStateOf(false) }
     var categoryDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var importRequest by remember { mutableStateOf<PersonaImportRequest?>(null) }
 
     LaunchedEffect(visible, entry?.id) {
         if (visible) {
@@ -103,7 +110,7 @@ fun WorldbookEntryEditor(
             scope = entry?.scope ?: WorldbookScope.GLOBAL
             bindIds = WorldbookIdList.parse(entry?.bindIds)
             trigger = entry?.triggerMode ?: WorldbookTrigger.ALWAYS
-            keywordText = com.island.phone.data.db.worldbook.WorldbookKeywords.parse(entry?.keywords).joinToString("，")
+            keywordText = WorldbookKeywords.parse(entry?.keywords).joinToString("，")
             categoryId = if (entry != null) entry.categoryId else defaultCategoryId
         }
     }
@@ -247,17 +254,21 @@ fun WorldbookEntryEditor(
             },
             onReset = {},
             onDismiss = { bodyDialog = false },
+            importText = "从文件导入（txt、docx）",
+            onImport = { current, apply -> importRequest = PersonaImportRequest(current, apply) },
         )
 
-        IosChoiceDialog(
+        // 要放在正文弹窗的后面，「覆盖还是接在后面」的选项才会显示在它上面
+        PersonaImportLayer(request = importRequest, onStarted = { importRequest = null })
+
+        IosActionSheet(
             visible = scopeDialog,
-            title = "范围",
-            items = listOf(
+            actions = listOf(
                 WorldbookScope.GLOBAL to "全局",
                 WorldbookScope.CHARACTER to "指定角色",
                 WorldbookScope.GROUP to "指定群聊",
             ).map { (value, label) ->
-                ChoiceItem(label, selected = scope == value) {
+                SheetAction(label, selected = scope == value) {
                     if (scope != value) bindIds = emptyList()
                     scope = value
                     scopeDialog = false
@@ -285,15 +296,14 @@ fun WorldbookEntryEditor(
             onDismiss = { bindDialog = false },
         )
 
-        IosChoiceDialog(
+        IosActionSheet(
             visible = triggerDialog,
-            title = "触发方式",
-            items = listOf(
-                ChoiceItem("常驻", selected = trigger == WorldbookTrigger.ALWAYS) {
+            actions = listOf(
+                SheetAction("常驻", selected = trigger == WorldbookTrigger.ALWAYS) {
                     trigger = WorldbookTrigger.ALWAYS
                     triggerDialog = false
                 },
-                ChoiceItem("关键词", selected = trigger == WorldbookTrigger.KEYWORD) {
+                SheetAction("关键词", selected = trigger == WorldbookTrigger.KEYWORD) {
                     trigger = WorldbookTrigger.KEYWORD
                     triggerDialog = false
                 },
@@ -302,19 +312,18 @@ fun WorldbookEntryEditor(
             onDismiss = { triggerDialog = false },
         )
 
-        IosChoiceDialog(
+        IosActionSheet(
             visible = categoryDialog,
-            title = "所属分类",
-            items = buildList {
+            actions = buildList {
                 add(
-                    ChoiceItem("没分类", selected = categoryId == null) {
+                    SheetAction("没分类", selected = categoryId == null) {
                         categoryId = null
                         categoryDialog = false
                     },
                 )
                 categories.forEach { category ->
                     add(
-                        ChoiceItem(category.name, selected = categoryId == category.id) {
+                        SheetAction(category.name, selected = categoryId == category.id) {
                             categoryId = category.id
                             categoryDialog = false
                         },
