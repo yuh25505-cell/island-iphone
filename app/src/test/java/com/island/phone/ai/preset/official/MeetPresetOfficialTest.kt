@@ -2,7 +2,12 @@ package com.island.phone.ai.preset.official
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.island.phone.ai.prompt.BANNED_GENERAL_TEXT
+import com.island.phone.ai.prompt.HARMONY_GENERAL_TEXT
+import com.island.phone.ai.prompt.MEET_TIME_TEXT
 import com.island.phone.ai.prompt.PromptVariables
+import com.island.phone.ai.prompt.SYSTEM_CORE_GENERAL_TEXT
+import com.island.phone.ai.prompt.WORLD_SETTING_GENERAL_TEXT
 import com.island.phone.ai.prompt.WordLimit
 import com.island.phone.data.db.DB_NAME
 import com.island.phone.data.db.IslandDatabase
@@ -20,7 +25,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 相遇官方预设：编号是定稿编号、顺序是定稿顺序、任务条目都限定在相遇任务、正文和定稿对得上、恢复默认能补回被删的官方条目
+// 相遇官方预设：编号是定稿编号、顺序是定稿顺序、任务条目都限定在相遇任务、正文和定稿对得上、恢复默认能补回被删的官方条目；
+// 只带相遇用得上的通用条目（没有聊天专用的几条、没有角色状态），通用条目用相遇的通用版，时间只给现在几点
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MeetPresetOfficialTest {
@@ -33,6 +39,10 @@ class MeetPresetOfficialTest {
 
     private fun body(code: String): String = items.first { it.stableCode == code }.body
 
+    // 相遇预设里的通用条目和读取条目：没有真人感细则、手机聊天习惯、语言与文风、手机与渠道、角色当前状态
+    private val generalCodes = listOf("A1", "A2", "A3", "A7", "A8", "A9", "A10", "A11", "A12")
+    private val readCodes = listOf("B1", "B2", "B4", "B5", "B6", "B7", "B8")
+
     @After
     fun cleanup() {
         db?.close()
@@ -41,7 +51,7 @@ class MeetPresetOfficialTest {
 
     @Test
     fun codesAreFinalCodesInFinalOrder() {
-        val expected = (1..12).map { "A$it" } + (1..8).map { "B$it" } + (15..26).map { "C$it" }
+        val expected = generalCodes + readCodes + (15..26).map { "C$it" }
         assertEquals(expected, items.map { it.stableCode })
         assertEquals(items.size, items.map { it.stableCode }.toSet().size)
         assertEquals(items.map { it.sortOrder }.sorted(), items.map { it.sortOrder })
@@ -51,9 +61,16 @@ class MeetPresetOfficialTest {
     }
 
     @Test
-    fun generalItemsUseTheSameCodesAsTheChatPreset() {
+    fun chatOnlyItemsAreNotInTheMeetPreset() {
+        listOf("A4", "A5", "A6", "A13", "B3").forEach { code ->
+            assertFalse(code, items.any { it.stableCode == code })
+        }
+    }
+
+    @Test
+    fun generalItemsKeepTheChatPresetCodesAndNames() {
         val chat = ChatPresetOfficial.seed()!!.items.map { it.item }
-        listOf("A1", "A2", "A6", "A9", "A11", "A12", "B1", "B8").forEach { code ->
+        listOf("A1", "A2", "A3", "A9", "A11", "A12", "B1", "B8").forEach { code ->
             assertEquals(
                 chat.first { it.stableCode == code }.displayName,
                 items.first { it.stableCode == code }.displayName,
@@ -62,10 +79,32 @@ class MeetPresetOfficialTest {
     }
 
     @Test
+    fun generalItemsUseTheGeneralVersionsWithoutChatFormatContent() {
+        assertEquals(WORLD_SETTING_GENERAL_TEXT, body("A2"))
+        assertEquals(SYSTEM_CORE_GENERAL_TEXT, body("A3"))
+        assertEquals(BANNED_GENERAL_TEXT, body("A7"))
+        assertEquals(HARMONY_GENERAL_TEXT, body("A8"))
+        assertFalse(body("A3").contains("对照"))
+        assertFalse(body("A7").contains("舞台说明"))
+        assertFalse(body("A7").contains("[语音"))
+        assertFalse(body("A8").contains("type 的一项"))
+        assertFalse(body("A8").contains("时间标记"))
+    }
+
+    @Test
+    fun timeItemIsTheMeetVersionWithNoLastChat() {
+        val time = items.first { it.stableCode == "B4" }
+        assertEquals("时间", time.displayName)
+        assertEquals("现在", time.promptTitle)
+        assertEquals(MEET_TIME_TEXT, time.body)
+        assertEquals(MEET_TIME_TEXT, time.defaultBody)
+        assertFalse(time.body.contains("上次聊天"))
+    }
+
+    @Test
     fun taskItemsAreAllLimitedToTheEncounterTask() {
         (15..26).forEach { assertEquals("[\"encounter\"]", items.first { item -> item.stableCode == "C$it" }.taskLimit) }
-        (1..12).forEach { assertEquals("[]", items.first { item -> item.stableCode == "A$it" }.taskLimit) }
-        (1..8).forEach { assertEquals("[]", items.first { item -> item.stableCode == "B$it" }.taskLimit) }
+        (generalCodes + readCodes).forEach { assertEquals(it, "[]", items.first { item -> item.stableCode == it }.taskLimit) }
         assertFalse(items.any { it.stableCode == "C27" })
     }
 
