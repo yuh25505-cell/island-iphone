@@ -2,6 +2,7 @@ package com.island.phone.app.worldbook
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +25,7 @@ data class WorldbookCardData(
 )
 
 // 世界书首页的状态：读列表、新建、改名、复制、开关、删除、导出、导入。
-// 导入可以随时取消，取消时一条都不留（整本书在同一个事务里）
+// 导入可以是 json 文件，也可以是装着 json 的 zip；随时可以取消，取消时一条都不留（所有的书在同一个事务里）
 class WorldbookListState(
     private val repo: WorldbookRepository,
     private val transfer: WorldbookTransfer,
@@ -70,6 +71,7 @@ class WorldbookListState(
         scope.launch {
             val id = repo.createBook(name)
             say(if (id != null) "已新建" else "新建失败")
+            WorldbookRevision.bump()
             reload()
         }
     }
@@ -78,6 +80,7 @@ class WorldbookListState(
         scope.launch {
             val ok = repo.renameBook(id, name)
             say(if (ok) "已改名" else "改名失败")
+            WorldbookRevision.bump()
             reload()
         }
     }
@@ -86,6 +89,7 @@ class WorldbookListState(
         scope.launch {
             val newId = repo.copyBook(id)
             say(if (newId != null) "已复制" else "复制失败")
+            WorldbookRevision.bump()
             reload()
         }
     }
@@ -93,6 +97,7 @@ class WorldbookListState(
     fun setEnabled(id: Long, enabled: Boolean) {
         scope.launch {
             repo.setBookEnabled(id, enabled)
+            WorldbookRevision.bump()
             reload()
         }
     }
@@ -101,6 +106,7 @@ class WorldbookListState(
         scope.launch {
             repo.deleteBook(id)
             say("已删除")
+            WorldbookRevision.bump()
             reload()
         }
     }
@@ -122,12 +128,13 @@ class WorldbookListState(
                 val total = withContext(Dispatchers.IO) {
                     runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()
                 } ?: -1L
+                val fallbackName = withContext(Dispatchers.IO) { fileBaseName(context, uri) }
                 val input = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri) }
                 if (input == null) {
                     importFailed = true
                 } else {
                     val result = input.use { stream ->
-                        transfer.import(stream, "导入的世界书") { done ->
+                        transfer.import(stream, fallbackName) { done ->
                             if (total > 0) importPercent = ((done * 100) / total).toInt().coerceIn(0, 100)
                         }
                     }
@@ -141,6 +148,7 @@ class WorldbookListState(
             } finally {
                 importing = false
                 importJob = null
+                WorldbookRevision.bump()
                 reload()
             }
         }
@@ -150,11 +158,29 @@ class WorldbookListState(
         importJob?.cancel()
     }
 
+    // 文件名去掉后缀，当作没有书名的文件的书名
+    private fun fileBaseName(context: Context, uri: Uri): String {
+        var name: String? = null
+        if (uri.scheme == "content") {
+            runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) name = it.getString(0)
+                }
+            }
+        }
+        val full = name ?: uri.lastPathSegment ?: ""
+        return full.substringBeforeLast('.').ifBlank { "导入的世界书" }
+    }
+
     private fun showResult(r: WorldbookImportResult) {
-        val lines = mutableListOf("「${r.bookName}」共 ${r.entryCount} 条")
-        if (r.disabledCount > 0) {
-            val names = r.unmatched.take(8).joinToString("、") + if (r.unmatched.size > 8) "等" else ""
-            lines.add("有 ${r.disabledCount} 条对不上角色，已先停用：$names")
+        val lines = mutableListOf<String>()
+        if (r.books.size == 1) {
+            val book = r.books.first()
+            lines.add("「${book.name}」共 ${book.entryCount} 条")
+        } else {
+            lines.add("导入了 ${r.books.size} 本世界书，共 ${r.entryCount} 条")
+            r.books.take(6).forEach { lines.add("「${it.name}」${it.entryCount} 条") }
+            if (r.books.size > 6) lines.add("还有 ${r.books.size - 6} 本")
         }
         resultMessage = lines.joinToString("\n")
         resultOn = true
