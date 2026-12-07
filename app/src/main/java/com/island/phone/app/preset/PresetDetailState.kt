@@ -8,7 +8,6 @@ import com.island.phone.ai.context.ContextReadRequest
 import com.island.phone.ai.prompt.PromptBuild
 import com.island.phone.ai.prompt.PromptBuilder
 import com.island.phone.ai.prompt.PromptContext
-import com.island.phone.ai.prompt.check.CheckKind
 import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.preset.MountOwner
@@ -49,7 +48,7 @@ object PresetTasks {
     }
 }
 
-// 预设详情页的状态：条目列表、条目的各种操作、预览（用共用读取加新拼装器真实拼一遍）和体检结果。
+// 预设详情页的状态：条目列表、条目的各种操作、预览（用共用读取加新拼装器真实拼一遍）。
 // 条目视图和预览视图读同一份数据；预览不另写拼装，直接调 PromptBuilder
 class PresetDetailState(
     private val id: Long,
@@ -110,15 +109,6 @@ class PresetDetailState(
         return limits.isEmpty() || taskKey in limits
     }
 
-    // 体检提示，一条一行
-    val issueLines: List<String>
-        get() = build?.report?.issues.orEmpty().map { issue ->
-            val name = issue.itemId?.let { itemId -> items.firstOrNull { it.id == itemId }?.displayName }
-            val head = kindLabel(issue.kind)
-            val tail = listOfNotNull(name, issue.detail.takeIf { it.isNotBlank() }).joinToString("：")
-            if (tail.isEmpty()) head else "$head（$tail）"
-        }
-
     fun say(text: String) {
         toastText = text
         toastOn = true
@@ -165,7 +155,7 @@ class PresetDetailState(
         rebuild()
     }
 
-    // 用当前选的角色、人设、任务真实拼一遍并体检。拼的过程出错就当没有预览，不影响条目页
+    // 用当前选的角色、人设、任务真实拼一遍。拼的过程出错就当没有预览，不影响条目页
     fun rebuild() {
         val p = profile ?: return
         val snapshot = items
@@ -340,17 +330,5 @@ class PresetDetailState(
 
     fun loadHistory(itemId: Long) {
         scope.launch { history = repo.history.list(itemId) }
-    }
-
-    private fun kindLabel(kind: CheckKind): String = when (kind) {
-        CheckKind.DUPLICATE_BLOCK -> "内容重复"
-        CheckKind.MISSING_DATA -> "缺少资料"
-        CheckKind.CROSS_CHARACTER -> "读到了别的角色"
-        CheckKind.ILLEGAL_MOUNT -> "世界书挂载不合法"
-        CheckKind.FORMAT_NOT_LAST -> "输出格式没有放在最后"
-        CheckKind.HIGHEST_NOT_FIRST -> "最高世界书已不在最前"
-        CheckKind.EMPTY_ENABLED -> "开着但内容是空的"
-        CheckKind.UNEXPANDED_VARIABLE -> "变量没有换掉"
-        CheckKind.MOUNT_SLOT_OFF -> "挂载的位置被关掉了"
     }
 }
