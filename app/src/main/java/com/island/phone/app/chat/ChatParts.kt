@@ -130,7 +130,7 @@ fun ChatPage(
     }
 }
 
-// 返回键：只有一个箭头，点击范围往右多留一点，好点
+// 返回键：只有一个箭头，箭头尖离屏幕左边 16dp，和右上角按钮离右边的距离一样，两边对称；点击范围往右多留一点，好点
 @Composable
 private fun ChatBackButton(onClick: () -> Unit, modifier: Modifier) {
     val colors = IslandTheme.colors
@@ -141,7 +141,7 @@ private fun ChatBackButton(onClick: () -> Unit, modifier: Modifier) {
             .height(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(start = 8.dp, end = 20.dp),
+            .padding(start = 16.dp, end = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
@@ -184,6 +184,7 @@ fun ChatNavText(text: String, enabled: Boolean = true, bold: Boolean = false, on
     }
 }
 
+// 右上角的「＋」：触摸框宽 52dp、图标宽 20dp，图标右边缘离屏幕右边正好 16dp
 @Composable
 fun ChatPlusButton(onClick: () -> Unit) {
     val color = IslandTheme.colors.accent
@@ -191,7 +192,7 @@ fun ChatPlusButton(onClick: () -> Unit) {
     val pressed by source.collectIsPressedAsState()
     Box(
         Modifier
-            .size(44.dp)
+            .size(width = 52.dp, height = 44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
