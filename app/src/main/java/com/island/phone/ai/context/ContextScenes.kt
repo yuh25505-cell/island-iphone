@@ -4,6 +4,7 @@ import com.island.phone.ai.prompt.WordVar
 
 // 哪个场景用哪些块，只在这一张表里定。不适用的块整块不读、不出现在结果里。
 // sceneId 对应预设里的场景（chat、meet、dream、memory_summary，其余 App 用自己的名字），taskType 对应任务名。
+// 官方预设里「通用条目分场景」的分法（ai/preset/official/OfficialSceneTable）和这里对着：没有条目接的块，这里就不读
 object ContextScenes {
     const val CHAT = "chat"
     const val MEET = "meet"
@@ -43,6 +44,8 @@ object ContextScenes {
     fun applies(kind: ContextBlockKind, sceneId: String, taskType: String): Boolean {
         val tool = isTool(sceneId, taskType)
         val theater = isTheater(taskType)
+        val dream = sceneId == DREAM
+        val meet = sceneId == MEET
         return when (kind) {
             ContextBlockKind.CHARACTER,
             ContextBlockKind.USER_PERSONA,
@@ -57,14 +60,20 @@ object ContextScenes {
             ContextBlockKind.RECENT_CONTEXT ->
                 tool || (!theater && (sceneId == CHAT || sceneId == MEET || sceneId == DREAM))
 
+            // 记忆：聊天、相遇、梦境文游读；小剧场、总结工具不读
             ContextBlockKind.SUMMARY_MEMORY,
             ContextBlockKind.VECTOR_MEMORY,
-            ContextBlockKind.APP_DATA,
-            ContextBlockKind.CURRENT_STATE,
+            -> !tool && !theater
+
+            // 角色当前状态：只有聊天这类用，相遇、梦境不读
+            ContextBlockKind.CURRENT_STATE -> !tool && !theater && !meet && !dream
+
+            // 时间、内在驱动、联动区块、计划与提醒：聊天和相遇读，梦境不读
             ContextBlockKind.TIME_AND_LAST_TALK,
             ContextBlockKind.INNER_DRIVE,
+            ContextBlockKind.APP_DATA,
             ContextBlockKind.PLANS_AND_REMINDERS,
-            -> !tool && !theater
+            -> !tool && !theater && !dream
 
             ContextBlockKind.WORD_COUNT -> wordVarOf(taskType) != null
             ContextBlockKind.SUMMARY_SUPPLEMENT -> tool
