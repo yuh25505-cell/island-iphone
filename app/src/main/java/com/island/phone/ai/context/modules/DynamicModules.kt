@@ -3,6 +3,7 @@ package com.island.phone.ai.context.modules
 import com.island.phone.ai.context.ContextBlock
 import com.island.phone.ai.context.ContextBlockKind
 import com.island.phone.ai.context.ContextReadRequest
+import com.island.phone.ai.context.ContextScenes
 import com.island.phone.ai.context.SkipReason
 import com.island.phone.ai.prompt.DriveKind
 import com.island.phone.ai.prompt.DriveLevels
@@ -11,7 +12,8 @@ import com.island.phone.data.db.SenderType
 import java.time.Instant
 import java.time.ZoneId
 
-// 时间与上次对话：现在几点星期几（用手机所在时区）、距离上次聊天过了多久、最后一条是谁发的
+// 时间与上次对话：现在几点星期几（用手机所在时区）、距离上次聊天过了多久、最后一条是谁发的。
+// 相遇场景只给现在几点星期几，不带「上次聊天」那一行（面对面不是在聊天）
 class TimeAndLastTalkModule(private val zone: () -> ZoneId = { ZoneId.systemDefault() }) : ContextModule {
     override val kind = ContextBlockKind.TIME_AND_LAST_TALK
 
@@ -20,7 +22,7 @@ class TimeAndLastTalkModule(private val zone: () -> ZoneId = { ZoneId.systemDefa
         val charName = charId?.let { env.data.character(it)?.name }
         val lines = ArrayList<String>()
         lines.add((if (charName != null) charName + "那里：" else "现在：") + stamp(env.now))
-        if (charId != null) {
+        if (charId != null && request.sceneId != ContextScenes.MEET) {
             val last = env.data.lastMessage(charId)
             if (last != null && last.senderType != SenderType.SYSTEM) {
                 val who = if (last.senderType == SenderType.CHAR) {
