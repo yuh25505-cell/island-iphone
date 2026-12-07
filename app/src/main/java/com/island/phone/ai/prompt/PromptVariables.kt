@@ -20,7 +20,6 @@ enum class WordVar(val id: String, val token: String, val subject: String, val a
     ENCOUNTER_SUMMARY("encounter_summary", "相遇总结字数", "总结字数", "相遇"),
     DREAM_ROUND("dream_round", "栖迟每轮字数", "每一轮正文的字数", "栖迟"),
     DREAM_WAKE("dream_wake", "栖迟醒来字数", "醒来那一段的字数", "栖迟"),
-    IF_CHAPTER("if_chapter", "if线每章字数", "每一章的字数", "栖迟"),
     THEATER("theater", "小剧场字数", "字数", "栖迟"),
     NOVEL_CHAPTER("novel_chapter", "文学城每章字数", "每一章的字数", "文学城"),
     DIARY("diary", "日记字数", "字数", "情侣空间"),
