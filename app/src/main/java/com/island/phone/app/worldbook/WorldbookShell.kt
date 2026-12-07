@@ -50,8 +50,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
+// 世界书 App 页面两边的留白。返回箭头、右上角按钮、内容都贴着这条线，左右才对称
+private val EDGE = 20.dp
+
 // 世界书 App 自己的页面外壳，参照苹果「图书」：白底（夜间纯黑），大标题靠左，右上角是带圆底的「⋯」。
-// largeTitle 为真时标题大字显示在内容最上面，往上滑才缩到导航栏；fadeTitleAfter 不为空时，导航栏标题等内容滑过这么多 dp 才出现
+// largeTitle 为真时标题大字显示在内容最上面，往上滑才缩到导航栏；fadeTitleAfter 不为空时，导航栏标题等内容滑过这么多 dp 才出现。
+// onBack 为空就没有返回键（靠系统自带的侧滑返回）
 @Composable
 fun WorldbookPage(
     title: String,
@@ -64,10 +68,10 @@ fun WorldbookPage(
     val colors = IslandTheme.colors
     val scroll = rememberScrollState()
     val density = LocalDensity.current.density
-    val dp = scroll.value / density
+    val scrolled = scroll.value / density
     val progress = when {
-        largeTitle -> ((dp - 34f) / 14f).coerceIn(0f, 1f)
-        fadeTitleAfter != null -> ((dp - fadeTitleAfter) / 14f).coerceIn(0f, 1f)
+        largeTitle -> ((scrolled - 34f) / 14f).coerceIn(0f, 1f)
+        fadeTitleAfter != null -> ((scrolled - fadeTitleAfter) / 14f).coerceIn(0f, 1f)
         else -> 1f
     }
 
@@ -83,7 +87,7 @@ fun WorldbookPage(
             if (largeTitle) {
                 BasicText(
                     text = title,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(start = EDGE, end = EDGE, top = 2.dp, bottom = 16.dp),
                     style = TextStyle(color = colors.label, fontSize = 34.sp, fontWeight = FontWeight.Bold),
                 )
             }
@@ -119,7 +123,8 @@ fun WorldbookPage(
                 WorldbookBackButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
             }
             if (trailing != null) {
-                Box(Modifier.align(Alignment.CenterEnd)) { trailing() }
+                // 圆按钮的触摸框比圆大一圈，右边补 9dp，圆的右边缘正好落在留白线上
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = EDGE - 11.dp)) { trailing() }
             }
         }
     }
@@ -135,7 +140,7 @@ private fun WorldbookBackButton(onClick: () -> Unit, modifier: Modifier) {
             .height(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(start = 8.dp, end = 20.dp),
+            .padding(start = EDGE, end = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
