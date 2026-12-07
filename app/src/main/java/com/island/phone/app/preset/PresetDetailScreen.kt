@@ -2,22 +2,13 @@ package com.island.phone.app.preset
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,36 +18,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
-import com.island.phone.app.chat.ChatNavText
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.ui.control.IosSegmented
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosAlertDialog
 import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
+import com.island.phone.ui.dialog.IosMenu
 import com.island.phone.ui.dialog.IosToast
+import com.island.phone.ui.dialog.MenuGlyph
+import com.island.phone.ui.dialog.MenuItem
+import com.island.phone.ui.dialog.SheetAction
 
 // 预设详情页：顶上一条两段切换「条目」「预览」，同一页内切换。
 // 条目：拖动排序、点一行编辑、开关、新增；预览：真实拼出来的整段文字。
 // 「记忆总结工具」的条目页多一条分组切换（聊天、相遇、栖迟），三组互相独立，切换后只显示那一组的条目。
-// 右上角「⋯」：复制、导出、导入、恢复默认（记忆总结工具多一项「复制另一组作为起点」）；点标题改名。所有弹窗都是屏幕居中的
+// 导航栏见 PresetDetailBar：返回箭头和右上角圆底「⋯」左右对称，点标题改名。
+// 「⋯」出苹果菜单：复制、导出、导入、恢复默认（记忆总结工具多一项「复制另一组作为起点」）；
+// 选场景、选分组用操作表；选角色、选人设用居中选项；恢复默认用居中确认；输入类弹窗居中
 @Composable
 fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -99,29 +86,17 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Box(Modifier.fillMaxWidth().height(44.dp)) {
-                PresetBackButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
-                BasicText(
-                    text = profile?.name.orEmpty(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 96.dp)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            if (profile != null) renameOn = true
-                        },
-                    style = TextStyle(color = colors.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-                )
-                Box(Modifier.align(Alignment.CenterEnd)) {
-                    ChatNavText(text = "⋯", bold = true) { menu = true }
-                }
-            }
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            PresetDetailBar(
+                title = profile?.name.orEmpty(),
+                onBack = onBack,
+                onTitleClick = { if (profile != null) renameOn = true },
+                onDots = { menu = true },
+            )
+            Box(Modifier.padding(horizontal = PresetEdge, vertical = 8.dp)) {
                 IosSegmented(options = listOf("条目", "预览"), selected = tab, onSelect = { tab = it })
             }
             if (tab == 0 && state.groups.isNotEmpty()) {
-                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+                Box(Modifier.padding(start = PresetEdge, end = PresetEdge, bottom = 4.dp)) {
                     IosSegmented(
                         options = state.groups.map { it.second },
                         selected = state.groupIndex,
@@ -153,41 +128,25 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
             }
         }
 
-        IosChoiceDialog(
+        IosMenu(
             visible = menu,
-            title = profile?.name.orEmpty(),
-            items = listOf(
-                ChoiceItem("复制") {
-                    menu = false
-                    state.copy()
-                },
-                ChoiceItem("导出") {
-                    menu = false
-                    if (profile != null) {
-                        val safe = profile.name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                        tools.exportId = profile.id
-                        exportPick.launch("island-preset-$safe.json")
-                    }
-                },
-                ChoiceItem("导入") {
-                    menu = false
-                    importPick.launch(arrayOf("*/*"))
-                },
-                ChoiceItem("恢复默认") {
-                    menu = false
-                    restoreOn = true
-                },
-            ) + if (state.groups.isEmpty()) {
-                emptyList()
-            } else {
-                listOf(
-                    ChoiceItem("复制另一组作为起点") {
-                        menu = false
-                        pick = 4
+            items = buildList {
+                add(MenuItem("复制", MenuGlyph.COPY) { state.copy() })
+                add(
+                    MenuItem("导出", MenuGlyph.SHARE) {
+                        if (profile != null) {
+                            val safe = profile.name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                            tools.exportId = profile.id
+                            exportPick.launch("island-preset-$safe.json")
+                        }
                     },
                 )
+                add(MenuItem("导入", MenuGlyph.SHARE) { importPick.launch(arrayOf("*/*")) })
+                if (state.groups.isNotEmpty()) {
+                    add(MenuItem("复制另一组作为起点", MenuGlyph.COPY) { pick = 4 })
+                }
+                add(MenuItem("恢复默认", MenuGlyph.RESET) { restoreOn = true })
             },
-            cancelText = "取消",
             onDismiss = { menu = false },
         )
 
@@ -267,11 +226,10 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
             onDismiss = { pick = 0 },
         )
 
-        IosChoiceDialog(
+        IosActionSheet(
             visible = pick == 3,
-            title = "场景和任务",
-            items = state.tasks.map { (key, label) ->
-                ChoiceItem(label, selected = key == state.taskKey) {
+            actions = state.tasks.map { (key, label) ->
+                SheetAction(label, selected = key == state.taskKey) {
                     pick = 0
                     state.pickTask(key)
                 }
@@ -280,11 +238,10 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
             onDismiss = { pick = 0 },
         )
 
-        IosChoiceDialog(
+        IosActionSheet(
             visible = pick == 4,
-            title = "复制哪一组",
-            items = state.groups.filter { it.first != state.taskKey }.map { (key, label) ->
-                ChoiceItem(label) {
+            actions = state.groups.filter { it.first != state.taskKey }.map { (key, label) ->
+                SheetAction(label) {
                     pick = 0
                     state.copyGroupFrom(key)
                 }
@@ -334,34 +291,5 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
 
         IosToast(visible = state.toastOn, text = state.toastText, onDismiss = { state.toastOn = false })
         IosToast(visible = tools.toastOn, text = tools.toastText, onDismiss = { tools.toastOn = false })
-    }
-}
-
-// 返回键：只有一个箭头
-@Composable
-private fun PresetBackButton(onClick: () -> Unit, modifier: Modifier) {
-    val colors = IslandTheme.colors
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    Row(
-        modifier
-            .height(44.dp)
-            .alpha(if (pressed) 0.4f else 1f)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(start = 8.dp, end = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
-            val path = Path().apply {
-                moveTo(size.width * 0.9f, size.height * 0.05f)
-                lineTo(size.width * 0.1f, size.height * 0.5f)
-                lineTo(size.width * 0.9f, size.height * 0.95f)
-            }
-            drawPath(
-                path = path,
-                color = colors.accent,
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
     }
 }
