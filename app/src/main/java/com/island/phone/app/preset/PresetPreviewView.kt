@@ -29,7 +29,7 @@ import com.island.phone.ai.prompt.PromptSegment
 import com.island.phone.core.theme.IslandTheme
 
 // 预览视图：顶上三个选择（测试角色、用户人设、场景和任务），下面是真实拼出来的整段文字，按条目分色，
-// 每段左上角标条目名，最上面一行是总字数，体检结果列在最下面。选择用的弹窗在页面最外层，这里只管点击
+// 每段左上角标条目名，最上面一行是总字数。选择用的弹窗在页面最外层，这里只管点击
 @Composable
 fun PresetPreviewView(
     state: PresetDetailState,
@@ -91,23 +91,6 @@ fun PresetPreviewView(
                         text = segment.text,
                         style = TextStyle(color = colors.label, fontSize = 14.sp, lineHeight = 20.sp),
                     )
-                }
-            }
-        }
-        val lines = state.issueLines
-        if (lines.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Column(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.groupedCard)
-                    .padding(14.dp),
-            ) {
-                lines.forEachIndexed { index, line ->
-                    if (index > 0) Spacer(Modifier.height(6.dp))
-                    BasicText(text = line, style = TextStyle(color = colors.orange, fontSize = 14.sp, lineHeight = 20.sp))
                 }
             }
         }
