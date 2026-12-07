@@ -5,300 +5,389 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import androidx.room.withTransaction
 import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.preset.PresetLimits
 import com.island.phone.data.db.worldbook.WorldbookCategoryEntity
+import com.island.phone.data.db.worldbook.WorldbookDao
 import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookIdList
 import com.island.phone.data.db.worldbook.WorldbookKeywords
 import com.island.phone.data.db.worldbook.WorldbookScope
-import com.island.phone.data.db.worldbook.WorldbookTrigger
-import com.island.phone.data.db.preset.PresetLimits
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+import kotlin.coroutines.cancellation.CancellationException
 
-// 导入结果：导进来几本书、几个条目，以及文件里写了、但这里找不到的角色名（对应的条目已改成停用）
+// 导入结果：导进来几条，几条因为对不上角色被停用，对不上的名字有哪些
 data class WorldbookImportResult(
-    val books: Int,
-    val entries: Int,
-    val unmatchedRoles: List<String>,
+    val bookId: Long,
+    val bookName: String,
+    val entryCount: Int,
+    val categoryCount: Int,
+    val disabledCount: Int,
+    val unmatched: List<String>,
 )
 
-// 世界书的导出和导入，用岛屿机自己的格式：一个 JSON 文件，带书、分类、条目，绑定的角色写名字不写编号。
-// 导出只带世界书本身，不带挂载。导入边读边存，不设大小上限；整批在同一个事务里，失败或取消一条都不留
-class WorldbookTransfer(
-    private val db: IslandDatabase,
-    private val repo: WorldbookRepository,
-    private val clock: () -> Long = { System.currentTimeMillis() },
-) {
-    private val dao get() = db.worldbookDao()
+// 世界书的导入导出（岛屿机自己的格式，一个 JSON 文件）。
+// 文件里绑定的角色用名字，不用编号；导入时按名字对应角色，对不上的条目改成停用。只带世界书本身，不带挂载。
+// 导出一页一页读、边读边写；导入边读边存，整本书在同一个事务里，取消或失败时一条都不留，文件大小不设上限
+class WorldbookTransfer(private val db: IslandDatabase) {
 
-    suspend fun export(bookIds: List<Long>, out: OutputStream) {
-        val names = db.characterDao().all().associate { it.id to it.name }
-        val w = JsonWriter(OutputStreamWriter(out, Charsets.UTF_8))
-        w.beginObject()
-        w.name("format").value(FORMAT)
-        w.name("version").value(1L)
-        w.name("books").beginArray()
-        for (id in bookIds) {
-            val book = repo.book(id) ?: continue
-            val cats = repo.categories(id)
-            val catName = cats.associate { it.id to it.name }
-            w.beginObject()
-            w.name("name").value(book.name)
-            w.name("enabled").value(book.enabled)
-            w.name("categories").beginArray()
-            cats.forEach { w.value(it.name) }
-            w.endArray()
-            w.name("entries").beginArray()
-            var offset = 0
-            while (true) {
-                val page = repo.entriesPage(id, offset, 500)
-                if (page.isEmpty()) break
-                page.forEach { writeEntry(w, it, catName, names) }
-                offset += page.size
+    suspend fun export(bookId: Long, out: OutputStream): Boolean = withContext(Dispatchers.IO) {
+        val dao = db.worldbookDao()
+        val book = dao.bookById(bookId) ?: return@withContext false
+        val categories = dao.categoriesOf(bookId)
+        val categoryName = categories.associate { it.id to it.name }
+        val roleName = db.characterDao().all().associate { it.id to it.name }
+        val writer = JsonWriter(OutputStreamWriter(out, Charsets.UTF_8))
+        writer.beginObject()
+        writer.name("format").value(FORMAT)
+        writer.name("version").value(VERSION.toLong())
+        writer.name("book").beginObject()
+        writer.name("name").value(book.name)
+        writer.name("enabled").value(book.enabled)
+        writer.name("categories").beginArray()
+        categories.forEach { category ->
+            writer.beginObject()
+            writer.name("name").value(category.name)
+            writer.endObject()
+        }
+        writer.endArray()
+        writer.name("entries").beginArray()
+        var offset = 0
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = dao.entriesPage(bookId, EXPORT_PAGE, offset)
+            if (page.isEmpty()) break
+            page.forEach { writeEntry(writer, it, categoryName, roleName) }
+            offset += page.size
+        }
+        writer.endArray()
+        writer.endObject()
+        writer.endObject()
+        writer.flush()
+        true
+    }
+
+    private fun writeEntry(
+        writer: JsonWriter,
+        entry: WorldbookEntryEntity,
+        categoryName: Map<Long, String>,
+        roleName: Map<Long, String>,
+    ) {
+        writer.beginObject()
+        writer.name("title").value(entry.title)
+        writer.name("body").value(entry.body)
+        writer.name("enabled").value(entry.enabled)
+        val category = entry.categoryId?.let { categoryName[it] }
+        if (category != null) writer.name("category").value(category)
+        writer.name("scope").value(entry.scope.toLong())
+        if (entry.scope == WorldbookScope.CHARACTER) {
+            writer.name("bindNames").beginArray()
+            WorldbookIdList.parse(entry.bindIds).mapNotNull { roleName[it] }.forEach { writer.value(it) }
+            writer.endArray()
+        }
+        writer.name("trigger").value(entry.triggerMode.toLong())
+        writer.name("keywords").beginArray()
+        WorldbookKeywords.parse(entry.keywords).forEach { writer.value(it) }
+        writer.endArray()
+        writer.endObject()
+    }
+
+    // 导入。不是岛屿机的世界书文件、读到一半出错，都返回空，并且什么都不留；取消会把取消继续往外抛
+    suspend fun import(input: InputStream, fallbackName: String, onBytes: (Long) -> Unit): WorldbookImportResult? =
+        withContext(Dispatchers.IO) {
+            val reader = JsonReader(InputStreamReader(CountingInputStream(input, onBytes), Charsets.UTF_8))
+            val roleByName = db.characterDao().all().associate { it.name to it.id }
+            try {
+                db.withTransaction { readFile(reader, roleByName, fallbackName) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } finally {
+                runCatching { reader.close() }
             }
-            w.endArray()
-            w.endObject()
         }
-        w.endArray()
-        w.endObject()
-        w.flush()
-    }
 
-    private fun writeEntry(w: JsonWriter, e: WorldbookEntryEntity, catName: Map<Long, String>, names: Map<Long, String>) {
-        w.beginObject()
-        w.name("title").value(e.title)
-        w.name("body").value(e.body)
-        w.name("enabled").value(e.enabled)
-        val cat = e.categoryId?.let { catName[it] }
-        if (cat != null) w.name("category").value(cat)
-        w.name("scope").value(
-            when (e.scope) {
-                WorldbookScope.CHARACTER -> "character"
-                WorldbookScope.GROUP -> "group"
-                else -> "global"
-            },
-        )
-        if (e.scope == WorldbookScope.CHARACTER) {
-            w.name("roles").beginArray()
-            WorldbookIdList.parse(e.bindIds).mapNotNull { names[it] }.forEach { w.value(it) }
-            w.endArray()
-        }
-        w.name("trigger").value(if (e.triggerMode == WorldbookTrigger.KEYWORD) "keyword" else "always")
-        w.name("keywords").beginArray()
-        WorldbookKeywords.parse(e.keywords).forEach { w.value(it) }
-        w.endArray()
-        w.endObject()
-    }
-
-    // totalBytes 小于等于 0 表示不知道文件多大，不报进度。onProgress 给 0 到 100
-    suspend fun import(input: InputStream, totalBytes: Long, onProgress: (Int) -> Unit): WorldbookImportResult {
-        val counting = CountingInputStream(input)
-        val reader = JsonReader(InputStreamReader(counting, Charsets.UTF_8))
-        val roleIds = db.characterDao().all().associate { it.name to it.id }
-        val unmatched = LinkedHashSet<String>()
-        var books = 0
-        var entries = 0
-        val tick: () -> Unit = {
-            if (totalBytes > 0) onProgress(((counting.count * 100) / totalBytes).toInt().coerceIn(0, 100))
-        }
-        db.withTransaction {
-            var formatOk = false
-            reader.beginObject()
-            while (reader.hasNext()) {
-                when (reader.nextName()) {
-                    "format" -> formatOk = reader.nextString() == FORMAT
-                    "books" -> {
-                        if (!formatOk) throw IllegalArgumentException("format")
-                        reader.beginArray()
-                        while (reader.hasNext()) {
-                            entries += readBook(reader, roleIds, unmatched, tick)
-                            books++
-                        }
-                        reader.endArray()
-                    }
-                    else -> reader.skipValue()
-                }
-            }
-            reader.endObject()
-            if (!formatOk) throw IllegalArgumentException("format")
-        }
-        onProgress(100)
-        return WorldbookImportResult(books, entries, unmatched.toList())
-    }
-
-    private suspend fun readBook(
-        r: JsonReader,
-        roleIds: Map<String, Long>,
-        unmatched: MutableSet<String>,
-        tick: () -> Unit,
-    ): Int {
-        val now = clock()
+    private class ImportState(val dao: WorldbookDao, val fallbackName: String, val now: Long) {
         var bookId = 0L
-        var count = 0
-        var name = ""
-        var enabled = true
-        var sort = 0L
-        val cats = HashMap<String, Long>()
+        var bookName = ""
+        var bookEnabled = true
+        val categoryIds = HashMap<String, Long>()
+        private var categorySort = 0L
+        private val entrySort = HashMap<Long, Long>()
+        var entryCount = 0
+        var disabled = 0
+        val unmatched = LinkedHashSet<String>()
 
-        suspend fun ensureBook(): Long {
-            if (bookId == 0L) {
-                bookId = dao.insertBook(
-                    WorldbookEntity(
-                        name = name.trim().ifEmpty { "导入的世界书" },
-                        enabled = enabled,
-                        createdAt = now,
-                        updatedAt = now,
-                    ),
-                )
-            }
-            return bookId
+        suspend fun ensureBook() {
+            if (bookId != 0L) return
+            val name = bookName.trim().ifEmpty { fallbackName }
+            bookName = name
+            bookId = dao.insertBook(WorldbookEntity(name = name, enabled = bookEnabled, createdAt = now, updatedAt = now))
         }
 
-        suspend fun categoryId(catName: String?): Long? {
-            if (catName.isNullOrBlank()) return null
-            cats[catName]?.let { return it }
-            val id = dao.appendCategory(WorldbookCategoryEntity(worldbookId = ensureBook(), name = catName, sortOrder = 0))
-            cats[catName] = id
+        suspend fun categoryId(name: String): Long? {
+            val key = name.trim()
+            if (key.isEmpty()) return null
+            ensureBook()
+            val old = categoryIds[key]
+            if (old != null) return old
+            categorySort += PresetLimits.SORT_GAP
+            val id = dao.insertCategory(
+                WorldbookCategoryEntity(worldbookId = bookId, name = key, sortOrder = categorySort),
+            )
+            categoryIds[key] = id
             return id
         }
 
-        r.beginObject()
-        while (r.hasNext()) {
-            when (r.nextName()) {
-                "name" -> name = stringOrNull(r).orEmpty()
-                "enabled" -> enabled = if (r.peek() == JsonToken.BOOLEAN) r.nextBoolean() else { r.skipValue(); true }
-                "categories" -> {
-                    r.beginArray()
-                    while (r.hasNext()) categoryId(stringOrNull(r))
-                    r.endArray()
-                }
-                "entries" -> {
-                    r.beginArray()
-                    while (r.hasNext()) {
-                        if (count % 100 == 0) {
-                            currentCoroutineContext().ensureActive()
-                            tick()
-                        }
-                        val bid = ensureBook()
-                        sort += PresetLimits.SORT_GAP
-                        readEntry(r, bid, sort, roleIds, unmatched, ::categoryId)
-                        count++
-                    }
-                    r.endArray()
-                }
-                else -> r.skipValue()
-            }
+        fun nextSort(categoryId: Long?): Long {
+            val key = categoryId ?: -1L
+            val next = (entrySort[key] ?: 0L) + PresetLimits.SORT_GAP
+            entrySort[key] = next
+            return next
         }
-        r.endObject()
-        ensureBook()
-        return count
     }
 
-    private suspend fun readEntry(
-        r: JsonReader,
-        bookId: Long,
-        sort: Long,
-        roleIds: Map<String, Long>,
-        unmatched: MutableSet<String>,
-        categoryOf: suspend (String?) -> Long?,
-    ) {
+    private suspend fun readFile(
+        reader: JsonReader,
+        roleByName: Map<String, Long>,
+        fallbackName: String,
+    ): WorldbookImportResult {
+        val state = ImportState(db.worldbookDao(), fallbackName, System.currentTimeMillis())
+        var recognized = false
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "format" -> recognized = readString(reader) == FORMAT
+                "book" -> {
+                    check(recognized)
+                    readBook(reader, state, roleByName)
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        check(state.bookId != 0L)
+        return WorldbookImportResult(
+            bookId = state.bookId,
+            bookName = state.bookName,
+            entryCount = state.entryCount,
+            categoryCount = state.categoryIds.size,
+            disabledCount = state.disabled,
+            unmatched = state.unmatched.toList(),
+        )
+    }
+
+    private suspend fun readBook(reader: JsonReader, state: ImportState, roleByName: Map<String, Long>) {
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "name" -> state.bookName = readString(reader) ?: ""
+                "enabled" -> state.bookEnabled = readBoolean(reader, true)
+                "categories" -> readCategories(reader, state)
+                "entries" -> readEntries(reader, state, roleByName)
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        state.ensureBook()
+    }
+
+    private suspend fun readCategories(reader: JsonReader, state: ImportState) {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+            reader.skipValue()
+            return
+        }
+        reader.beginArray()
+        while (reader.hasNext()) {
+            when (reader.peek()) {
+                JsonToken.STRING -> {
+                    state.categoryId(reader.nextString())
+                }
+                JsonToken.BEGIN_OBJECT -> {
+                    reader.beginObject()
+                    var name = ""
+                    while (reader.hasNext()) {
+                        if (reader.nextName() == "name") name = readString(reader) ?: "" else reader.skipValue()
+                    }
+                    reader.endObject()
+                    state.categoryId(name)
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endArray()
+    }
+
+    private suspend fun readEntries(reader: JsonReader, state: ImportState, roleByName: Map<String, Long>) {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+            reader.skipValue()
+            return
+        }
+        state.ensureBook()
+        reader.beginArray()
+        var count = 0
+        while (reader.hasNext()) {
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                reader.skipValue()
+                continue
+            }
+            readEntry(reader, state, roleByName)
+            count++
+            if (count % 100 == 0) currentCoroutineContext().ensureActive()
+        }
+        reader.endArray()
+    }
+
+    private suspend fun readEntry(reader: JsonReader, state: ImportState, roleByName: Map<String, Long>) {
         var title = ""
         var body = ""
         var enabled = true
         var category: String? = null
-        var scopeText = "global"
-        var triggerText = "always"
-        val roles = ArrayList<String>()
-        val keywords = ArrayList<String>()
-        r.beginObject()
-        while (r.hasNext()) {
-            when (r.nextName()) {
-                "title" -> title = stringOrNull(r).orEmpty()
-                "body" -> body = stringOrNull(r).orEmpty()
-                "enabled" -> enabled = if (r.peek() == JsonToken.BOOLEAN) r.nextBoolean() else { r.skipValue(); true }
-                "category" -> category = stringOrNull(r)
-                "scope" -> scopeText = stringOrNull(r).orEmpty()
-                "trigger" -> triggerText = stringOrNull(r).orEmpty()
-                "roles" -> stringList(r, roles)
-                "keywords" -> stringList(r, keywords)
-                else -> r.skipValue()
+        var scope = 0
+        var bindNames: List<String> = emptyList()
+        var trigger = 0
+        var keywords: List<String> = emptyList()
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "title" -> title = readString(reader) ?: ""
+                "body" -> body = readString(reader) ?: ""
+                "enabled" -> enabled = readBoolean(reader, true)
+                "category" -> category = readString(reader)
+                "scope" -> scope = readInt(reader, 0)
+                "bindNames" -> bindNames = readStrings(reader)
+                "trigger" -> trigger = readInt(reader, 0)
+                "keywords" -> keywords = readStrings(reader)
+                else -> reader.skipValue()
             }
         }
-        r.endObject()
-        val scope = when (scopeText) {
-            "character" -> WorldbookScope.CHARACTER
-            "group" -> WorldbookScope.GROUP
+        reader.endObject()
+
+        val categoryId = category?.let { state.categoryId(it) }
+        val finalScope = when (scope) {
+            WorldbookScope.CHARACTER -> WorldbookScope.CHARACTER
+            WorldbookScope.GROUP -> WorldbookScope.GROUP
             else -> WorldbookScope.GLOBAL
         }
-        val bind = ArrayList<Long>()
-        if (scope == WorldbookScope.CHARACTER) {
-            roles.forEach { role ->
-                val id = roleIds[role]
-                if (id != null) bind.add(id) else unmatched.add(role)
+        var bind: List<Long> = emptyList()
+        var finalEnabled = enabled
+        if (finalScope == WorldbookScope.CHARACTER) {
+            bind = bindNames.mapNotNull { roleByName[it] }.distinct()
+            bindNames.filter { it !in roleByName }.forEach { state.unmatched.add(it) }
+            if (bind.isEmpty()) {
+                finalEnabled = false
+                state.disabled++
             }
+        } else if (finalScope == WorldbookScope.GROUP) {
+            bindNames.forEach { state.unmatched.add(it) }
+            finalEnabled = false
+            state.disabled++
         }
-        val trigger = if (triggerText == "keyword") WorldbookTrigger.KEYWORD else WorldbookTrigger.ALWAYS
-        val now = clock()
-        dao.insertEntry(
+        state.dao.insertEntry(
             WorldbookEntryEntity(
-                worldbookId = bookId,
-                categoryId = categoryOf(category),
-                title = title.ifBlank { "未命名" },
+                worldbookId = state.bookId,
+                categoryId = categoryId,
+                title = title.trim().ifEmpty { "未命名条目" },
                 body = body,
-                enabled = enabled && (scope == WorldbookScope.GLOBAL || bind.isNotEmpty()),
-                sortOrder = sort,
-                scope = scope,
+                enabled = finalEnabled,
+                sortOrder = state.nextSort(categoryId),
+                scope = finalScope,
                 bindIds = WorldbookIdList.format(bind),
-                triggerMode = trigger,
+                triggerMode = if (trigger == 1) 1 else 0,
                 keywords = WorldbookKeywords.format(keywords),
-                createdAt = now,
-                updatedAt = now,
+                createdAt = state.now,
+                updatedAt = state.now,
             ),
         )
+        state.entryCount++
     }
 
-    private fun stringOrNull(r: JsonReader): String? =
-        if (r.peek() == JsonToken.NULL) {
-            r.nextNull()
+    private fun readString(reader: JsonReader): String? = when (reader.peek()) {
+        JsonToken.NULL -> {
+            reader.nextNull()
             null
-        } else {
-            r.nextString()
         }
-
-    private fun stringList(r: JsonReader, into: MutableList<String>) {
-        if (r.peek() != JsonToken.BEGIN_ARRAY) {
-            r.skipValue()
-            return
+        JsonToken.STRING, JsonToken.NUMBER -> reader.nextString()
+        JsonToken.BOOLEAN -> reader.nextBoolean().toString()
+        else -> {
+            reader.skipValue()
+            null
         }
-        r.beginArray()
-        while (r.hasNext()) stringOrNull(r)?.let { into.add(it) }
-        r.endArray()
     }
 
-    private class CountingInputStream(source: InputStream) : FilterInputStream(source) {
-        var count = 0L
-            private set
+    private fun readBoolean(reader: JsonReader, default: Boolean): Boolean = when (reader.peek()) {
+        JsonToken.BOOLEAN -> reader.nextBoolean()
+        JsonToken.NULL -> {
+            reader.nextNull()
+            default
+        }
+        else -> {
+            reader.skipValue()
+            default
+        }
+    }
+
+    private fun readInt(reader: JsonReader, default: Int): Int = when (reader.peek()) {
+        JsonToken.NUMBER, JsonToken.STRING -> reader.nextString().toDoubleOrNull()?.toInt() ?: default
+        JsonToken.NULL -> {
+            reader.nextNull()
+            default
+        }
+        else -> {
+            reader.skipValue()
+            default
+        }
+    }
+
+    private fun readStrings(reader: JsonReader): List<String> {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+            reader.skipValue()
+            return emptyList()
+        }
+        val out = ArrayList<String>()
+        reader.beginArray()
+        while (reader.hasNext()) {
+            val text = readString(reader)
+            if (text != null) out.add(text)
+        }
+        reader.endArray()
+        return out
+    }
+
+    // 数着读了多少字节，用来显示导入进度
+    private class CountingInputStream(input: InputStream, private val onBytes: (Long) -> Unit) : FilterInputStream(input) {
+        private var total = 0L
 
         override fun read(): Int {
             val b = super.read()
-            if (b >= 0) count++
+            if (b >= 0) add(1)
             return b
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             val n = super.read(b, off, len)
-            if (n > 0) count += n
+            if (n > 0) add(n)
             return n
+        }
+
+        private fun add(n: Int) {
+            total += n
+            onBytes(total)
         }
     }
 
     companion object {
         const val FORMAT = "island-worldbook"
+        const val VERSION = 1
+        private const val EXPORT_PAGE = 200
     }
 }

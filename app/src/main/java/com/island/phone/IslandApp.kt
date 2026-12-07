@@ -44,6 +44,8 @@ import com.island.phone.app.settings.system.SnapshotListScreen
 import com.island.phone.app.settings.system.StorageScreen
 import com.island.phone.app.settings.system.SystemNotifyScreen
 import com.island.phone.app.settings.system.SystemSettingsScreen
+import com.island.phone.app.worldbook.WorldbookDetailScreen
+import com.island.phone.app.worldbook.WorldbookHomeScreen
 import com.island.phone.core.nav.IslandNavHost
 import com.island.phone.core.nav.IslandNavigator
 import com.island.phone.core.nav.Route
@@ -70,6 +72,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                                 "Style" -> navigator.push(Route.Appearance)
                                 "Preset" -> navigator.push(Route.PresetHome)
                                 "Chat" -> navigator.push(Route.Chat)
+                                "Lore" -> navigator.push(Route.WorldbookHome)
                             }
                         },
                     )
@@ -134,6 +137,15 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                 is Route.PresetDetail -> PresetDetailScreen(
                     id = route.id,
                     onBack = { navigator.pop() },
+                )
+                Route.WorldbookHome -> WorldbookHomeScreen(
+                    onBack = { navigator.pop() },
+                    onOpen = { id -> navigator.push(Route.WorldbookDetail(id)) },
+                )
+                is Route.WorldbookDetail -> WorldbookDetailScreen(
+                    id = route.id,
+                    onBack = { navigator.pop() },
+                    onJumpMount = { navigator.pop() },
                 )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
