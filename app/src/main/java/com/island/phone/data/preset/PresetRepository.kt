@@ -272,6 +272,7 @@ class PresetRepository(
     }
 
     // 恢复整套默认，只影响这一套：官方条目的正文、开关、名字、标题、先后顺序都回到官方的样子（改过的正文进历史可撤销），被删掉的官方条目补回来；
+    // 官方清单里已经没有的官方条目（不再属于这个场景的）清掉；
     // 自己新增的条目原样留着，排在官方条目后面。这个场景没有对应的官方预设时，只把有默认正文的条目换回默认正文
     suspend fun restoreProfileDefaults(presetId: Long): Boolean = db.withTransaction {
         val profile = dao.profileById(presetId) ?: return@withTransaction false
@@ -304,6 +305,7 @@ class PresetRepository(
                     enabled = seed.item.enabled,
                     sortOrder = sort,
                     defaultBody = seed.item.defaultBody,
+                    taskLimit = seed.item.taskLimit,
                 )
                 if (body != existing.body) {
                     dao.updateItemWithHistory(
@@ -316,8 +318,12 @@ class PresetRepository(
                 }
             }
         }
+        val leftover = current.filter { it.id !in matched }
+        // 不再属于这个场景的官方条目清掉；自己新增的条目（可删、编号以 custom_ 开头）留着，排在官方条目后面
+        val (mine, retired) = leftover.partition { it.deletable || it.stableCode.startsWith("custom_") }
+        retired.forEach { dao.deleteItem(it.id) }
         val base = official.items.size
-        current.filter { it.id !in matched }.forEachIndexed { index, item ->
+        mine.forEachIndexed { index, item ->
             dao.updateItem(item.copy(sortOrder = (base + index + 1).toLong() * PresetLimits.SORT_GAP))
         }
         touchPreset(db, presetId, now)
