@@ -3,7 +3,11 @@ package com.island.phone.ai.preset.official
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.island.phone.ai.context.ContextScenes
+import com.island.phone.ai.prompt.BANNED_GENERAL_TEXT
+import com.island.phone.ai.prompt.HARMONY_GENERAL_TEXT
 import com.island.phone.ai.prompt.PromptVariables
+import com.island.phone.ai.prompt.SYSTEM_CORE_GENERAL_TEXT
+import com.island.phone.ai.prompt.WORLD_SETTING_GENERAL_TEXT
 import com.island.phone.ai.prompt.WordLimit
 import com.island.phone.data.db.DB_NAME
 import com.island.phone.data.db.IslandDatabase
@@ -23,7 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 // 栖迟官方预设：编号是定稿编号、顺序是定稿顺序、任务条目各自限定在自己的任务、正文和定稿对得上、
-// 番外小剧场（含原来的 if 线）带「默认不计入主线记忆」标记、恢复默认能补回被删的官方条目
+// 番外小剧场（含原来的 if 线）带「默认不计入主线记忆」标记、恢复默认能补回被删的官方条目；
+// 只带梦境、小剧场用得上的通用条目，只有梦境用的（生活与底线、记忆）限定在梦境任务里
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DreamPresetOfficialTest {
@@ -38,6 +43,10 @@ class DreamPresetOfficialTest {
 
     private fun body(code: String): String = item(code).body
 
+    // 栖迟预设里的通用条目和读取条目：没有聊天专用的几条，也没有角色状态、时间、驱动、联动、计划
+    private val generalCodes = listOf("A1", "A2", "A3", "A7", "A8", "A9", "A10", "A11", "A12")
+    private val readCodes = listOf("B1", "B2", "B8")
+
     @After
     fun cleanup() {
         db?.close()
@@ -46,7 +55,7 @@ class DreamPresetOfficialTest {
 
     @Test
     fun codesAreFinalCodesInFinalOrder() {
-        val expected = (1..12).map { "A$it" } + (1..8).map { "B$it" } + (28..33).map { "C$it" } + "C35"
+        val expected = generalCodes + readCodes + (28..33).map { "C$it" } + "C35"
         assertEquals(expected, items.map { it.stableCode })
         assertEquals(items.size, items.map { it.stableCode }.toSet().size)
         assertEquals(items.map { it.sortOrder }.sorted(), items.map { it.sortOrder })
@@ -56,9 +65,16 @@ class DreamPresetOfficialTest {
     }
 
     @Test
-    fun generalItemsUseTheSameCodesAsTheChatPreset() {
+    fun chatAndMeetOnlyItemsAreNotInTheDreamPreset() {
+        listOf("A4", "A5", "A6", "A13", "B3", "B4", "B5", "B6", "B7").forEach { code ->
+            assertFalse(code, items.any { it.stableCode == code })
+        }
+    }
+
+    @Test
+    fun generalItemsKeepTheChatPresetCodesAndNames() {
         val chat = ChatPresetOfficial.seed()!!.items.map { it.item }
-        listOf("A1", "A2", "A6", "A9", "A11", "A12", "B1", "B8").forEach { code ->
+        listOf("A1", "A2", "A3", "A9", "A11", "A12", "B1", "B8").forEach { code ->
             assertEquals(
                 chat.first { it.stableCode == code }.displayName,
                 item(code).displayName,
@@ -67,18 +83,33 @@ class DreamPresetOfficialTest {
     }
 
     @Test
+    fun generalItemsUseTheGeneralVersions() {
+        assertEquals(WORLD_SETTING_GENERAL_TEXT, body("A2"))
+        assertEquals(SYSTEM_CORE_GENERAL_TEXT, body("A3"))
+        assertEquals(BANNED_GENERAL_TEXT, body("A7"))
+        assertEquals(HARMONY_GENERAL_TEXT, body("A8"))
+    }
+
+    @Test
     fun everyTaskItemIsLimitedToItsOwnDreamTask() {
         (28..33).forEach { assertEquals("C$it", "[\"dream\"]", item("C$it").taskLimit) }
         assertEquals("[\"dream_theater\"]", item("C35").taskLimit)
-        (1..12).forEach { assertEquals("[]", item("A$it").taskLimit) }
-        (1..8).forEach { assertEquals("[]", item("B$it").taskLimit) }
         assertFalse(items.any { it.stableCode == "C34" })
         assertFalse(items.any { it.stableCode == "C36" })
     }
 
     @Test
-    fun everythingIsOnByDefaultExceptTheInnerDrive() {
-        items.forEach { assertEquals(it.stableCode, it.stableCode != "B5", it.enabled) }
+    fun onlyDreamUsesLifeAndBottomLineAndMemory() {
+        assertEquals("[\"dream\"]", item("A3").taskLimit)
+        assertEquals("[\"dream\"]", item("B1").taskLimit)
+        listOf("A1", "A2", "A7", "A8", "A9", "A10", "A11", "A12", "B2", "B8").forEach {
+            assertEquals(it, "[]", item(it).taskLimit)
+        }
+    }
+
+    @Test
+    fun everythingIsOnByDefault() {
+        items.forEach { assertTrue(it.stableCode, it.enabled) }
     }
 
     @Test
