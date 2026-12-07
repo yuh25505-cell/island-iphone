@@ -7,7 +7,8 @@ import com.island.phone.data.db.preset.PresetSeed
 
 // 每次启动检查一次预设：预设表是空的（新装、清空数据之后），就把四套官方预设（聊天、相遇、栖迟、记忆总结工具）写进去，用定稿编号。
 // 现在软件只有开发者一个人用，没有旧格式的数据要照顾，所以不再有「旧条目名换编号」这一步。
-// 表里已经有预设：不改任何正文和顺序，只把已经取消的官方条目清掉（比如栖迟里已并入番外小剧场的 if 线 C34）
+// 表里已经有预设：先把已经取消的官方条目清掉（比如栖迟里已并入番外小剧场的 if 线 C34），
+// 再让官方预设和它的副本跟上最新的分场景清单（PresetOfficialSync：保留顺序和开关，没改过的换新文字，补缺的、清掉不再属于该场景的）
 class PresetBootstrap(
     private val db: IslandDatabase,
     private val clock: () -> Long = { System.currentTimeMillis() },
@@ -19,6 +20,7 @@ class PresetBootstrap(
         val dao = db.presetDao()
         if (dao.allProfiles().isNotEmpty()) {
             retireOldOfficialItems()
+            PresetOfficialSync(db, officialOf, clock).run()
             return@withTransaction 0
         }
         val now = clock()
