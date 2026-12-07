@@ -12,11 +12,13 @@ import com.island.phone.data.db.worldbook.WorldbookIdList
 import com.island.phone.data.db.worldbook.WorldbookKeywords
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
+import com.island.phone.data.files.PersonaTextImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -32,7 +34,8 @@ data class WorldbookImportedBook(
     val entryCount: Int,
 )
 
-// 一次导入的结果。选 json 文件是一本书；选 zip 压缩包，里面每个 json 文件各是一本书
+// 一次导入的结果。选 json 文件是一本书；选 zip 压缩包，里面每个 json 文件各是一本书，
+// 压缩包里的 docx、txt 文件每个变成一个条目，合在一起放进一本以压缩包名字命名的书
 data class WorldbookImportResult(
     val books: List<WorldbookImportedBook>,
 ) {
@@ -41,7 +44,7 @@ data class WorldbookImportResult(
 
 // 世界书的导入导出，只用市面上通用的格式，不做岛屿机自己的格式。
 // 导出：酒馆世界书的 json（别的软件也能读）。
-// 导入：json 文件（酒馆世界书、角色卡自带的世界书、条目数组），或者装着这些 json 的 zip 压缩包；读法见 WorldbookFileParser。
+// 导入：json 文件（酒馆世界书、角色卡自带的世界书、条目数组），或者 zip 压缩包（里面可以有 json、docx、txt）；json 的读法见 WorldbookFileParser。
 // 导入边读边存，所有的书在同一个事务里，取消或出错时一条都不留，文件大小不设上限
 class WorldbookTransfer(private val db: IslandDatabase) {
 
@@ -120,22 +123,43 @@ class WorldbookTransfer(private val db: IslandDatabase) {
     private suspend fun readAll(source: BufferedInputStream, fallbackName: String): WorldbookImportResult? {
         val books = ArrayList<WorldbookImportedBook>()
         if (isZip(source)) {
+            // 压缩包里的 docx、txt 零散文件，都放进这一本书里
+            val loose = DbSink(db.worldbookDao(), fallbackName, System.currentTimeMillis())
             val zip = ZipInputStream(source)
             var entry = zip.nextEntry
             while (entry != null) {
                 currentCoroutineContext().ensureActive()
                 val path = entry.name
                 val fileName = path.substringAfterLast('/')
-                val usable = !entry.isDirectory &&
-                    !path.startsWith("__MACOSX") &&
-                    !fileName.startsWith(".") &&
-                    fileName.lowercase().endsWith(".json")
-                if (usable) {
+                val lower = fileName.lowercase()
+                val usable = !entry.isDirectory && !path.startsWith("__MACOSX") && !fileName.startsWith(".")
+                if (usable && lower.endsWith(".json")) {
                     val bookName = fileName.substring(0, fileName.length - ".json".length)
                     readJson(NoCloseInputStream(zip), bookName)?.let { books.add(it) }
+                } else if (usable && (lower.endsWith(".docx") || lower.endsWith(".txt"))) {
+                    val bytes = NoCloseInputStream(zip).readBytes()
+                    val raw = if (lower.endsWith(".docx")) {
+                        runCatching { PersonaTextImporter.extractDocx(ByteArrayInputStream(bytes)) }.getOrNull()
+                    } else {
+                        PersonaTextImporter.decodeText(bytes)
+                    }
+                    val text = PersonaTextImporter.tidy(raw.orEmpty())
+                    if (text.isNotEmpty()) {
+                        val title = fileName.substring(0, fileName.lastIndexOf('.'))
+                        loose.addEntry(
+                            ParsedWorldbookEntry(
+                                title = title,
+                                body = text,
+                                keywords = emptyList(),
+                                enabled = true,
+                                constant = true,
+                            ),
+                        )
+                    }
                 }
                 entry = zip.nextEntry
             }
+            if (loose.bookId != 0L) books.add(WorldbookImportedBook(loose.bookId, loose.name, loose.count))
         } else {
             readJson(source, fallbackName)?.let { books.add(it) }
         }
