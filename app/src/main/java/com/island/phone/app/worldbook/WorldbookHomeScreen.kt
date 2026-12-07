@@ -2,8 +2,8 @@ package com.island.phone.app.worldbook
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,26 +26,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
-import com.island.phone.app.chat.ChatPage
-import com.island.phone.app.chat.ChatPlusButton
-import com.island.phone.app.settings.IosSwitch
-import com.island.phone.app.settings.SettingsGroup
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.worldbook.WorldbookTransfer
-import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosAlertDialog
-import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
+import com.island.phone.ui.dialog.IosMenu
 import com.island.phone.ui.dialog.IosToast
+import com.island.phone.ui.dialog.MenuGlyph
+import com.island.phone.ui.dialog.MenuItem
+import com.island.phone.ui.dialog.SheetAction
 
-// 世界书 App 的首页，从主屏幕的「世界书」图标进入。
-// 每本书一张卡片：图标、名称、条目数、总开关；点卡片进详情；长按出菜单：改名、复制、导出、删除。所有弹窗都是屏幕居中的
+// 世界书 App 的首页，从主屏幕的「世界书」图标进入。参照苹果「图书」的书架：
+// 每本书一个封面，两列排；点封面进详情；长按封面或点封面下面的「⋯」出操作表：开启或关闭、改名、复制、导出、删除。
+// 右上角「⋯」菜单：新建、导入。新建和改名是居中的输入弹窗，删除是居中的确认弹窗
 @Composable
 fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
@@ -56,10 +53,10 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val state = remember { WorldbookListState(app.worldbookRepository, WorldbookTransfer(app.database), scope) }
     val revision = WorldbookRevision.value.intValue
 
-    var plusMenu by remember { mutableStateOf(false) }
+    var topMenu by remember { mutableStateOf(false) }
     var newDialog by remember { mutableStateOf(false) }
     var menuTarget by remember { mutableStateOf<WorldbookCardData?>(null) }
-    var menuVisible by remember { mutableStateOf(false) }
+    var sheetVisible by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -80,48 +77,48 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val targetName = target?.book?.name.orEmpty()
 
     Box(Modifier.fillMaxSize()) {
-        ChatPage(
+        WorldbookPage(
             title = "世界书",
             largeTitle = true,
-            backText = "",
             onBack = onBack,
-            trailing = { ChatPlusButton { plusMenu = true } },
+            trailing = { WorldbookRoundDots { topMenu = true } },
         ) {
             if (state.loaded && state.cards.isEmpty()) {
                 WorldbookEmptyState(buttonText = "新建世界书") { newDialog = true }
             } else {
-                SettingsGroup {
-                    state.cards.forEachIndexed { index, data ->
-                        WorldbookBookRow(
-                            data = data,
-                            divider = index < state.cards.lastIndex,
-                            onTap = { onOpen(data.book.id) },
-                            onLongPress = {
-                                menuTarget = data
-                                menuVisible = true
-                            },
-                            onToggle = { on -> state.setEnabled(data.book.id, on) },
-                        )
+                state.cards.chunked(2).forEach { pair ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        pair.forEach { data ->
+                            Box(Modifier.weight(1f)) {
+                                WorldbookShelfItem(
+                                    data = data,
+                                    onTap = { onOpen(data.book.id) },
+                                    onMenu = {
+                                        menuTarget = data
+                                        sheetVisible = true
+                                    },
+                                )
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
         }
 
-        IosChoiceDialog(
-            visible = plusMenu,
-            title = "世界书",
+        IosMenu(
+            visible = topMenu,
             items = listOf(
-                ChoiceItem("新建") {
-                    plusMenu = false
-                    newDialog = true
-                },
-                ChoiceItem("导入") {
-                    plusMenu = false
-                    importPick.launch(arrayOf("*/*"))
-                },
+                MenuItem("新建", MenuGlyph.PEN) { newDialog = true },
+                MenuItem("导入", MenuGlyph.SHARE) { importPick.launch(arrayOf("*/*")) },
             ),
-            cancelText = "取消",
-            onDismiss = { plusMenu = false },
+            onDismiss = { topMenu = false },
         )
 
         IosFormDialog(
@@ -139,33 +136,36 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             onDismiss = { newDialog = false },
         )
 
-        IosChoiceDialog(
-            visible = menuVisible,
-            title = targetName,
-            items = listOf(
-                ChoiceItem("改名") {
-                    menuVisible = false
+        IosActionSheet(
+            visible = sheetVisible,
+            actions = listOf(
+                SheetAction(if (target?.book?.enabled == false) "开启" else "关闭") {
+                    sheetVisible = false
+                    target?.let { state.setEnabled(it.book.id, !it.book.enabled) }
+                },
+                SheetAction("改名") {
+                    sheetVisible = false
                     renameDialog = true
                 },
-                ChoiceItem("复制") {
-                    menuVisible = false
+                SheetAction("复制") {
+                    sheetVisible = false
                     target?.let { state.copy(it.book.id) }
                 },
-                ChoiceItem("导出") {
-                    menuVisible = false
+                SheetAction("导出") {
+                    sheetVisible = false
                     if (target != null) {
                         val safe = target.book.name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
                         state.exportId = target.book.id
-                        exportPick.launch("island-worldbook-$safe.json")
+                        exportPick.launch("$safe.json")
                     }
                 },
-                ChoiceItem("删除") {
-                    menuVisible = false
+                SheetAction("删除", destructive = true) {
+                    sheetVisible = false
                     confirmDelete = true
                 },
             ),
             cancelText = "取消",
-            onDismiss = { menuVisible = false },
+            onDismiss = { sheetVisible = false },
         )
 
         IosFormDialog(
@@ -207,7 +207,7 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
         IosAlertDialog(
             visible = state.importFailed,
             title = "导入失败",
-            message = "这不是岛屿机的世界书文件",
+            message = "没有读到世界书。请选 json 文件，或者装着 json 的 zip 压缩包",
             okText = "好",
             onDismiss = { state.importFailed = false },
         )
@@ -224,62 +224,42 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     }
 }
 
+// 书架上的一本书：封面加下面一行（条目数、小「⋯」）
 @Composable
-private fun WorldbookBookRow(
+private fun WorldbookShelfItem(
     data: WorldbookCardData,
-    divider: Boolean,
     onTap: () -> Unit,
-    onLongPress: () -> Unit,
-    onToggle: (Boolean) -> Unit,
+    onMenu: () -> Unit,
 ) {
     val colors = IslandTheme.colors
     val tapNow by rememberUpdatedState(onTap)
-    val longNow by rememberUpdatedState(onLongPress)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .pointerInput(data.book.id) {
-                detectTapGestures(onTap = { tapNow() }, onLongPress = { longNow() })
-            },
-    ) {
-        Row(
+    val menuNow by rememberUpdatedState(onMenu)
+    Column(Modifier.fillMaxWidth()) {
+        Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 16.dp),
+                .pointerInput(data.book.id) {
+                    detectTapGestures(onTap = { tapNow() }, onLongPress = { menuNow() })
+                },
+        ) {
+            WorldbookCover(
+                name = data.book.name,
+                color = bookColor(data.book.id),
+                dimmed = !data.book.enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().height(36.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WorldbookTile()
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                BasicText(
-                    text = data.book.name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        color = if (data.book.enabled) colors.label else colors.tertiaryLabel,
-                        fontSize = 17.sp,
-                    ),
-                )
-                Spacer(Modifier.height(2.dp))
-                BasicText(
-                    text = "${data.entryCount} 条",
-                    maxLines = 1,
-                    style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            IosSwitch(checked = data.book.enabled, onChange = onToggle)
-        }
-        if (divider) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 64.dp)
-                    .fillMaxWidth()
-                    .height(0.5.dp)
-                    .background(colors.separator),
+            BasicText(
+                text = if (data.book.enabled) "${data.entryCount} 条" else "已关闭 · ${data.entryCount} 条",
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
             )
+            WorldbookMiniDots(onClick = onMenu)
         }
     }
 }
