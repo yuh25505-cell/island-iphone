@@ -47,7 +47,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,8 +90,6 @@ private class PresetDragState {
 @Composable
 fun PresetItemListView(
     items: List<PresetItemEntity>,
-    issueCount: Int,
-    onIssues: () -> Unit,
     onToggle: (PresetItemEntity, Boolean) -> Unit,
     onTap: (PresetItemEntity) -> Unit,
     onMove: (Long, Int) -> Unit,
@@ -151,26 +148,6 @@ fun PresetItemListView(
     }
 
     Column(modifier.fillMaxWidth()) {
-        if (issueCount > 0) {
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 4.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.groupedCard)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onIssues)
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    text = "体检提示 $issueCount 条",
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(color = colors.orange, fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                )
-                BasicText(text = "查看", style = TextStyle(color = colors.accent, fontSize = 15.sp))
-            }
-        }
         Column(
             Modifier
                 .weight(1f)
