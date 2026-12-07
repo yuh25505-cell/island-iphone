@@ -2,8 +2,13 @@ package com.island.phone.app.preset
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,22 +18,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.island.phone.IslandApplication
-import com.island.phone.app.chat.ChatPage
-import com.island.phone.app.chat.ChatPlusButton
-import com.island.phone.app.settings.SettingsGap
-import com.island.phone.app.settings.SettingsGroup
-import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosAlertDialog
-import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
+import com.island.phone.ui.dialog.IosMenu
 import com.island.phone.ui.dialog.IosToast
+import com.island.phone.ui.dialog.MenuGlyph
+import com.island.phone.ui.dialog.MenuItem
+import com.island.phone.ui.dialog.SheetAction
 
-// 预设 App 的首页，从主屏幕的「预设」图标进入。
-// 每套预设一张卡片，按场景分组（聊天、相遇、栖迟、记忆总结工具）；右上角「＋」可以新建、导入；
-// 点卡片进详情页（P4-3）；长按卡片出操作菜单：复制、导出、设为使用中、恢复默认、删除（官方预设没有删除）。所有弹窗都是屏幕居中的
+// 预设 App 的首页，从主屏幕的「预设」图标进入。参照苹果「快捷指令」：按场景分组（聊天、相遇、栖迟、记忆总结工具），
+// 每套预设一个彩色方块，两列排；点方块进详情页；长按方块或点方块右上角的「⋯」出操作表：设为使用中、复制、导出、恢复默认、删除（官方预设没有删除）。
+// 右上角「＋」出菜单：新建、导入；新建先在操作表里选场景，再在居中的输入弹窗里起名字。删除和恢复默认是居中的确认弹窗。没有返回键，靠系统侧滑返回
 @Composable
 fun PresetHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
@@ -42,9 +47,9 @@ fun PresetHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     var nameDialog by remember { mutableStateOf(false) }
     var newScene by remember { mutableStateOf("") }
 
-    // 长按的那张卡片；弹窗关闭动画里要用名字，所以名字和是否官方、是否使用中单独留一份
+    // 长按的那个方块；弹窗关闭动画里要用名字，所以名字和是否官方、是否使用中单独留一份
     var menuTarget by remember { mutableStateOf<PresetCardData?>(null) }
-    var menuVisible by remember { mutableStateOf(false) }
+    var sheetVisible by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
 
@@ -65,55 +70,52 @@ fun PresetHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val targetName = target?.profile?.name.orEmpty()
 
     Box(Modifier.fillMaxSize()) {
-        ChatPage(
+        PresetPage(
             title = "预设",
-            largeTitle = true,
-            backText = "",
-            onBack = onBack,
-            trailing = { ChatPlusButton { plusMenu = true } },
+            trailing = { PresetPlusButton { plusMenu = true } },
         ) {
             val scenes = PresetScenes.listed.filter { scene -> state.cards.any { it.profile.scene == scene } }
-            scenes.forEachIndexed { sceneIndex, scene ->
-                if (sceneIndex > 0) SettingsGap()
-                val list = state.cards.filter { it.profile.scene == scene }
-                SettingsGroup {
-                    list.forEachIndexed { index, data ->
-                        PresetCard(
-                            data = data,
-                            divider = index < list.lastIndex,
-                            onTap = { onOpen(data.profile.id) },
-                            onLongPress = {
-                                menuTarget = data
-                                menuVisible = true
-                            },
-                        )
+            scenes.forEach { scene ->
+                PresetSectionTitle(PresetScenes.label(scene))
+                state.cards.filter { it.profile.scene == scene }.chunked(2).forEach { pair ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PresetEdge)
+                            .padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        pair.forEach { data ->
+                            PresetTile(
+                                data = data,
+                                onTap = { onOpen(data.profile.id) },
+                                onMenu = {
+                                    menuTarget = data
+                                    sheetVisible = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                Spacer(Modifier.padding(bottom = 8.dp))
             }
         }
 
-        IosChoiceDialog(
+        IosMenu(
             visible = plusMenu,
-            title = "预设",
             items = listOf(
-                ChoiceItem("新建") {
-                    plusMenu = false
-                    scenePick = true
-                },
-                ChoiceItem("导入") {
-                    plusMenu = false
-                    importPick.launch(arrayOf("*/*"))
-                },
+                MenuItem("新建", MenuGlyph.PEN) { scenePick = true },
+                MenuItem("导入", MenuGlyph.SHARE) { importPick.launch(arrayOf("*/*")) },
             ),
-            cancelText = "取消",
             onDismiss = { plusMenu = false },
         )
 
-        IosChoiceDialog(
+        IosActionSheet(
             visible = scenePick,
-            title = "选择场景",
-            items = PresetScenes.listed.map { scene ->
-                ChoiceItem(PresetScenes.label(scene)) {
+            actions = PresetScenes.listed.map { scene ->
+                SheetAction(PresetScenes.label(scene)) {
                     newScene = scene
                     scenePick = false
                     nameDialog = true
@@ -138,19 +140,26 @@ fun PresetHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             onDismiss = { nameDialog = false },
         )
 
-        IosChoiceDialog(
-            visible = menuVisible,
-            title = targetName,
-            items = buildList {
+        IosActionSheet(
+            visible = sheetVisible,
+            actions = buildList {
+                if (target?.profile?.inUse != true) {
+                    add(
+                        SheetAction("设为使用中") {
+                            sheetVisible = false
+                            target?.let { state.setInUse(it.profile.id) }
+                        },
+                    )
+                }
                 add(
-                    ChoiceItem("复制") {
-                        menuVisible = false
+                    SheetAction("复制") {
+                        sheetVisible = false
                         target?.let { state.copy(it.profile.id) }
                     },
                 )
                 add(
-                    ChoiceItem("导出") {
-                        menuVisible = false
+                    SheetAction("导出") {
+                        sheetVisible = false
                         if (target != null) {
                             val safe = target.profile.name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
                             state.exportId = target.profile.id
@@ -159,28 +168,22 @@ fun PresetHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     },
                 )
                 add(
-                    ChoiceItem("设为使用中", selected = target?.profile?.inUse == true) {
-                        menuVisible = false
-                        target?.let { state.setInUse(it.profile.id) }
-                    },
-                )
-                add(
-                    ChoiceItem("恢复默认") {
-                        menuVisible = false
+                    SheetAction("恢复默认") {
+                        sheetVisible = false
                         confirmRestore = true
                     },
                 )
                 if (target?.profile?.official != true) {
                     add(
-                        ChoiceItem("删除") {
-                            menuVisible = false
+                        SheetAction("删除", destructive = true) {
+                            sheetVisible = false
                             confirmDelete = true
                         },
                     )
                 }
             },
             cancelText = "取消",
-            onDismiss = { menuVisible = false },
+            onDismiss = { sheetVisible = false },
         )
 
         IosConfirmDialog(
