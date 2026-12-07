@@ -3,6 +3,8 @@ package com.island.phone.ai.preset.official
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.island.phone.ai.prompt.PromptVariables
+import com.island.phone.ai.prompt.SUMMARY_CHARACTER_TEXT
+import com.island.phone.ai.prompt.SUMMARY_USER_TEXT
 import com.island.phone.ai.prompt.WordLimit
 import com.island.phone.data.db.DB_NAME
 import com.island.phone.data.db.IslandDatabase
@@ -23,7 +25,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 // 记忆总结工具官方预设：编号是定稿编号、三组各自限定在自己的总结任务、只有「世界书·最高」一个位置条目、
-// 输出都是 items 外壳、聊天总结带已读不回的说法、恢复默认能补回被删的官方条目、一组总结可以复制给另一组
+// 带角色资料和用户资料（总结专用说法）、输出都是 items 外壳、聊天总结带已读不回的说法、
+// 恢复默认能补回被删的官方条目、一组总结可以复制给另一组
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MemorySummaryPresetOfficialTest {
@@ -33,6 +36,8 @@ class MemorySummaryPresetOfficialTest {
 
     private val seed = MemorySummaryPresetOfficial.seed()!!
     private val items get() = seed.items.map { it.item }
+
+    private val allCodes = listOf("A1", "A11", "A12", "C37", "C27", "C36")
 
     private fun item(code: String) = items.first { it.stableCode == code }
 
@@ -54,7 +59,7 @@ class MemorySummaryPresetOfficialTest {
 
     @Test
     fun codesAreFinalCodesInOrderAndOnlyTheHighestWorldbookSlotExists() {
-        assertEquals(listOf("A1", "C37", "C27", "C36"), items.map { it.stableCode })
+        assertEquals(allCodes, items.map { it.stableCode })
         assertEquals(items.map { it.sortOrder }.sorted(), items.map { it.sortOrder })
         assertEquals(items.size, items.map { it.sortOrder }.toSet().size)
         assertEquals(PresetScene.MEMORY_SUMMARY, seed.profile.scene)
@@ -64,6 +69,23 @@ class MemorySummaryPresetOfficialTest {
         assertFalse(items.any { it.stableCode in listOf("A4", "A10", "B2", "B8") })
         assertTrue(items.all { it.enabled })
         assertTrue(items.none { it.deletable })
+    }
+
+    @Test
+    fun characterAndUserItemsAreTheSummaryVersionsAndNothingElseGeneralIsThere() {
+        assertEquals("当前角色资料", item("A11").displayName)
+        assertEquals("用户资料", item("A12").displayName)
+        assertEquals(SUMMARY_CHARACTER_TEXT, body("A11"))
+        assertEquals(SUMMARY_USER_TEXT, body("A12"))
+        assertEquals(body("A11"), item("A11").defaultBody)
+        assertEquals(body("A12"), item("A12").defaultBody)
+        assertEquals("[]", item("A11").taskLimit)
+        assertEquals("[]", item("A12").taskLimit)
+        listOf("A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A13", "B1", "B3", "B4", "B5", "B6", "B7").forEach {
+            assertFalse(it, items.any { item -> item.stableCode == it })
+        }
+        assertFalse(body("A11").contains("silent"))
+        assertFalse(body("A12").contains("silent"))
     }
 
     @Test
@@ -146,7 +168,7 @@ class MemorySummaryPresetOfficialTest {
             val customId = repo.addItem(memory.id, PresetItemDraft("我的条目", "标题", "正文", listOf("chat_summary")))!!
             assertTrue(repo.restoreProfileDefaults(memory.id))
             val after = d.presetDao().itemsOf(memory.id)
-            assertEquals(listOf("A1", "C37", "C27", "C36"), after.dropLast(1).map { it.stableCode })
+            assertEquals(allCodes, after.dropLast(1).map { it.stableCode })
             assertEquals(customId, after.last().id)
             assertEquals(body("C27"), after.first { it.stableCode == "C27" }.body)
             assertEquals(body("C36"), after.first { it.stableCode == "C36" }.body)
