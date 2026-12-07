@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,18 +21,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.app.chat.ChatSearchField
-import com.island.phone.app.chat.ChatSectionHeader
 import com.island.phone.app.preset.PresetScenes
 import com.island.phone.app.settings.IosSwitch
 import com.island.phone.app.settings.SettingsChevron
-import com.island.phone.app.settings.SettingsGroup
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.preset.MountOwner
 import com.island.phone.data.db.preset.WorldbookMountEntity
@@ -43,9 +40,12 @@ import com.island.phone.data.db.worldbook.WorldbookIdList
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
 
-private val ENTRY_ROW = 60.dp
-private val CATEGORY_ROW = 52.dp
-private val USAGE_ROW = 60.dp
+private val ENTRY_ROW = 64.dp
+private val CATEGORY_ROW = 56.dp
+private val USAGE_ROW = 64.dp
+private val SIDE = 20.dp
+
+// 详情页三个视图都是「图书目录」那样的平铺列表：没有圆角卡片，一行一行，分割线从左边留白处开始
 
 // ---------- 条目 ----------
 
@@ -57,67 +57,82 @@ fun EntriesView(
     onNew: () -> Unit,
 ) {
     ChatSearchField(value = state.query, placeholder = "搜索", onChange = { state.search(it) })
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(12.dp))
     if (state.query.isNotBlank()) {
-        if (state.results.isNotEmpty()) {
-            SettingsGroup {
-                state.results.forEachIndexed { index, entry ->
-                    Box(Modifier.fillMaxWidth().height(ENTRY_ROW)) {
-                        EntryRow(
-                            entry = entry,
-                            names = names,
-                            handle = null,
-                            last = index == state.results.lastIndex,
-                            onToggle = { on -> state.toggleEntry(entry, on) },
-                            onTap = { onEdit(entry) },
-                        )
-                    }
-                }
+        state.results.forEachIndexed { index, entry ->
+            Box(Modifier.fillMaxWidth().height(ENTRY_ROW)) {
+                EntryRow(
+                    entry = entry,
+                    names = names,
+                    handle = null,
+                    last = index == state.results.lastIndex,
+                    onToggle = { on -> state.toggleEntry(entry, on) },
+                    onTap = { onEdit(entry) },
+                )
             }
         }
     } else if (state.totalEntries == 0) {
         if (state.loaded) WorldbookEmptyState(buttonText = "新建条目", onClick = onNew)
     } else {
         state.sections.filter { it.total > 0 }.forEach { section ->
-            ChatSectionHeader(section.name.ifEmpty { "未分类" })
+            SectionTitle(section.name.ifEmpty { "未分类" }, section.total)
             val more = section.total > section.entries.size
-            SettingsGroup {
-                ReorderColumn(
-                    items = section.entries,
-                    keyOf = { it.id },
-                    rowHeight = ENTRY_ROW,
-                    onMove = { id, index -> state.moveEntry(id, section.categoryId, index) },
-                ) { entry, index, handle ->
-                    EntryRow(
-                        entry = entry,
-                        names = names,
-                        handle = handle,
-                        last = index == section.entries.lastIndex && !more,
-                        onToggle = { on -> state.toggleEntry(entry, on) },
-                        onTap = { onEdit(entry) },
+            ReorderColumn(
+                items = section.entries,
+                keyOf = { it.id },
+                rowHeight = ENTRY_ROW,
+                onMove = { id, index -> state.moveEntry(id, section.categoryId, index) },
+            ) { entry, index, handle ->
+                EntryRow(
+                    entry = entry,
+                    names = names,
+                    handle = handle,
+                    last = index == section.entries.lastIndex && !more,
+                    onToggle = { on -> state.toggleEntry(entry, on) },
+                    onTap = { onEdit(entry) },
+                )
+            }
+            if (more) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            state.showMore(section.categoryId)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = "显示更多（还有 ${section.total - section.entries.size} 条）",
+                        style = TextStyle(color = IslandTheme.colors.accent, fontSize = 17.sp),
                     )
                 }
-                if (more) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                state.showMore(section.categoryId)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText(
-                            text = "显示更多（还有 ${section.total - section.entries.size} 条）",
-                            style = TextStyle(color = IslandTheme.colors.accent, fontSize = 17.sp),
-                        )
-                    }
-                }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
     Spacer(Modifier.height(80.dp))
+}
+
+@Composable
+private fun SectionTitle(text: String, count: Int) {
+    val colors = IslandTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = SIDE).padding(top = 8.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        BasicText(
+            text = text,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = colors.label, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+        )
+        BasicText(
+            text = "$count 条",
+            style = TextStyle(color = colors.secondaryLabel, fontSize = 15.sp),
+        )
+    }
 }
 
 private fun scopeLabel(entry: WorldbookEntryEntity, names: Map<Long, String>): String = when (entry.scope) {
@@ -150,6 +165,7 @@ private fun EntryRow(
         WorldbookScope.GROUP -> colors.purple
         else -> colors.gray
     }
+    val lead = if (handle != null) 44.dp else SIDE
     Box(
         Modifier
             .fillMaxSize()
@@ -158,11 +174,11 @@ private fun EntryRow(
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             if (handle != null) {
                 Box(
-                    Modifier.width(48.dp).fillMaxHeight().then(handle),
+                    Modifier.width(44.dp).fillMaxHeight().then(handle),
                     contentAlignment = Alignment.Center,
                 ) { ReorderGlyph() }
             } else {
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(SIDE))
             }
             Column(Modifier.weight(1f)) {
                 BasicText(
@@ -171,10 +187,10 @@ private fun EntryRow(
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(
                         color = if (entry.enabled) colors.label else colors.tertiaryLabel,
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                     ),
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WorldbookTag(scopeLabel(entry, names), scopeColor)
                     if (entry.triggerMode == WorldbookTrigger.KEYWORD) {
@@ -185,13 +201,13 @@ private fun EntryRow(
             }
             Spacer(Modifier.width(8.dp))
             IosSwitch(checked = entry.enabled, onChange = onToggle)
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(SIDE))
         }
         if (!last) {
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = if (handle != null) 48.dp else 16.dp)
+                    .padding(start = lead)
                     .fillMaxWidth()
                     .height(0.5.dp)
                     .background(colors.separator),
@@ -210,64 +226,59 @@ fun CategoriesView(
 ) {
     val colors = IslandTheme.colors
     if (state.categories.isNotEmpty()) {
-        SettingsGroup {
-            ReorderColumn(
-                items = state.categories,
-                keyOf = { it.id },
-                rowHeight = CATEGORY_ROW,
-                onMove = { id, index -> state.moveCategory(id, index) },
-            ) { category, index, handle ->
-                val count = state.sections.firstOrNull { it.categoryId == category.id }?.total ?: 0
-                val tapNow by rememberUpdatedState({ onTap(category) })
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(category.id) { detectTapGestures(onTap = { tapNow() }) },
-                ) {
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.width(48.dp).fillMaxHeight().then(handle),
-                            contentAlignment = Alignment.Center,
-                        ) { ReorderGlyph() }
-                        BasicText(
-                            text = category.name,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(color = colors.label, fontSize = 17.sp),
-                        )
-                        BasicText(
-                            text = "$count 条",
-                            style = TextStyle(color = colors.secondaryLabel, fontSize = 15.sp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        SettingsChevron()
-                        Spacer(Modifier.width(16.dp))
-                    }
-                    if (index < state.categories.lastIndex) {
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(start = 48.dp)
-                                .fillMaxWidth()
-                                .height(0.5.dp)
-                                .background(colors.separator),
-                        )
-                    }
+        ReorderColumn(
+            items = state.categories,
+            keyOf = { it.id },
+            rowHeight = CATEGORY_ROW,
+            onMove = { id, index -> state.moveCategory(id, index) },
+        ) { category, index, handle ->
+            val count = state.sections.firstOrNull { it.categoryId == category.id }?.total ?: 0
+            val tapNow by rememberUpdatedState({ onTap(category) })
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(category.id) { detectTapGestures(onTap = { tapNow() }) },
+            ) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.width(44.dp).fillMaxHeight().then(handle),
+                        contentAlignment = Alignment.Center,
+                    ) { ReorderGlyph() }
+                    BasicText(
+                        text = category.name,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(color = colors.label, fontSize = 17.sp),
+                    )
+                    BasicText(
+                        text = "$count 条",
+                        style = TextStyle(color = colors.secondaryLabel, fontSize = 15.sp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    SettingsChevron()
+                    Spacer(Modifier.width(SIDE))
+                }
+                if (index < state.categories.lastIndex) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 44.dp)
+                            .fillMaxWidth()
+                            .height(0.5.dp)
+                            .background(colors.separator),
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
     }
     Box(
         Modifier
-            .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.groupedCard)
+            .height(52.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onNew)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = SIDE),
+        contentAlignment = Alignment.CenterStart,
     ) {
         BasicText(text = "新建分类", style = TextStyle(color = colors.accent, fontSize = 17.sp))
     }
@@ -286,59 +297,57 @@ fun UsageView(
         if (state.loaded) WorldbookEmptyState(buttonText = null)
         return
     }
-    SettingsGroup {
-        state.usage.forEachIndexed { index, mount ->
-            val owner = when (mount.ownerType) {
-                MountOwner.SCENE -> "通用"
-                MountOwner.CHARACTER -> names[mount.ownerId] ?: "角色"
-                MountOwner.GROUP -> "群聊"
-                else -> "我的人设"
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(USAGE_ROW)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        onTap(mount)
-                    },
+    state.usage.forEachIndexed { index, mount ->
+        val owner = when (mount.ownerType) {
+            MountOwner.SCENE -> "通用"
+            MountOwner.CHARACTER -> names[mount.ownerId] ?: "角色"
+            MountOwner.GROUP -> "群聊"
+            else -> "我的人设"
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(USAGE_ROW)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    onTap(mount)
+                },
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = SIDE),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        BasicText(
-                            text = "${PresetScenes.label(mount.scene)} · $owner",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(color = colors.label, fontSize = 17.sp),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        BasicText(
-                            text = WorldbookSlots.label(mount.slot),
-                            style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                        )
-                    }
+                Column(Modifier.weight(1f)) {
                     BasicText(
-                        text = if (mount.enabled) "开" else "关",
-                        style = TextStyle(
-                            color = if (mount.enabled) colors.green else colors.secondaryLabel,
-                            fontSize = 15.sp,
-                        ),
+                        text = "${PresetScenes.label(mount.scene)} · $owner",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(color = colors.label, fontSize = 17.sp),
                     )
-                    Spacer(Modifier.width(8.dp))
-                    SettingsChevron()
-                }
-                if (index < state.usage.lastIndex) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 16.dp)
-                            .fillMaxWidth()
-                            .height(0.5.dp)
-                            .background(colors.separator),
+                    Spacer(Modifier.height(2.dp))
+                    BasicText(
+                        text = WorldbookSlots.label(mount.slot),
+                        style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
                     )
                 }
+                BasicText(
+                    text = if (mount.enabled) "开" else "关",
+                    style = TextStyle(
+                        color = if (mount.enabled) colors.green else colors.secondaryLabel,
+                        fontSize = 15.sp,
+                    ),
+                )
+                Spacer(Modifier.width(8.dp))
+                SettingsChevron()
+            }
+            if (index < state.usage.lastIndex) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = SIDE)
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(colors.separator),
+                )
             }
         }
     }
