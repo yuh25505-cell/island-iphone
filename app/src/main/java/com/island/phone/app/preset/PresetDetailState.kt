@@ -28,7 +28,7 @@ object PresetTasks {
     fun of(scene: String): List<Pair<String, String>> = when (scene) {
         PresetScene.CHAT -> listOf("chat" to "私聊", "group" to "群聊", "chat_active" to "主动发消息")
         PresetScene.MEET -> listOf("encounter" to "相遇")
-        PresetScene.DREAM -> listOf("dream" to "梦境文游", "dream_if" to "if线番外", "dream_theater" to "番外小剧场")
+        PresetScene.DREAM -> listOf("dream" to "梦境文游", "dream_theater" to "番外小剧场")
         PresetScene.MEMORY_SUMMARY -> listOf(
             "chat_summary" to "聊天总结",
             "encounter_summary" to "相遇总结",

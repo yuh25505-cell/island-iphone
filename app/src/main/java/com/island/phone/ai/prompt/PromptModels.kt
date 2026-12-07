@@ -89,8 +89,7 @@ enum class PromptSlot(
     DREAM_PACE("C32", "栖迟·节奏与篇幅", PromptGroup.C, "节奏与篇幅", true, false, C_DREAM_PACE_TEXT, task = "dream"),
     DREAM_FORMAT("C33", "栖迟·输出格式", PromptGroup.C, "输出格式", true, false, C_DREAM_FORMAT_TEXT, task = "dream"),
 
-    // 任务指令·栖迟·if 线番外、番外小剧场、梦境记忆总结（各自单独一次请求，输出格式写在同一条里）
-    DREAM_IF("C34", "栖迟·if线番外", PromptGroup.C, "这一次", true, false, C_DREAM_IF_TEXT, task = "dream_if"),
+    // 任务指令·栖迟·番外小剧场（if 线番外就是它，已合并，原来的 C34 不再使用）、梦境记忆总结（各自单独一次请求，输出格式写在同一条里）
     DREAM_THEATER("C35", "栖迟·番外小剧场", PromptGroup.C, "这一次", true, false, C_DREAM_THEATER_TEXT, task = "dream_theater"),
     DREAM_SUMMARY("C36", "栖迟·梦境记忆总结", PromptGroup.C, "这一次", true, false, SUMMARY_DREAM_TEXT, task = "dream_summary"),
     ;
@@ -116,7 +115,6 @@ enum class PromptTask(val key: String, val label: String, val defaultText: Strin
     NOVEL("novel", "文学城"),
     COUPLE("couple", "情侣空间"),
     DREAM("dream", "栖迟·梦境文游"),
-    DREAM_IF("dream_if", "栖迟·if线番外"),
     DREAM_THEATER("dream_theater", "栖迟·番外小剧场"),
     DREAM_SUMMARY("dream_summary", "栖迟·梦境记忆总结"),
     DELIVERY("delivery", "美团"),

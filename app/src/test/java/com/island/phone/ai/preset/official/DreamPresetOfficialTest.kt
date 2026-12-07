@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 // 栖迟官方预设：编号是定稿编号、顺序是定稿顺序、任务条目各自限定在自己的任务、正文和定稿对得上、
-// 番外小剧场带「永不写记忆」标记、恢复默认能补回被删的官方条目
+// 番外小剧场（含原来的 if 线）带「默认不计入主线记忆」标记、恢复默认能补回被删的官方条目
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class DreamPresetOfficialTest {
@@ -46,7 +46,7 @@ class DreamPresetOfficialTest {
 
     @Test
     fun codesAreFinalCodesInFinalOrder() {
-        val expected = (1..12).map { "A$it" } + (1..8).map { "B$it" } + (28..35).map { "C$it" }
+        val expected = (1..12).map { "A$it" } + (1..8).map { "B$it" } + (28..33).map { "C$it" } + "C35"
         assertEquals(expected, items.map { it.stableCode })
         assertEquals(items.size, items.map { it.stableCode }.toSet().size)
         assertEquals(items.map { it.sortOrder }.sorted(), items.map { it.sortOrder })
@@ -69,10 +69,10 @@ class DreamPresetOfficialTest {
     @Test
     fun everyTaskItemIsLimitedToItsOwnDreamTask() {
         (28..33).forEach { assertEquals("C$it", "[\"dream\"]", item("C$it").taskLimit) }
-        assertEquals("[\"dream_if\"]", item("C34").taskLimit)
         assertEquals("[\"dream_theater\"]", item("C35").taskLimit)
         (1..12).forEach { assertEquals("[]", item("A$it").taskLimit) }
         (1..8).forEach { assertEquals("[]", item("B$it").taskLimit) }
+        assertFalse(items.any { it.stableCode == "C34" })
         assertFalse(items.any { it.stableCode == "C36" })
     }
 
@@ -91,8 +91,8 @@ class DreamPresetOfficialTest {
         assertEquals("栖迟·分支与结局", item("C31").displayName)
         assertEquals("栖迟·节奏与篇幅", item("C32").displayName)
         assertEquals("栖迟·输出格式", item("C33").displayName)
-        assertEquals("栖迟·if线番外", item("C34").displayName)
         assertEquals("栖迟·番外小剧场", item("C35").displayName)
+        assertFalse(items.any { it.displayName.contains("if") })
     }
 
     @Test
@@ -104,8 +104,10 @@ class DreamPresetOfficialTest {
     fun textsMatchTheFinalDraftAndHaveNoOldWording() {
         assertTrue(body("C30").contains("「推开那扇一直在响的门」「跟着穿红雨衣的小孩走」「假装没看见，继续找钥匙」"))
         assertTrue(body("C33").contains("「类型」只能是：好梦、噩梦、怅然、怪梦、隐藏，五选一。"))
-        assertTrue(body("C34").contains("输出格式（必须遵守）\n\n【番外】番外的名字"))
         assertTrue(body("C35").contains("【小剧场】小剧场的名字"))
+        assertTrue(body("C35").contains("如果当年没有分开"))
+        assertFalse(body("C35").contains("【番外】"))
+        assertFalse(body("C35").contains("【未完】"))
         val banned = listOf(Regex("""\[\]"""), Regex("silent"), Regex("上面几段"), Regex("下面几段"), Regex("见最后"), Regex("最前面"), Regex("最后面"))
         items.filter { it.stableCode.startsWith("C") }.forEach { item ->
             banned.forEach { rule ->
@@ -119,17 +121,14 @@ class DreamPresetOfficialTest {
         val limits = mapOf(
             "dream_round" to WordLimit(300, 500),
             "dream_wake" to WordLimit(100, 200),
-            "if_chapter" to WordLimit(1500, 2500),
             "theater" to WordLimit(null, 400),
         )
         val pace = PromptVariables.expand(body("C32"), limits)
         assertTrue(pace.contains("结局那一轮可以长一些。每一轮正文的字数在300到500字之间。醒来那一段的字数在100到200字之间。"))
-        val ifLine = PromptVariables.expand(body("C34"), limits)
-        assertTrue(ifLine.contains("停在这一章自然的落点上。每一章的字数在1500到2500字之间。"))
         val theater = PromptVariables.expand(body("C35"), limits)
         assertTrue(theater.contains("不拖成长篇。字数不超过400字。"))
 
-        listOf("C32" to "结局那一轮可以长一些。", "C34" to "停在这一章自然的落点上。", "C35" to "不拖成长篇。").forEach { (code, tail) ->
+        listOf("C32" to "结局那一轮可以长一些。", "C35" to "不拖成长篇。").forEach { (code, tail) ->
             val empty = PromptVariables.expand(body(code), emptyMap())
             assertTrue(code, empty.contains(tail))
             assertFalse(code, empty.contains("字数}}"))
@@ -144,7 +143,6 @@ class DreamPresetOfficialTest {
         (items - item("C35")).forEach { assertFalse(it.stableCode, DreamPresetOfficial.neverWritesMemory(it)) }
         assertTrue(ContextScenes.neverWritesMemory("dream_theater"))
         assertFalse(ContextScenes.neverWritesMemory("dream"))
-        assertFalse(ContextScenes.neverWritesMemory("dream_if"))
     }
 
     @Test
@@ -167,6 +165,29 @@ class DreamPresetOfficialTest {
             assertEquals(official, after.dropLast(1).map { it.stableCode })
             assertEquals(customId, after.last().id)
             assertEquals(official.size + 1, after.size)
+        }
+    }
+
+    @Test
+    fun startupCleanupRemovesTheOldIfLineItemAndLeavesTheRest() {
+        runBlocking {
+            val d = IslandDatabase.build(context)
+            db = d
+            d.openHelper.writableDatabase
+            val boot = PresetBootstrap(d, clock = { 1L })
+            boot.run()
+            val dream = d.presetDao().inUseOfScene(PresetScene.DREAM)!!
+            val before = d.presetDao().itemsOf(dream.id)
+            val theater = before.first { it.stableCode == "C35" }
+            d.presetDao().insertItem(
+                theater.copy(id = 0, stableCode = "C34", displayName = "栖迟·if线番外", taskLimit = "[\"dream_if\"]"),
+            )
+            assertTrue(d.presetDao().itemsOf(dream.id).any { it.stableCode == "C34" })
+
+            assertEquals(0, boot.run())
+            val after = d.presetDao().itemsOf(dream.id)
+            assertFalse(after.any { it.stableCode == "C34" })
+            assertEquals(before.map { it.stableCode }, after.map { it.stableCode })
         }
     }
 }
