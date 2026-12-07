@@ -167,6 +167,7 @@ fun SettingsPage(
     }
 }
 
+// 箭头尖离屏幕左边 16dp，和列表卡片的左边对齐
 @Composable
 private fun BackButton(onClick: () -> Unit, modifier: Modifier) {
     val colors = IslandTheme.colors
@@ -177,7 +178,7 @@ private fun BackButton(onClick: () -> Unit, modifier: Modifier) {
             .height(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(start = 8.dp, end = 20.dp),
+            .padding(start = 16.dp, end = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
