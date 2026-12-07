@@ -14,10 +14,10 @@ object ContextScenes {
     fun isTool(sceneId: String, taskType: String): Boolean =
         sceneId == MEMORY_SUMMARY || taskType.endsWith("_summary")
 
-    // 番外小剧场永不读记忆、聊天、相遇
+    // 番外小剧场（含原来的 if 线）永不读记忆、聊天、相遇
     fun isTheater(taskType: String): Boolean = taskType == "dream_theater" || taskType == "theater"
 
-    // 这个任务的内容永远不写进记忆（P6 写入管线按它拒收）。现在只有番外小剧场
+    // 这个任务的内容默认不计入主线记忆（P6 写入管线按它拒收）。现在只有番外小剧场
     fun neverWritesMemory(taskType: String): Boolean = isTheater(taskType)
 
     // 最近原文从哪来：聊天读聊天，相遇读相遇历史，栖迟读梦境历史
@@ -34,7 +34,6 @@ object ContextScenes {
         "encounter" -> WordVar.ENCOUNTER
         "encounter_summary" -> WordVar.ENCOUNTER_SUMMARY
         "dream" -> WordVar.DREAM_ROUND
-        "dream_if" -> WordVar.IF_CHAPTER
         "dream_theater" -> WordVar.THEATER
         "novel" -> WordVar.NOVEL_CHAPTER
         "couple" -> WordVar.DIARY
