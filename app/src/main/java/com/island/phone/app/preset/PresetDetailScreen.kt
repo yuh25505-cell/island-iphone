@@ -54,7 +54,7 @@ import com.island.phone.ui.dialog.IosFormDialog
 import com.island.phone.ui.dialog.IosToast
 
 // 预设详情页：顶上一条两段切换「条目」「预览」，同一页内切换。
-// 条目：拖动排序、点一行编辑、开关、新增；预览：真实拼出来的整段文字加体检结果。
+// 条目：拖动排序、点一行编辑、开关、新增；预览：真实拼出来的整段文字。
 // 「记忆总结工具」的条目页多一条分组切换（聊天、相遇、栖迟），三组互相独立，切换后只显示那一组的条目。
 // 右上角「⋯」：复制、导出、导入、恢复默认（记忆总结工具多一项「复制另一组作为起点」）；点标题改名。所有弹窗都是屏幕居中的
 @Composable
@@ -71,7 +71,6 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
     var renameOn by remember { mutableStateOf(false) }
     var addOn by remember { mutableStateOf(false) }
     var restoreOn by remember { mutableStateOf(false) }
-    var issuesOn by remember { mutableStateOf(false) }
     var pick by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<PresetItemEntity?>(null) }
     var editOn by remember { mutableStateOf(false) }
@@ -133,8 +132,6 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
             if (tab == 0) {
                 PresetItemListView(
                     items = state.shownItems,
-                    issueCount = state.issueLines.size,
-                    onIssues = { issuesOn = true },
                     onToggle = { item, on -> state.toggle(item, on) },
                     onTap = { item ->
                         editing = item
@@ -234,14 +231,6 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
                 state.restoreAll()
             },
             onDismiss = { restoreOn = false },
-        )
-
-        IosAlertDialog(
-            visible = issuesOn,
-            title = "体检提示",
-            message = state.issueLines.take(10).joinToString("\n"),
-            okText = "好",
-            onDismiss = { issuesOn = false },
         )
 
         IosChoiceDialog(
