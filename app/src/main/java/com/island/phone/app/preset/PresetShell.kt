@@ -56,8 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.preset.PresetScene
+import com.island.phone.ui.control.IosNavBackArrow
+import com.island.phone.ui.control.IosNavEdge
 
-// 预设 App 页面两边的留白。返回箭头、右上角按钮、内容都贴着这条线，左右才对称
+// 预设 App 页面内容两边的留白。内容、大标题贴着这条线；导航栏里的返回箭头和右上角按钮用统一的 IosNavEdge，左右对称
 val PresetEdge = 16.dp
 
 // 预设 App 自己的页面外壳，参照苹果「快捷指令」：浅灰底（夜间纯黑），大标题靠左，右上角是蓝色圆底的「＋」。
@@ -117,40 +119,12 @@ fun PresetPage(
                 )
             }
             if (onBack != null) {
-                PresetBackButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
+                IosNavBackArrow(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
             }
             if (trailing != null) {
-                // 圆按钮的触摸框比圆大一圈，右边补 5dp，圆的右边缘正好落在留白线上
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = PresetEdge - 11.dp)) { trailing() }
+                // 圆按钮的触摸框比圆大一圈，右边补一点，圆的右边缘正好落在导航栏的统一留白线上
+                Box(Modifier.align(Alignment.CenterEnd).padding(end = IosNavEdge - 11.dp)) { trailing() }
             }
-        }
-    }
-}
-
-@Composable
-private fun PresetBackButton(onClick: () -> Unit, modifier: Modifier) {
-    val colors = IslandTheme.colors
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    Row(
-        modifier
-            .height(44.dp)
-            .alpha(if (pressed) 0.4f else 1f)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(start = PresetEdge, end = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
-            val path = Path().apply {
-                moveTo(size.width * 0.9f, size.height * 0.05f)
-                lineTo(size.width * 0.1f, size.height * 0.5f)
-                lineTo(size.width * 0.9f, size.height * 0.95f)
-            }
-            drawPath(
-                path = path,
-                color = colors.accent,
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
         }
     }
 }
