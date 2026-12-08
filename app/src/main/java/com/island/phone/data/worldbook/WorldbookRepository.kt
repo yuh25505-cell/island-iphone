@@ -101,6 +101,16 @@ class WorldbookRepository(
 
     suspend fun categories(bookId: Long): List<WorldbookCategoryEntity> = dao.categoriesOf(bookId)
 
+    // 去掉条目分类：分类现在是给整本书分的，不再给条目分。
+    // 这本书里还留着条目分类的，条目全放进没分类，顺序保持原来读取的顺序，再把这本书的条目分类删掉；没有条目分类时什么也不做
+    suspend fun flattenCategories(bookId: Long) {
+        val old = dao.categoriesOf(bookId)
+        if (old.isEmpty()) return
+        val now = clock()
+        dao.entriesInReadingOrder(bookId).forEach { dao.moveEntry(it.id, null, Int.MAX_VALUE, now) }
+        old.forEach { dao.deleteCategory(it.id, null, false) }
+    }
+
     // ---------- 条目 ----------
 
     // 标题不能为空。分类不是这本书的，当作没分类。
