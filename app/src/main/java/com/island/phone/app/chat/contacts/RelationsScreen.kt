@@ -20,21 +20,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.app.chat.ChatCard
+import com.island.phone.app.chat.ChatLinkRow
 import com.island.phone.app.chat.ChatNavText
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.chat.ChatSectionHeader
-import com.island.phone.app.settings.SettingsGap
-import com.island.phone.app.settings.SettingsGroup
-import com.island.phone.app.settings.SettingsRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.character.RelationEdge
 import com.island.phone.data.character.RelationNode
 import com.island.phone.data.character.RelationTree
 import com.island.phone.data.db.character.RelationKind
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosLongTextDialog
 import com.island.phone.ui.dialog.IosRelationEdgeDialog
 import com.island.phone.ui.dialog.RelationEdgeDraft
+import com.island.phone.ui.dialog.SheetAction
 import kotlinx.coroutines.launch
 
 private const val LABEL_MAX = 200
@@ -58,6 +59,7 @@ private val EMPTY_DRAFT = RelationEdgeDraft(label = "", type = 0, dashed = false
 // 头像可以拖动换位置，位置会记住；导航栏的「复位」只回到默认的平移和缩放。
 // 关系网下面保留原来的「每个人和其他人」的列表，没连线的人也能从这里设关系。
 // 点一个人再点另一个人、点一条线、点列表里的一行，都在居中弹窗里编辑这一对人的两个方向。
+// 在弹窗里点删除，先出底部操作表确认。
 @Composable
 fun RelationsScreen(
     id: Long,
@@ -73,6 +75,7 @@ fun RelationsScreen(
     var tick by remember { mutableIntStateOf(0) }
     var pair by remember { mutableStateOf<Pair<RelationNode, RelationNode>?>(null) }
     var pairOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf(false) }
     val view = remember { RelationViewState() }
     val colors = IslandTheme.colors
@@ -118,11 +121,10 @@ fun RelationsScreen(
         ) {
             if (t != null) {
                 Spacer(Modifier.height(12.dp))
-                SettingsGroup {
-                    SettingsRow(
+                ChatCard {
+                    ChatLinkRow(
                         title = stringResource(R.string.chat_relations_note),
                         value = firstLine(t.root.relationship),
-                        divider = false,
                         onClick = { editingNote = true },
                     )
                 }
@@ -147,11 +149,11 @@ fun RelationsScreen(
                     val others = characters.drop(index + 1).map { RelationNode.character(it.id) to it.name } +
                         t.personas.map { RelationNode.persona(it.id) to it.name }
                     if (others.isNotEmpty()) {
-                        SettingsGap()
+                        Spacer(Modifier.height(20.dp))
                         ChatSectionHeader(owner.name)
-                        SettingsGroup {
+                        ChatCard {
                             others.forEachIndexed { position, (node, name) ->
-                                SettingsRow(
+                                ChatLinkRow(
                                     title = name,
                                     value = rowValue(context, t, ownerNode, node),
                                     divider = position < others.lastIndex,
@@ -164,6 +166,7 @@ fun RelationsScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(24.dp))
             }
         }
 
@@ -198,18 +201,28 @@ fun RelationsScreen(
                     }
                 }
             },
-            onDelete = {
-                pairOpen = false
-                val x = first
-                val y = second
-                if (x != null && y != null) {
-                    scope.launch {
-                        repo.setPair(x, y, RelationEdge("", 0, false), RelationEdge("", 0, false))
-                        tick += 1
-                    }
-                }
-            },
+            onDelete = { confirmDelete = true },
             onDismiss = { pairOpen = false },
+        )
+
+        IosActionSheet(
+            visible = confirmDelete,
+            actions = listOf(
+                SheetAction(stringResource(R.string.relweb_delete), destructive = true) {
+                    confirmDelete = false
+                    pairOpen = false
+                    val x = first
+                    val y = second
+                    if (x != null && y != null) {
+                        scope.launch {
+                            repo.setPair(x, y, RelationEdge("", 0, false), RelationEdge("", 0, false))
+                            tick += 1
+                        }
+                    }
+                },
+            ),
+            cancelText = stringResource(R.string.chat_cancel),
+            onDismiss = { confirmDelete = false },
         )
 
         IosLongTextDialog(
