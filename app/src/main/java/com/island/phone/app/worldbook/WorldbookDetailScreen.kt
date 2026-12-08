@@ -45,7 +45,7 @@ import com.island.phone.ui.dialog.MenuItem
 import kotlinx.coroutines.launch
 
 // 一本世界书的详情页：大标题是书名，下面一张「启用」开关卡片，再下面条目、使用情况两个视图同页切换。
-// 右上「⋯」菜单：改名、导出、删除；右下「＋」新建条目；点一条打开居中的编辑弹窗。条目没有分类。
+// 右上角「搜索」和「⋯」：点搜索，条目列表最上面出现搜索条，再点一下收起并清空；「⋯」菜单：改名、导出、删除；右下「＋」新建条目；点一条打开居中的编辑弹窗。条目没有分类。
 // 整页套世界书自己的淡灰色调（WorldbookTheme），编辑弹窗和别的弹窗也在里面
 @Composable
 fun WorldbookDetailScreen(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit) {
@@ -64,6 +64,7 @@ private fun WorldbookDetailBody(id: Long, onBack: () -> Unit, onJumpMount: () ->
     var roles by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
     var names by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     var tab by rememberSaveable { mutableStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(false) }
 
     var moreMenu by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
@@ -100,12 +101,26 @@ private fun WorldbookDetailBody(id: Long, onBack: () -> Unit, onJumpMount: () ->
         editVisible = true
     }
 
+    fun closeSearch() {
+        searching = false
+        state.search("")
+    }
+
     Box(Modifier.fillMaxSize()) {
         WorldbookPage(
             title = bookName,
             largeTitle = true,
             onBack = onBack,
-            trailing = { WorldbookRoundDots { moreMenu = true } },
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tab == 0) {
+                        WorldbookRoundSearch {
+                            if (searching) closeSearch() else searching = true
+                        }
+                    }
+                    WorldbookRoundDots { moreMenu = true }
+                }
+            },
         ) {
             Row(
                 Modifier
@@ -137,13 +152,17 @@ private fun WorldbookDetailBody(id: Long, onBack: () -> Unit, onJumpMount: () ->
                 IosSegmented(
                     options = listOf("条目 ${state.totalEntries}", "使用情况"),
                     selected = tab.coerceIn(0, 1),
-                    onSelect = { tab = it },
+                    onSelect = {
+                        if (it != 0 && searching) closeSearch()
+                        tab = it
+                    },
                 )
             }
             if (tab == 0) {
                 EntriesView(
                     state = state,
                     names = names,
+                    searching = searching,
                     onEdit = {
                         editEntry = it
                         editVisible = true
