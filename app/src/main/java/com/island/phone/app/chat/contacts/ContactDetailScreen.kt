@@ -1,10 +1,9 @@
 package com.island.phone.app.chat.contacts
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,22 +29,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
-import com.island.phone.app.chat.ChatNavText
+import com.island.phone.app.chat.ChatCard
+import com.island.phone.app.chat.ChatCardRow
+import com.island.phone.app.chat.ChatCardText
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.chat.ChatRevision
+import com.island.phone.app.chat.ChatTile
+import com.island.phone.app.chat.ChatTileGlyph
 import com.island.phone.app.settings.AvatarCircle
-import com.island.phone.app.settings.SettingsActionRow
-import com.island.phone.app.settings.SettingsGap
-import com.island.phone.app.settings.SettingsGroup
-import com.island.phone.app.settings.SettingsRow
-import com.island.phone.app.settings.SettingsValueRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.CharacterEntity
-import com.island.phone.ui.dialog.ChoiceItem
-import com.island.phone.ui.dialog.IosChoiceDialog
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosConfirmDialog
+import com.island.phone.ui.dialog.SheetAction
 import kotlinx.coroutines.launch
 
+// 联系人详情（参照苹果通讯录的联系人卡片）：大头像、名字、关系一行字，下面一排快捷按钮（编辑、关系、删除），
+// 再下面是圆角信息卡（人设、类型、所属角色）。绑了多个角色的 NPC 点「关系」先在底部操作表里选进哪一个；删除是居中确认
 @Composable
 fun ContactDetailScreen(
     id: Long,
@@ -85,15 +85,12 @@ fun ContactDetailScreen(
             largeTitle = false,
             backText = stringResource(R.string.chat_tab_contacts),
             onBack = onBack,
-            trailing = {
-                if (character != null) ChatNavText(text = stringResource(R.string.chat_edit), onClick = onEdit)
-            },
         ) {
             val item = character
             if (item != null) {
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    AvatarCircle(source = item.avatarPath.orEmpty(), name = item.name, size = 96.dp)
+                    AvatarCircle(source = item.avatarPath.orEmpty(), name = item.name, size = 104.dp)
                     Spacer(Modifier.height(12.dp))
                     BasicText(
                         text = item.name,
@@ -102,7 +99,7 @@ fun ContactDetailScreen(
                         modifier = Modifier.padding(horizontal = 24.dp),
                         style = TextStyle(
                             color = colors.label,
-                            fontSize = 24.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
                         ),
@@ -122,35 +119,25 @@ fun ContactDetailScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(24.dp))
-                SettingsGroup {
-                    if (item.persona.isNotBlank()) {
-                        FoldedTextRow(stringResource(R.string.chat_row_persona), item.persona)
-                    }
-                    SettingsValueRow(
-                        title = stringResource(R.string.chat_row_kind),
-                        value = stringResource(
-                            if (item.isNpc) R.string.chat_kind_npc else R.string.chat_kind_character,
-                        ),
-                        divider = item.isNpc,
-                    )
-                    if (item.isNpc) {
-                        SettingsValueRow(
-                            title = stringResource(R.string.chat_row_owner),
-                            value = boundRoles.joinToString("、") { it.name }
-                                .ifEmpty { stringResource(R.string.chat_owner_none) },
-                            divider = false,
-                        )
-                    }
-                }
-                // 角色自己进关系设定；绑定了角色的 NPC：只绑了一个就直接进那个角色的，绑了多个先选进哪一个
+                Spacer(Modifier.height(20.dp))
+
+                // 角色自己进关系设定；绑了角色的 NPC：只绑了一个就直接进那个角色的，绑了多个先选进哪一个
                 val showRelations = !item.isNpc || boundRoles.isNotEmpty()
-                if (showRelations) {
-                    SettingsGap()
-                    SettingsGroup {
-                        SettingsRow(
-                            title = stringResource(R.string.chat_row_relationship),
-                            divider = false,
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ChatTile(
+                        label = stringResource(R.string.chat_edit),
+                        glyph = ChatTileGlyph.EDIT,
+                        modifier = Modifier.weight(1f),
+                        onClick = onEdit,
+                    )
+                    if (showRelations) {
+                        ChatTile(
+                            label = stringResource(R.string.chat_row_relationship),
+                            glyph = ChatTileGlyph.LINK,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 when {
                                     !item.isNpc -> onOpenRelations(item.id)
@@ -160,23 +147,46 @@ fun ContactDetailScreen(
                             },
                         )
                     }
-                }
-                SettingsGap()
-                SettingsGroup {
-                    SettingsActionRow(
-                        title = stringResource(R.string.chat_delete_character),
-                        color = colors.red,
+                    ChatTile(
+                        label = stringResource(R.string.chat_delete),
+                        glyph = ChatTileGlyph.TRASH,
+                        modifier = Modifier.weight(1f),
+                        destructive = true,
                         onClick = { confirmDelete = true },
                     )
+                }
+
+                if (item.persona.isNotBlank()) {
+                    Spacer(Modifier.height(16.dp))
+                    ChatCard {
+                        ChatCardText(stringResource(R.string.chat_row_persona), item.persona)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                ChatCard {
+                    ChatCardRow(
+                        title = stringResource(R.string.chat_row_kind),
+                        value = stringResource(
+                            if (item.isNpc) R.string.chat_kind_npc else R.string.chat_kind_character,
+                        ),
+                        divider = item.isNpc,
+                    )
+                    if (item.isNpc) {
+                        ChatCardRow(
+                            title = stringResource(R.string.chat_row_owner),
+                            value = boundRoles.joinToString("、") { it.name }
+                                .ifEmpty { stringResource(R.string.chat_owner_none) },
+                            divider = false,
+                        )
+                    }
                 }
             }
         }
 
-        IosChoiceDialog(
+        IosActionSheet(
             visible = pickingRelations,
-            title = stringResource(R.string.chat_row_relationship),
-            items = boundRoles.map { role ->
-                ChoiceItem(role.name) {
+            actions = boundRoles.map { role ->
+                SheetAction(role.name) {
                     pickingRelations = false
                     onOpenRelations(role.id)
                 }
@@ -205,39 +215,6 @@ fun ContactDetailScreen(
                 }
             },
             onDismiss = { confirmDelete = false },
-        )
-    }
-}
-
-// 一段长文字：默认只显示几行，点一下展开看全文
-@Composable
-private fun FoldedTextRow(title: String, text: String) {
-    val colors = IslandTheme.colors
-    var expanded by remember { mutableStateOf(false) }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                expanded = !expanded
-            },
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            BasicText(text = title, style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp))
-            Spacer(Modifier.height(4.dp))
-            BasicText(
-                text = text,
-                maxLines = if (expanded) Int.MAX_VALUE else 4,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = colors.label, fontSize = 16.sp, lineHeight = 22.sp),
-            )
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp)
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(colors.separator),
         )
     }
 }
