@@ -2,6 +2,7 @@ package com.island.phone.app.worldbook
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,11 +36,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,12 +66,19 @@ import com.island.phone.ui.dialog.MenuItem
 import com.island.phone.ui.dialog.SheetAction
 import kotlinx.coroutines.launch
 
-// 世界书 App 的首页：大标题、搜索框、分类胶囊、一行一本书的列表。分类是给整本书分的。
-// 点一行进详情；长按或点「⋯」出操作表：开启或关闭、分类、改名、复制、导出、删除。
-// 右上角「⋯」菜单：新建、导入。新建和改名是居中的输入弹窗，删除是居中的确认弹窗
+// 世界书 App 的首页：大标题、带放大镜的搜索框、分类胶囊，下面是一张淡灰圆角卡片，一本书一行（小封面、书名、条目数、「⋯」）。
+// 分类是给整本书分的。点一行进详情；长按或点「⋯」出操作表：开启或关闭、分类、改名、复制、导出、删除。
+// 右上角「⋯」菜单：新建、导入。新建和改名是居中的输入弹窗，删除是居中的确认弹窗。
+// 整页套世界书自己的淡灰色调（WorldbookTheme）
 @Composable
 fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
+    WorldbookTheme { WorldbookHomeBody(onBack, onOpen) }
+}
+
+@Composable
+private fun WorldbookHomeBody(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
+    val colors = IslandTheme.colors
     val app = remember { context.applicationContext as IslandApplication }
     val scope = rememberCoroutineScope()
     val state = remember { WorldbookListState(app.worldbookRepository, WorldbookTransfer(app.database), scope) }
@@ -120,13 +134,13 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                 WorldbookEmptyState(buttonText = "新建世界书") { newDialog = true }
             } else if (state.loaded) {
                 WorldbookSearchField(query) { query = it }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 if (categories.isNotEmpty()) {
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                            .padding(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         WorldbookChip("全部", activeFilter == null) { filter = null }
@@ -134,22 +148,34 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                             WorldbookChip(name, activeFilter == name) { filter = name }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
-                state.cards
+                val shown = state.cards
                     .filter { activeFilter == null || it.book.category == activeFilter }
                     .filter { it.book.name.contains(query.trim(), ignoreCase = true) }
-                    .forEach { data ->
-                        key(data.book.id) {
-                            WorldbookListRow(
-                                data = data,
-                                onTap = { onOpen(data.book.id) },
-                                onMenu = {
-                                    menuTarget = data
-                                    sheetVisible = true
-                                },
-                            )
+                if (shown.isNotEmpty()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.secondaryBackground),
+                    ) {
+                        shown.forEachIndexed { index, data ->
+                            key(data.book.id) {
+                                WorldbookListRow(
+                                    data = data,
+                                    last = index == shown.lastIndex,
+                                    onTap = { onOpen(data.book.id) },
+                                    onMenu = {
+                                        menuTarget = data
+                                        sheetVisible = true
+                                    },
+                                )
+                            }
                         }
                     }
+                }
             }
         }
 
@@ -301,6 +327,7 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     }
 }
 
+// 分类胶囊：选中的是淡蓝底蓝字，没选中的是淡灰底灰字
 @Composable
 private fun WorldbookChip(text: String, selected: Boolean, onClick: () -> Unit) {
     val colors = IslandTheme.colors
@@ -308,7 +335,7 @@ private fun WorldbookChip(text: String, selected: Boolean, onClick: () -> Unit) 
         Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.accent else colors.fill)
+            .background(if (selected) colors.accent.copy(alpha = 0.14f) else colors.secondaryBackground)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
@@ -316,87 +343,125 @@ private fun WorldbookChip(text: String, selected: Boolean, onClick: () -> Unit) 
         BasicText(
             text = text,
             maxLines = 1,
-            style = TextStyle(color = if (selected) Color.White else colors.label, fontSize = 15.sp),
+            style = TextStyle(
+                color = if (selected) colors.accent else colors.secondaryLabel,
+                fontSize = 15.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
         )
     }
 }
 
+// 搜索框：淡灰底、左边一个放大镜
 @Composable
 private fun WorldbookSearchField(value: String, onChange: (String) -> Unit) {
     val colors = IslandTheme.colors
-    Box(
+    val iconColor = colors.secondaryLabel
+    Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .height(36.dp)
+            .height(38.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(colors.fill)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
+            .background(colors.secondaryBackground)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (value.isEmpty()) {
-            BasicText(text = "搜索", style = TextStyle(color = colors.secondaryLabel, fontSize = 17.sp))
+        Canvas(Modifier.size(16.dp)) {
+            val stroke = 1.8.dp.toPx()
+            drawCircle(
+                color = iconColor,
+                radius = size.width * 0.33f,
+                center = Offset(size.width * 0.42f, size.height * 0.42f),
+                style = Stroke(width = stroke),
+            )
+            drawLine(
+                color = iconColor,
+                start = Offset(size.width * 0.66f, size.height * 0.66f),
+                end = Offset(size.width * 0.92f, size.height * 0.92f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = TextStyle(color = colors.label, fontSize = 17.sp),
-            cursorBrush = SolidColor(colors.accent),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                BasicText(text = "搜索", style = TextStyle(color = colors.secondaryLabel, fontSize = 17.sp))
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = colors.label, fontSize = 17.sp),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
-// 一本书一行：彩色小书脊、书名、条目数、「⋯」；关闭的书整行变淡
+// 一本书一行：小封面（淡色渐变加书脊）、书名、下面一行条目数；关闭的书整行变淡，条目数位置写「已关闭」
 @Composable
 private fun WorldbookListRow(
     data: WorldbookCardData,
+    last: Boolean,
     onTap: () -> Unit,
     onMenu: () -> Unit,
 ) {
     val colors = IslandTheme.colors
     val tapNow by rememberUpdatedState(onTap)
     val menuNow by rememberUpdatedState(onMenu)
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp)) {
+    val cover = bookColor(data.book.id)
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(76.dp)
+                .height(72.dp)
                 .pointerInput(data.book.id) {
                     detectTapGestures(onTap = { tapNow() }, onLongPress = { menuNow() })
                 }
-                .padding(end = 9.dp),
+                .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 Modifier
-                    .size(width = 42.dp, height = 56.dp)
+                    .size(width = 40.dp, height = 54.dp)
                     .alpha(if (data.book.enabled) 1f else 0.35f)
-                    .clip(RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 8.dp, bottomEnd = 8.dp))
-                    .background(bookColor(data.book.id)),
+                    .clip(RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                    .background(Brush.verticalGradient(listOf(cover.copy(alpha = 0.92f), cover.copy(alpha = 0.72f)))),
                 contentAlignment = Alignment.Center,
             ) {
-                BookGlyph(color = Color.White, modifier = Modifier.size(24.dp))
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .width(4.dp)
+                        .background(Color.Black.copy(alpha = 0.08f)),
+                )
+                BookGlyph(color = Color.White, modifier = Modifier.size(22.dp))
             }
-            Spacer(Modifier.width(14.dp))
-            BasicText(
-                text = data.book.name,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    color = if (data.book.enabled) colors.label else colors.secondaryLabel,
-                    fontSize = 17.sp,
-                ),
-            )
-            Spacer(Modifier.width(8.dp))
-            BasicText(
-                text = if (data.book.enabled) "${data.entryCount}" else "已关闭",
-                style = TextStyle(color = colors.secondaryLabel, fontSize = 17.sp),
-            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    text = data.book.name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        color = if (data.book.enabled) colors.label else colors.secondaryLabel,
+                        fontSize = 17.sp,
+                    ),
+                )
+                Spacer(Modifier.height(3.dp))
+                BasicText(
+                    text = if (data.book.enabled) "${data.entryCount} 条" else "已关闭",
+                    maxLines = 1,
+                    style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
+                )
+            }
             WorldbookMiniDots(onClick = onMenu)
         }
-        Box(Modifier.padding(start = 56.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+        if (!last) {
+            Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+        }
     }
 }
