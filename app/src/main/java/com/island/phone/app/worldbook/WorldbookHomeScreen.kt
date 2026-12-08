@@ -37,8 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -67,6 +65,7 @@ import com.island.phone.ui.dialog.SheetAction
 import kotlinx.coroutines.launch
 
 // 世界书 App 的首页：大标题、带放大镜的搜索框、分类胶囊，下面是一张淡灰圆角卡片，一本书一行（小封面、书名、条目数、「⋯」）。
+// 小封面统一是淡蓝底，中间放书名的第一个字。
 // 分类是给整本书分的。点一行进详情；长按或点「⋯」出操作表：开启或关闭、分类、改名、复制、导出、删除。
 // 右上角「⋯」菜单：新建、导入。新建和改名是居中的输入弹窗，删除是居中的确认弹窗。
 // 整页套世界书自己的淡灰色调（WorldbookTheme）
@@ -400,7 +399,14 @@ private fun WorldbookSearchField(value: String, onChange: (String) -> Unit) {
     }
 }
 
-// 一本书一行：小封面（淡色渐变加书脊）、书名、下面一行条目数；关闭的书整行变淡，条目数位置写「已关闭」
+// 书名的第一个字（按完整的字取，表情之类也不会被劈开）；名字是空的就用「书」
+private fun coverInitial(name: String): String {
+    val text = name.trim()
+    if (text.isEmpty()) return "书"
+    return String(Character.toChars(text.codePointAt(0))).uppercase()
+}
+
+// 一本书一行：小封面（淡蓝底加书脊，中间是书名的第一个字）、书名、下面一行条目数；关闭的书整行变淡，条目数位置写「已关闭」
 @Composable
 private fun WorldbookListRow(
     data: WorldbookCardData,
@@ -411,7 +417,6 @@ private fun WorldbookListRow(
     val colors = IslandTheme.colors
     val tapNow by rememberUpdatedState(onTap)
     val menuNow by rememberUpdatedState(onMenu)
-    val cover = bookColor(data.book.id)
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -428,7 +433,7 @@ private fun WorldbookListRow(
                     .size(width = 40.dp, height = 54.dp)
                     .alpha(if (data.book.enabled) 1f else 0.35f)
                     .clip(RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 6.dp, bottomEnd = 6.dp))
-                    .background(Brush.verticalGradient(listOf(cover.copy(alpha = 0.92f), cover.copy(alpha = 0.72f)))),
+                    .background(colors.accent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -436,9 +441,13 @@ private fun WorldbookListRow(
                         .align(Alignment.CenterStart)
                         .fillMaxHeight()
                         .width(4.dp)
-                        .background(Color.Black.copy(alpha = 0.08f)),
+                        .background(colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.16f)),
                 )
-                BookGlyph(color = Color.White, modifier = Modifier.size(22.dp))
+                BasicText(
+                    text = coverInitial(data.book.name),
+                    maxLines = 1,
+                    style = TextStyle(color = colors.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
