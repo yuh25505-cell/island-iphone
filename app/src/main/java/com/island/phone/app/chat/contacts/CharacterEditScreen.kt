@@ -51,9 +51,10 @@ import com.island.phone.data.character.SaveResult
 import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.files.AvatarFiles
 import com.island.phone.ui.dialog.ChoiceItem
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosChoiceDialog
-import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosLongTextDialog
+import com.island.phone.ui.dialog.SheetAction
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -64,7 +65,8 @@ private class AvatarHolder {
 }
 
 // 角色编辑页（新建和编辑共用）：id 为 0 是新建，newIsNpc 只在新建时用来决定「NPC」开关的初始值。
-// 人设正文不限制字数；从文件导入的按钮在人设编辑弹窗里。NPC 可以绑定多个角色，也可以一个都不绑
+// 人设正文不限制字数；从文件导入的按钮在人设编辑弹窗里。NPC 可以绑定多个角色，也可以一个都不绑。
+// 点头像：底部操作表（从相册选择、已有头像时多一项移除）；改了内容没保存就想离开：底部操作表（放弃更改、继续编辑）
 @Composable
 fun CharacterEditScreen(
     id: Long,
@@ -85,6 +87,7 @@ fun CharacterEditScreen(
     var nameTaken by remember { mutableStateOf(false) }
     var editingPersona by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var avatarSheet by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var importRequest by remember { mutableStateOf<PersonaImportRequest?>(null) }
     var roles by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
@@ -191,7 +194,7 @@ fun CharacterEditScreen(
                     modifier = Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                    ) { picker.launch("image/*") },
+                    ) { avatarSheet = true },
                 )
                 Spacer(Modifier.height(10.dp))
                 BasicText(
@@ -199,7 +202,7 @@ fun CharacterEditScreen(
                     modifier = Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                    ) { picker.launch("image/*") },
+                    ) { avatarSheet = true },
                     style = TextStyle(color = colors.accent, fontSize = 15.sp),
                 )
             }
@@ -307,16 +310,39 @@ fun CharacterEditScreen(
             onStarted = { importRequest = null },
         )
 
-        IosConfirmDialog(
-            visible = confirmDiscard,
-            title = stringResource(R.string.chat_discard_title),
-            cancelText = stringResource(R.string.chat_keep_editing),
-            confirmText = stringResource(R.string.chat_discard),
-            destructive = true,
-            onConfirm = {
-                confirmDiscard = false
-                onBack()
+        IosActionSheet(
+            visible = avatarSheet,
+            actions = buildList {
+                add(
+                    SheetAction("从相册选择") {
+                        avatarSheet = false
+                        picker.launch("image/*")
+                    },
+                )
+                if (!draft.avatarPath.isNullOrEmpty()) {
+                    add(
+                        SheetAction("移除头像", destructive = true) {
+                            avatarSheet = false
+                            holder.picked?.let { AvatarFiles.delete(it) }
+                            holder.picked = null
+                            draft = draft.copy(avatarPath = null)
+                        },
+                    )
+                }
             },
+            cancelText = stringResource(R.string.chat_cancel),
+            onDismiss = { avatarSheet = false },
+        )
+
+        IosActionSheet(
+            visible = confirmDiscard,
+            actions = listOf(
+                SheetAction(stringResource(R.string.chat_discard), destructive = true) {
+                    confirmDiscard = false
+                    onBack()
+                },
+            ),
+            cancelText = stringResource(R.string.chat_keep_editing),
             onDismiss = { confirmDiscard = false },
         )
     }
