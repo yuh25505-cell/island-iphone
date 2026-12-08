@@ -50,9 +50,6 @@ object PresetLimits {
     // 条目排序值之间的间隔。拖动时只改被拖的那一条，间隔用完了才整体重新编号
     const val SORT_GAP = 1000L
 
-    // 每个条目保留最近几个历史正文
-    const val KEEP_VERSIONS = 5
-
     // 发送快照只留最近一批
     const val SNAPSHOT_KEEP = 20
 }
