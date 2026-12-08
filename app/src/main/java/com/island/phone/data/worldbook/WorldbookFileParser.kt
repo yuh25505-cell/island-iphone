@@ -12,16 +12,19 @@ data class ParsedWorldbookEntry(
     val constant: Boolean,
 )
 
-// 读出一个条目就交给它；书名读到了也交给它（可能在条目前面，也可能在后面）
+// 读出一个条目就交给它；书名、整本书的分类读到了也交给它（可能在条目前面，也可能在后面）。
+// 文件里没有分类就不会调用 setCategory
 interface WorldbookSink {
     suspend fun setName(name: String)
     suspend fun addEntry(entry: ParsedWorldbookEntry)
+    suspend fun setCategory(category: String) {}
 }
 
 // 读市面上常见的世界书 json，边读边交给 sink，不把整个文件读进内存。认这几种长相：
 // 1. 酒馆的世界书：{ "entries": { "0": {...}, "1": {...} } }，条目是一个以编号为名字的对象
 // 2. 条目是数组：{ "entries": [ {...}, {...} ] }，或者整个文件就是一个条目数组
 // 3. 角色卡里自带的世界书：{ "data": { "character_book": { "entries": [...] } } }，或者直接是 character_book
+// 最外层如果有 "category"，是岛屿机导出时带上的整本书分类（别的软件会忽略它）
 // 条目里的字段按常见叫法认：正文 content，标题 comment / name / title，关键词 key / keys，
 // 常驻 constant，停用 disable，启用 enabled。认不出的字段一律跳过
 object WorldbookFileParser {
@@ -41,6 +44,10 @@ object WorldbookFileParser {
                         "name" -> {
                             val text = readText(reader)
                             if (!text.isNullOrBlank()) sink.setName(text)
+                        }
+                        "category" -> {
+                            val text = readText(reader)
+                            if (depth == 0 && !text.isNullOrBlank()) sink.setCategory(text)
                         }
                         "entries" -> if (readEntryCollection(reader, sink)) found = true
                         "data", "character_book" -> {
