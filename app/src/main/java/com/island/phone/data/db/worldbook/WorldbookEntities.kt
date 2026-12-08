@@ -5,7 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 世界书：一本书下面有分类和条目。
+// 世界书：一本书下面是一整列条目，条目没有分类。
 // category 是整本书所属的分类名，空字符串表示没分类。
 // 世界书挂到哪个场景、哪个角色，不在这里存，在 worldbook_mounts（data/db/preset/）里存。
 @Entity(
@@ -21,35 +21,20 @@ data class WorldbookEntity(
     @ColumnInfo(defaultValue = "''") val category: String = "",
 )
 
-// 世界书里的分类。排序值用间隔很大的整数，拖动时只改被拖的那一个
-@Entity(
-    tableName = "worldbook_categories",
-    indices = [Index(value = ["worldbookId", "sortOrder"])],
-)
-data class WorldbookCategoryEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val worldbookId: Long,
-    val name: String,
-    val sortOrder: Long,
-)
-
 // 世界书里的一个条目。
-// categoryId 为空表示没分类（排在所有分类的后面）。
 // scope 见 WorldbookScope：全局、指定角色、指定群聊；指定角色或群聊时，bindIds 是编号列表（文字形式的数组，比如 [1,12]）。
 // triggerMode 见 WorldbookTrigger：常驻、关键词；关键词触发时 keywords 是关键词列表（文字形式的数组）。
-// sortOrder 只在同一个分类里比大小，是列表里拖动排的位置。
+// sortOrder 是整本书里拖动排的位置，只方便自己看。
 // injectOrder 是注入数字：读取时数字越大越先读，越小越后读，一样大的按列表里的顺序。默认 100
 @Entity(
     tableName = "worldbook_entries",
     indices = [
         Index(value = ["worldbookId", "sortOrder"]),
-        Index(value = ["categoryId"]),
     ],
 )
 data class WorldbookEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val worldbookId: Long,
-    val categoryId: Long? = null,
     val title: String,
     val body: String = "",
     val enabled: Boolean = true,
