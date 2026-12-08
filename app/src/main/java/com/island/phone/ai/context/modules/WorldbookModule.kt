@@ -44,11 +44,12 @@ class DbWorldbookSource(private val db: IslandDatabase) : WorldbookSource {
     override suspend fun entries(bookId: Long) = db.worldbookDao().entriesInReadingOrder(bookId)
 }
 
-// 世界书读取（P5-4）：一个位置一个模块。顺序固定四步：
+// 世界书读取（P5-4）：一个位置一个模块。顺序固定五步：
 // 1. 取出「这个场景的通用挂载」加「当前角色（或群聊、我的人设）的挂载」，同一本书两处都挂只留一份
 // 2. 按身份范围过滤条目：全局、当前角色、当前群聊；不匹配的丢掉
 // 3. 按触发方式过滤：常驻的留下，关键词的看本轮有没有命中
-// 4. 按「世界书在这个位置里的顺序 → 分类顺序 → 条目顺序」拼成一个块；没有任何条目整块跳过
+// 4. 按「注入数字」从大到小排，数字越大越先读；数字一样的，还按原来的顺序（世界书在这个位置里的顺序 → 分类顺序 → 条目顺序）。跨书一起比
+// 5. 拼成一个块；没有任何条目整块跳过
 // 块里的条目正文原样拼入，不加标题。工具类任务（记忆总结）只读「通用」挂载，且只有最高位置
 class WorldbookModule(
     override val kind: ContextBlockKind,
@@ -57,6 +58,9 @@ class WorldbookModule(
     private val recentForKeywords: Int = KEYWORD_RECENT,
 ) : ContextModule {
 
+    // 一段要拼进去的正文和它的注入数字
+    private class Piece(val order: Int, val body: String)
+
     override suspend fun read(request: ContextReadRequest, env: ContextEnv): List<ContextBlock> {
         val tool = ContextScenes.isTool(request.sceneId, request.taskType)
         val mounts = collectMounts(request, tool)
@@ -64,7 +68,7 @@ class WorldbookModule(
             return listOf(ContextBlock.skipped(kind, SkipReason.EMPTY, "这个位置没有挂世界书", SOURCE, env.now))
         }
         val keywordText = keywordText(request, env)
-        val parts = ArrayList<String>()
+        val pieces = ArrayList<Piece>()
         for (mount in mounts) {
             val book = source.book(mount.worldbookId) ?: continue
             if (!book.enabled) continue
@@ -73,9 +77,11 @@ class WorldbookModule(
                 if (!matchesScope(entry, request)) continue
                 if (!triggered(entry, keywordText)) continue
                 val body = entry.body.trim()
-                if (body.isNotEmpty()) parts.add(body)
+                if (body.isNotEmpty()) pieces.add(Piece(entry.injectOrder, body))
             }
         }
+        // 注入数字越大越先读；排序是稳定的，数字一样的保持原来的先后
+        val parts = pieces.sortedByDescending { it.order }.map { it.body }
         return listOf(ContextBlock.of(kind, parts.joinToString("\n\n"), SOURCE, env.now))
     }
 

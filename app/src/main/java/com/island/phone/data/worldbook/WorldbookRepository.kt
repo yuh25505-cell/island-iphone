@@ -5,12 +5,14 @@ import com.island.phone.data.db.worldbook.WorldbookCategoryEntity
 import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookIdList
+import com.island.phone.data.db.worldbook.WorldbookInject
 import com.island.phone.data.db.worldbook.WorldbookKeywords
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
 
 // 条目编辑弹窗填的内容。scope 见 WorldbookScope，triggerMode 见 WorldbookTrigger；
-// 关键词一个一个放进列表里，存的时候会去掉空的和重复的
+// 关键词一个一个放进列表里，存的时候会去掉空的和重复的。
+// injectOrder 是注入数字，数字越大越先读，存的时候会限制在 0 到 9999 之间
 data class WorldbookEntryDraft(
     val title: String,
     val body: String = "",
@@ -20,6 +22,7 @@ data class WorldbookEntryDraft(
     val bindIds: List<Long> = emptyList(),
     val triggerMode: Int = WorldbookTrigger.ALWAYS,
     val keywords: List<String> = emptyList(),
+    val injectOrder: Int = WorldbookInject.DEFAULT,
 )
 
 // 世界书的读写入口。只管存取，不拼提示词（读取接入在 P5-4）。
@@ -239,6 +242,7 @@ class WorldbookRepository(
             keywords = WorldbookKeywords.format(draft.keywords),
             createdAt = 0,
             updatedAt = 0,
+            injectOrder = WorldbookInject.clamp(draft.injectOrder),
         )
     }
 

@@ -56,8 +56,8 @@ abstract class WorldbookDao {
     }
 
     @Query(
-        "INSERT INTO worldbook_entries (worldbookId, categoryId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, createdAt, updatedAt) " +
-            "SELECT :newBookId, :newCategoryId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, :now, :now " +
+        "INSERT INTO worldbook_entries (worldbookId, categoryId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, createdAt, updatedAt, injectOrder) " +
+            "SELECT :newBookId, :newCategoryId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, :now, :now, injectOrder " +
             "FROM worldbook_entries WHERE worldbookId = :sourceBookId AND categoryId = :oldCategoryId",
     )
     protected abstract suspend fun copyEntriesOfCategory(
@@ -69,8 +69,8 @@ abstract class WorldbookDao {
     )
 
     @Query(
-        "INSERT INTO worldbook_entries (worldbookId, categoryId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, createdAt, updatedAt) " +
-            "SELECT :newBookId, NULL, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, :now, :now " +
+        "INSERT INTO worldbook_entries (worldbookId, categoryId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, createdAt, updatedAt, injectOrder) " +
+            "SELECT :newBookId, NULL, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, :now, :now, injectOrder " +
             "FROM worldbook_entries WHERE worldbookId = :sourceBookId AND categoryId IS NULL",
     )
     protected abstract suspend fun copyUncategorizedEntries(sourceBookId: Long, newBookId: Long, now: Long)
@@ -180,7 +180,8 @@ abstract class WorldbookDao {
     @Query("SELECT COUNT(*) FROM worldbook_entries WHERE worldbookId = :bookId AND categoryId IS NULL")
     abstract suspend fun countUncategorizedEntries(bookId: Long): Int
 
-    // 按读取顺序的整本书条目：先按分类的顺序，同一个分类里按条目顺序，没分类的排在最后
+    // 按读取顺序的整本书条目：先按分类的顺序，同一个分类里按条目顺序，没分类的排在最后。
+    // 注入数字的排序不在这里做，在世界书读取模块里跨书一起排
     @Query(
         "SELECT e.* FROM worldbook_entries e LEFT JOIN worldbook_categories c ON c.id = e.categoryId " +
             "WHERE e.worldbookId = :bookId " +
