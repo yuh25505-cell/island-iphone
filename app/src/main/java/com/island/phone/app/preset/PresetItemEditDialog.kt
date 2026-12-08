@@ -73,6 +73,9 @@ private val VARIABLES: List<Pair<String, String>> = buildList {
     add("表情包例子" to "{{表情包例子}}")
 }
 
+// 正文框最高 240dp，再长就在框里面上下滚动，不会把整张卡片撑得很长
+private val BODY_MAX_HEIGHT = 240.dp
+
 // 条目编辑弹窗（屏幕居中）：显示名、发给模型的标题、正文，加插入变量、恢复该条默认、历史、删除。
 // 世界书位置条目没有正文，只能改显示名和标题；读取类条目的正文就是「使用说明」，读到的内容由读取流程给，不在这里改
 @Composable
@@ -179,14 +182,16 @@ fun PresetItemEditDialog(
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(colors.tertiaryBackground),
+                                .background(colors.tertiaryBackground)
+                                .heightIn(min = 140.dp, max = BODY_MAX_HEIGHT)
+                                .verticalScroll(rememberScrollState()),
                         ) {
                             BasicTextField(
                                 value = body,
                                 onValueChange = { body = it.copy(text = it.text.take(30000)) },
                                 textStyle = TextStyle(color = colors.label, fontSize = 16.sp, lineHeight = 22.sp),
                                 cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp).padding(12.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp).padding(12.dp),
                             )
                         }
                     }
