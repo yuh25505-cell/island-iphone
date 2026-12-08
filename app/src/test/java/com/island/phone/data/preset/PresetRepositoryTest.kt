@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 预设读写层：复制只复制条目、官方不能删、拖动和编辑和撤销和恢复默认、导入导出
+// 预设读写层：复制只复制条目、官方不能删、拖动和编辑和恢复默认、导入导出
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PresetRepositoryTest {
@@ -139,38 +139,28 @@ class PresetRepositoryTest {
     }
 
     @Test
-    fun editKeepsFiveHistoriesAndUndoStepsBack() {
+    fun editChangesBodyAndRefusesBlankName() {
         runBlocking {
             val d = open()
             seedOfficial(d)
             val r = repo(d)
             val chat = officialChat(d)
             val style = itemOf(d, chat.id, "A6")
-            for (n in 1..7) {
-                assertEquals(
-                    PresetItemResult.OK,
-                    r.updateItem(style.id, PresetItemEdit(style.displayName, style.promptTitle, "版本$n")),
-                )
-            }
-            assertEquals(5, r.history.list(style.id).size)
-            assertEquals("版本7", d.presetDao().itemById(style.id)!!.body)
-
-            assertTrue(r.history.undo(style.id))
-            assertEquals("版本6", d.presetDao().itemById(style.id)!!.body)
-            assertEquals(4, r.history.list(style.id).size)
-            assertTrue(r.history.undo(style.id))
-            assertEquals("版本5", d.presetDao().itemById(style.id)!!.body)
-
-            val older = r.history.list(style.id).last()
-            assertTrue(r.history.restore(style.id, older.id))
-            assertEquals(older.body, d.presetDao().itemById(style.id)!!.body)
+            assertEquals(
+                PresetItemResult.OK,
+                r.updateItem(style.id, PresetItemEdit(style.displayName, style.promptTitle, "新正文")),
+            )
+            val saved = d.presetDao().itemById(style.id)!!
+            assertEquals("新正文", saved.body)
+            assertEquals(style.version + 1, saved.version)
 
             assertEquals(PresetItemResult.NAME_EMPTY, r.updateItem(style.id, PresetItemEdit(" ", "", "x")))
+            assertEquals(PresetItemResult.NOT_FOUND, r.updateItem(99999, PresetItemEdit("a", "", "x")))
         }
     }
 
     @Test
-    fun restoreItemDefaultBringsBackDefaultBodyAndCanBeUndone() {
+    fun restoreItemDefaultBringsBackDefaultBody() {
         runBlocking {
             val d = open()
             seedOfficial(d)
@@ -180,8 +170,6 @@ class PresetRepositoryTest {
             r.updateItem(style.id, PresetItemEdit(style.displayName, style.promptTitle, "改过了"))
             assertTrue(r.restoreItemDefault(style.id))
             assertEquals(style.defaultBody, d.presetDao().itemById(style.id)!!.body)
-            assertTrue(r.history.undo(style.id))
-            assertEquals("改过了", d.presetDao().itemById(style.id)!!.body)
         }
     }
 
