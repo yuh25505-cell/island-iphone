@@ -446,7 +446,7 @@ private fun WorldbookListRow(
                 BasicText(
                     text = coverInitial(data.book.name),
                     maxLines = 1,
-                    style = TextStyle(color = colors.accent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+                    style = TextStyle(color = colors.accent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                 )
             }
             Spacer(Modifier.width(12.dp))
