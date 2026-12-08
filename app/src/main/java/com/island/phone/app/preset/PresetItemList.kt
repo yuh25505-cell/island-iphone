@@ -1,9 +1,8 @@
 package com.island.phone.app.preset
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,21 +36,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.island.phone.core.theme.IslandColors
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.data.db.preset.PresetItemSource
@@ -61,7 +61,9 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val ROW_HEIGHT: Dp = 60.dp
-private val LIST_TOP: Dp = 8.dp
+
+// 列表顶上「条目」标题行的高度；第一条条目从这里开始，拖动的计算要用到
+private val LIST_TOP: Dp = 44.dp
 
 // 拖动时的临时状态：拖的是哪一条、从第几个开始、手指移动了多少、自动滚动补了多少
 private class PresetDragState {
@@ -85,7 +87,9 @@ private class PresetDragState {
     }
 }
 
-// 条目视图：一条长列表，长按左边的拖动柄拖动，松手立刻写入新顺序；点一行编辑；右边开关；末尾「新增条目」。
+// 条目视图（参照苹果「提醒事项」的列表页）：顶上一行「条目」和「已开启 X / N」；下面一张圆角卡片，一条一行：
+// 左边是圆圈（开启是蓝底白勾，关闭是空圈，点圆圈切换），中间是名称和「类型 · 字数」，右边是拖动手柄。
+// 长按右边的手柄拖动，松手立刻写入新顺序；点一行编辑；最下面是「新增条目」。
 // 每一行高度固定，拖动时其余行按固定高度让位；拖到靠近上下边缘会自动滚动
 @Composable
 fun PresetItemListView(
@@ -155,12 +159,31 @@ fun PresetItemListView(
                 .onSizeChanged { viewport = it.height }
                 .verticalScroll(scroll),
         ) {
-            Spacer(Modifier.height(LIST_TOP))
+            Box(Modifier.fillMaxWidth().height(LIST_TOP)) {
+                Row(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    BasicText(
+                        text = "条目",
+                        style = TextStyle(color = colors.label, fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    BasicText(
+                        text = "已开启 ${items.count { it.enabled }} / ${items.size}",
+                        maxLines = 1,
+                        style = TextStyle(color = colors.secondaryLabel, fontSize = 14.sp),
+                    )
+                }
+            }
             Column(
                 Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(colors.groupedCard),
             ) {
                 items.forEachIndexed { index, item ->
@@ -179,16 +202,24 @@ fun PresetItemListView(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Box(
+            Row(
                 Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(colors.groupedCard)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onAdd)
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(Modifier.size(24.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(12.dp)) {
+                        val w = 2.dp.toPx()
+                        drawLine(Color.White, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), w, StrokeCap.Round)
+                        drawLine(Color.White, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), w, StrokeCap.Round)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
                 BasicText(text = "新增条目", style = TextStyle(color = colors.accent, fontSize = 17.sp))
             }
             Spacer(Modifier.height(32.dp))
@@ -210,8 +241,9 @@ private fun PresetItemRow(
     val colors = IslandTheme.colors
     val tapNow by rememberUpdatedState(onTap)
     val finishNow by rememberUpdatedState(onFinish)
-    val tag = tagOf(item.itemTag, colors)
+    val tag = tagLabel(item.itemTag)
     val count = if (item.contentSource == PresetItemSource.WORLDBOOK_SLOT) "" else "${item.body.length} 字"
+    val sub = if (count.isEmpty()) tag else "$tag · $count"
 
     Box(
         Modifier
@@ -223,9 +255,28 @@ private fun PresetItemRow(
             .pointerInput(item.id) { detectTapGestures(onTap = { tapNow() }) },
     ) {
         Row(Modifier.fillMaxWidth().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            PresetCheck(on = item.enabled, onChange = onToggle)
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    text = item.displayName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        color = if (item.enabled) colors.label else colors.tertiaryLabel,
+                        fontSize = 17.sp,
+                    ),
+                )
+                Spacer(Modifier.height(2.dp))
+                BasicText(
+                    text = sub,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
+                )
+            }
             Box(
                 Modifier
-                    .width(48.dp)
+                    .width(52.dp)
                     .fillMaxHeight()
                     .pointerInput(item.id, index) {
                         detectDragGesturesAfterLongPress(
@@ -247,39 +298,6 @@ private fun PresetItemRow(
                     }
                 }
             }
-            Column(Modifier.weight(1f)) {
-                BasicText(
-                    text = item.displayName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        color = if (item.enabled) colors.label else colors.tertiaryLabel,
-                        fontSize = 16.sp,
-                    ),
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(tag.second.copy(alpha = 0.16f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    ) {
-                        BasicText(text = tag.first, maxLines = 1, style = TextStyle(color = tag.second, fontSize = 11.sp))
-                    }
-                    if (count.isNotEmpty()) {
-                        Spacer(Modifier.width(8.dp))
-                        BasicText(
-                            text = count,
-                            maxLines = 1,
-                            style = TextStyle(color = colors.secondaryLabel, fontSize = 12.sp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            PresetSwitch(on = item.enabled, onChange = onToggle)
-            Spacer(Modifier.width(16.dp))
         }
         if (!last) {
             Box(
@@ -294,35 +312,53 @@ private fun PresetItemRow(
     }
 }
 
-// 条目类型的小标：文字和颜色，只是帮助理解，不影响排序
-private fun tagOf(tag: Int, colors: IslandColors): Pair<String, Color> = when (tag) {
-    PresetItemTag.READ -> "读取" to colors.teal
-    PresetItemTag.WORLDBOOK -> "世界书" to colors.purple
-    PresetItemTag.TASK -> "任务" to colors.orange
-    PresetItemTag.CUSTOM -> "自定义" to colors.accent
-    else -> "通用" to colors.gray
+// 条目类型的小字，只是帮助理解，不影响排序
+private fun tagLabel(tag: Int): String = when (tag) {
+    PresetItemTag.READ -> "读取"
+    PresetItemTag.WORLDBOOK -> "世界书"
+    PresetItemTag.TASK -> "任务"
+    PresetItemTag.CUSTOM -> "自定义"
+    else -> "通用"
 }
 
-// 苹果样式的开关：51 × 31，打开是绿色
+// 左边的开关圆圈（参照提醒事项的完成圆圈）：开启是系统蓝底白色勾，关闭是灰色空圈
 @Composable
-private fun PresetSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun PresetCheck(on: Boolean, onChange: (Boolean) -> Unit) {
     val colors = IslandTheme.colors
-    val knob by animateDpAsState(if (on) 20.dp else 0.dp, tween(200), label = "presetSwitch")
     Box(
         Modifier
-            .width(51.dp)
-            .height(31.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (on) colors.green else colors.fill)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onChange(!on) }
-            .padding(2.dp),
+            .width(52.dp)
+            .fillMaxHeight()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onChange(!on) },
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .offset(x = knob)
-                .size(27.dp)
-                .shadow(2.dp, CircleShape)
-                .background(Color.White, CircleShape),
-        )
+                .size(24.dp)
+                .clip(CircleShape)
+                .then(
+                    if (on) {
+                        Modifier.background(colors.accent)
+                    } else {
+                        Modifier.border(1.5.dp, colors.gray3, CircleShape)
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (on) {
+                Canvas(Modifier.size(12.dp)) {
+                    val p = Path().apply {
+                        moveTo(size.width * 0.05f, size.height * 0.55f)
+                        lineTo(size.width * 0.38f, size.height * 0.9f)
+                        lineTo(size.width * 0.95f, size.height * 0.1f)
+                    }
+                    drawPath(
+                        p,
+                        Color.White,
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                }
+            }
+        }
     }
 }

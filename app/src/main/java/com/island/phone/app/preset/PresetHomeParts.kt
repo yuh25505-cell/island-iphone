@@ -34,9 +34,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -54,21 +56,13 @@ import com.island.phone.data.db.preset.PresetScene
 
 // 预设 App 首页自己的零件，参照苹果「提醒事项」：
 // 上面四张场景小卡（圆形图标、右上角大数字、左下角场景名），点一张只看这个场景，再点一下取消；
-// 下面是「我的预设」圆角列表，一套预设一行：圆形场景图标、名称、条目数、使用中、「⋯」和箭头
+// 下面是「我的预设」圆角列表，一套预设一行。整页只用一种颜色（系统蓝）：图标是淡蓝底加蓝色图案，选中的卡片整张变蓝
 
 @Composable
-private fun sceneTint(scene: String): Color {
-    val c = IslandTheme.colors
-    return when (scene) {
-        PresetScene.CHAT -> c.green
-        PresetScene.MEET -> c.pink
-        PresetScene.MEMORY_SUMMARY -> c.orange
-        else -> c.indigo
-    }
-}
-
-@Composable
-private fun SceneBadge(scene: String, size: Dp, fill: Color, mark: Color) {
+private fun SceneBadge(scene: String, size: Dp, selected: Boolean) {
+    val colors = IslandTheme.colors
+    val fill = if (selected) Color.White else colors.accent.copy(alpha = 0.14f)
+    val mark = if (selected) colors.accent else colors.accent
     Box(
         Modifier.size(size).background(fill, CircleShape),
         contentAlignment = Alignment.Center,
@@ -77,7 +71,7 @@ private fun SceneBadge(scene: String, size: Dp, fill: Color, mark: Color) {
     }
 }
 
-// 场景小卡。没选中：白底（夜间深灰底）黑字；选中：整张换成场景色，字和图标变白
+// 场景小卡。没选中：白底（夜间深灰底）；选中：整张变系统蓝，字变白
 @Composable
 fun PresetSceneCard(
     scene: String,
@@ -87,7 +81,6 @@ fun PresetSceneCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = IslandTheme.colors
-    val tint = sceneTint(scene)
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.97f else 1f,
@@ -105,7 +98,7 @@ fun PresetSceneCard(
                 scaleY = scale
             }
             .clip(shape)
-            .background(if (selected) tint else colors.groupedCard)
+            .background(if (selected) colors.accent else colors.groupedCard)
             .pointerInput(scene) {
                 detectTapGestures(
                     onPress = {
@@ -119,12 +112,7 @@ fun PresetSceneCard(
     ) {
         Column(Modifier.fillMaxSize().padding(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SceneBadge(
-                    scene = scene,
-                    size = 32.dp,
-                    fill = if (selected) Color.White else tint,
-                    mark = if (selected) tint else Color.White,
-                )
+                SceneBadge(scene = scene, size = 32.dp, selected = selected)
                 Spacer(Modifier.weight(1f))
                 BasicText(
                     text = count.toString(),
@@ -189,7 +177,7 @@ fun PresetListRow(
                 .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SceneBadge(profile.scene, 34.dp, sceneTint(profile.scene), Color.White)
+            SceneBadge(profile.scene, 34.dp, false)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -229,7 +217,7 @@ fun PresetListRow(
                             text = "使用中",
                             maxLines = 1,
                             style = TextStyle(
-                                color = colors.green,
+                                color = colors.accent,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                             ),
@@ -283,48 +271,57 @@ private fun RowDots(onClick: () -> Unit) {
     }
 }
 
-// 四个场景的线条图标：聊天是气泡，相遇是两个相叠的圆，总结是三条横线，栖迟是月牙
+// 四个场景的实心图标（参照苹果自己的符号风格）：聊天是实心气泡，相遇是两个人，栖迟是实心月亮，总结是三行文字
 private fun DrawScope.drawSceneMark(scene: String, color: Color) {
     val w = size.width
     val h = size.height
-    val line = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
     when (scene) {
         PresetScene.CHAT -> {
             drawRoundRect(
                 color = color,
-                topLeft = Offset(w * 0.08f, h * 0.14f),
-                size = Size(w * 0.84f, h * 0.58f),
-                cornerRadius = CornerRadius(w * 0.22f),
-                style = line,
+                topLeft = Offset(w * 0.04f, h * 0.08f),
+                size = Size(w * 0.92f, h * 0.66f),
+                cornerRadius = CornerRadius(w * 0.3f),
             )
             val tail = Path().apply {
-                moveTo(w * 0.3f, h * 0.72f)
-                lineTo(w * 0.24f, h * 0.9f)
-                lineTo(w * 0.46f, h * 0.72f)
+                moveTo(w * 0.24f, h * 0.62f)
+                lineTo(w * 0.16f, h * 0.94f)
+                lineTo(w * 0.52f, h * 0.68f)
+                close()
             }
-            drawPath(tail, color, style = line)
+            drawPath(tail, color)
         }
         PresetScene.MEET -> {
-            drawCircle(color, w * 0.27f, Offset(w * 0.36f, h * 0.5f), style = line)
-            drawCircle(color, w * 0.27f, Offset(w * 0.64f, h * 0.5f), style = line)
+            drawCircle(color.copy(alpha = 0.6f), w * 0.15f, Offset(w * 0.68f, h * 0.3f))
+            drawArc(
+                color = color.copy(alpha = 0.6f),
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = Offset(w * 0.46f, h * 0.52f),
+                size = Size(w * 0.44f, h * 0.44f),
+            )
+            drawCircle(color, w * 0.17f, Offset(w * 0.36f, h * 0.3f))
+            drawArc(
+                color = color,
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = Offset(w * 0.08f, h * 0.52f),
+                size = Size(w * 0.56f, h * 0.5f),
+            )
         }
         PresetScene.MEMORY_SUMMARY -> {
-            listOf(0.26f, 0.5f, 0.74f).forEachIndexed { i, y ->
-                val end = if (i == 2) 0.6f else 0.88f
-                drawLine(color, Offset(w * 0.12f, h * y), Offset(w * end, h * y), 1.8.dp.toPx(), StrokeCap.Round)
+            val stroke = 2.4.dp.toPx()
+            listOf(0.22f, 0.5f, 0.78f).forEachIndexed { i, y ->
+                val end = if (i == 2) 0.62f else 0.92f
+                drawLine(color, Offset(w * 0.08f, h * y), Offset(w * end, h * y), stroke, StrokeCap.Round)
             }
         }
         else -> {
-            drawArc(
-                color = color,
-                startAngle = 50f,
-                sweepAngle = 260f,
-                useCenter = false,
-                topLeft = Offset(w * 0.1f, h * 0.12f),
-                size = Size(w * 0.72f, h * 0.76f),
-                style = line,
-            )
-            drawCircle(color, w * 0.07f, Offset(w * 0.8f, h * 0.24f))
+            val full = Path().apply { addOval(Rect(Offset(w * 0.5f, h * 0.5f), w * 0.44f)) }
+            val cut = Path().apply { addOval(Rect(Offset(w * 0.7f, h * 0.36f), w * 0.36f)) }
+            drawPath(Path.combine(PathOperation.Difference, full, cut), color)
         }
     }
 }
