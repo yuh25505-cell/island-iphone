@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +60,7 @@ import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookIdList
+import com.island.phone.data.db.worldbook.WorldbookInject
 import com.island.phone.data.db.worldbook.WorldbookKeywords
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
@@ -74,7 +77,7 @@ private val BODY_MAX_HEIGHT = 240.dp
 
 // 条目编辑弹窗（屏幕居中的大卡片，不是底部抽屉）。entry 为空表示新建。
 // 顶上一条栏：左「取消」、中间标题、右「完成」；下面可以滚动：
-// 大标题输入、正文直接在卡片里写（可从 txt、docx 导入，正文框限高，内容多了在框里滚动）、范围和触发方式用分段控件直接切、选对象用居中选项、启用开关；已有条目最下面多一个红色「删除条目」。
+// 大标题输入、正文直接在卡片里写（可从 txt、docx 导入，正文框限高，内容多了在框里滚动）、范围和触发方式用分段控件直接切、选对象用居中选项、注入数字（数字越大越先读）、启用开关；已有条目最下面多一个红色「删除条目」。
 // 没有条目分类，分类是给整本书分的
 @Composable
 fun WorldbookEntryEditor(
@@ -94,6 +97,7 @@ fun WorldbookEntryEditor(
     var bindIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var trigger by remember { mutableStateOf(WorldbookTrigger.ALWAYS) }
     var keywordText by remember { mutableStateOf("") }
+    var injectText by remember { mutableStateOf(WorldbookInject.DEFAULT.toString()) }
 
     var bindDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -108,6 +112,7 @@ fun WorldbookEntryEditor(
             bindIds = WorldbookIdList.parse(entry?.bindIds)
             trigger = entry?.triggerMode ?: WorldbookTrigger.ALWAYS
             keywordText = WorldbookKeywords.parse(entry?.keywords).joinToString("，")
+            injectText = (entry?.injectOrder ?: WorldbookInject.DEFAULT).toString()
         }
     }
 
@@ -137,6 +142,7 @@ fun WorldbookEntryEditor(
                     bindIds = if (scope == WorldbookScope.GLOBAL) emptyList() else bindIds,
                     triggerMode = trigger,
                     keywords = keywordText.split(',', '，', '、', '\n').map { it.trim() }.filter { it.isNotEmpty() },
+                    injectOrder = WorldbookInject.clamp(injectText.toIntOrNull() ?: WorldbookInject.DEFAULT),
                 ),
             )
         }
@@ -291,6 +297,13 @@ fun WorldbookEntryEditor(
                                 EditLine("关键词", keywordText) { keywordText = it.replace("\n", "").take(300) }
                             }
                             InsetDivider(12.dp)
+                            EditLine(
+                                label = "注入数字",
+                                value = injectText,
+                                numeric = true,
+                                onChange = { injectText = it.filter { c -> c.isDigit() }.take(4) },
+                            )
+                            InsetDivider(12.dp)
                             Row(
                                 Modifier.fillMaxWidth().height(ROW_HEIGHT).padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +421,7 @@ private fun SegmentRow(
 }
 
 @Composable
-private fun EditLine(label: String, value: String, onChange: (String) -> Unit) {
+private fun EditLine(label: String, value: String, numeric: Boolean = false, onChange: (String) -> Unit) {
     val colors = IslandTheme.colors
     Row(
         Modifier.fillMaxWidth().height(ROW_HEIGHT).padding(horizontal = 12.dp),
@@ -424,6 +437,7 @@ private fun EditLine(label: String, value: String, onChange: (String) -> Unit) {
             value = value,
             onValueChange = onChange,
             singleLine = true,
+            keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
             textStyle = TextStyle(color = colors.label, fontSize = 17.sp, textAlign = TextAlign.End),
             cursorBrush = SolidColor(colors.accent),
             modifier = Modifier.weight(1f),
