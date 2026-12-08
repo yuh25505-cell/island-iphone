@@ -43,7 +43,7 @@ data class WorldbookImportResult(
 }
 
 // 世界书的导入导出，只用市面上通用的格式，不做岛屿机自己的格式。
-// 导出：酒馆世界书的 json（别的软件也能读）。
+// 导出：酒馆世界书的 json（别的软件也能读）；整本书有分类时，最外层多带一个 category，别的软件会忽略它，岛屿机导入时会认回来。
 // 导入：json 文件（酒馆世界书、角色卡自带的世界书、条目数组），或者 zip 压缩包（里面可以有 json、docx、txt）；json 的读法见 WorldbookFileParser。
 // 导入边读边存，所有的书在同一个事务里，取消或出错时一条都不留，文件大小不设上限
 class WorldbookTransfer(private val db: IslandDatabase) {
@@ -54,6 +54,7 @@ class WorldbookTransfer(private val db: IslandDatabase) {
         val writer = JsonWriter(OutputStreamWriter(out, Charsets.UTF_8))
         writer.beginObject()
         writer.name("name").value(book.name)
+        if (book.category.isNotEmpty()) writer.name("category").value(book.category)
         writer.name("entries").beginObject()
         var offset = 0
         var index = 0L
@@ -74,7 +75,7 @@ class WorldbookTransfer(private val db: IslandDatabase) {
         true
     }
 
-    // 酒馆世界书里一个条目该有的字段；岛屿机里没有的概念（分类、绑定角色）不带
+    // 酒馆世界书里一个条目该有的字段；岛屿机里没有的概念（绑定角色）不带，条目也没有分类
     private fun writeEntry(writer: JsonWriter, entry: WorldbookEntryEntity, index: Long) {
         writer.beginObject()
         writer.name("uid").value(index)
@@ -206,6 +207,7 @@ class WorldbookTransfer(private val db: IslandDatabase) {
             private set
         var count = 0
             private set
+        private var category = ""
         private var sort = 0L
 
         override suspend fun setName(name: String) {
@@ -217,10 +219,22 @@ class WorldbookTransfer(private val db: IslandDatabase) {
             }
         }
 
+        // 整本书的分类；书已经建好了（分类写在条目后面）就补上
+        override suspend fun setCategory(category: String) {
+            val clean = category.trim().take(CATEGORY_MAX)
+            if (clean.isEmpty()) return
+            this.category = clean
+            if (bookId != 0L) {
+                dao.bookById(bookId)?.let { dao.updateBook(it.copy(category = clean)) }
+            }
+        }
+
         override suspend fun addEntry(entry: ParsedWorldbookEntry) {
             if (bookId == 0L) {
                 if (name.isEmpty()) name = fallbackName.trim().take(NAME_MAX).ifEmpty { "导入的世界书" }
-                bookId = dao.insertBook(WorldbookEntity(name = name, createdAt = now, updatedAt = now))
+                bookId = dao.insertBook(
+                    WorldbookEntity(name = name, createdAt = now, updatedAt = now, category = category),
+                )
             }
             sort += PresetLimits.SORT_GAP
             val keyword = !entry.constant && entry.keywords.isNotEmpty()
@@ -276,5 +290,6 @@ class WorldbookTransfer(private val db: IslandDatabase) {
         private const val EXPORT_PAGE = 200
         private const val NAME_MAX = 60
         private const val TITLE_MAX = 100
+        private const val CATEGORY_MAX = 12
     }
 }
