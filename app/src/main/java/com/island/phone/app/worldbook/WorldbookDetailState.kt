@@ -16,7 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // 一本世界书详情页的状态：条目（一整列，不分类）、使用情况。条目先读 40 条，点「显示更多」再读 40 条。
-// 分类是给整本书分的，不在这里；打开时如果这本书还留着旧的条目分类，会先整理掉
+// 分类是给整本书分的，不在这里
 class WorldbookDetailState(
     val bookId: Long,
     private val repo: WorldbookRepository,
@@ -63,7 +63,6 @@ class WorldbookDetailState(
             return
         }
         book = current
-        repo.flattenCategories(bookId)
         val total = repo.entryCount(bookId)
         totalEntries = total
         entries = if (total == 0) emptyList() else repo.entriesPage(bookId, 0, shownCount)
@@ -121,7 +120,7 @@ class WorldbookDetailState(
 
     fun moveEntry(id: Long, newIndex: Int) {
         scope.launch {
-            repo.moveEntry(id, null, newIndex)
+            repo.moveEntry(id, newIndex)
             afterChange()
         }
     }
