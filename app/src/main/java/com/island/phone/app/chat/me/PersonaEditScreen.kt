@@ -3,19 +3,10 @@ package com.island.phone.app.chat.me
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,32 +15,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
-import com.island.phone.app.chat.ChatNavText
-import com.island.phone.app.chat.ChatPage
+import com.island.phone.app.chat.ChatCard
+import com.island.phone.app.chat.ChatEditAvatar
+import com.island.phone.app.chat.ChatEditPage
+import com.island.phone.app.chat.ChatLinkRow
+import com.island.phone.app.chat.ChatNameField
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.chat.PersonaImportLayer
 import com.island.phone.app.chat.PersonaImportRequest
-import com.island.phone.app.settings.AvatarCircle
-import com.island.phone.app.settings.SettingsGap
-import com.island.phone.app.settings.SettingsGroup
-import com.island.phone.app.settings.SettingsRow
-import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.character.PersonaDraft
 import com.island.phone.data.character.SaveResult
 import com.island.phone.data.files.AvatarFiles
-import com.island.phone.ui.dialog.IosConfirmDialog
+import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosLongTextDialog
+import com.island.phone.ui.dialog.SheetAction
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -60,13 +45,13 @@ private class PersonaAvatarHolder {
 }
 
 // 我的人设编辑页（新建和编辑共用）：id 为 0 是新建。只有头像、名字、人设正文，没有 NPC 开关和关系设定。
-// 人设正文不限制字数；从文件导入的按钮在人设编辑弹窗里
+// 编辑式页面：左上「取消」、右上「完成」，没有返回箭头。点头像出底部操作表（从相册选择、移除头像）；
+// 改了内容没保存就想离开，底部操作表（放弃更改、继续编辑）。人设正文不限制字数，点一行在居中弹窗里编辑；从文件导入的按钮在那个弹窗里
 @Composable
 fun PersonaEditScreen(
     id: Long,
     onBack: () -> Unit,
 ) {
-    val colors = IslandTheme.colors
     val context = LocalContext.current
     val app = remember { context.applicationContext as IslandApplication }
     val repo = app.personaRepository
@@ -80,6 +65,7 @@ fun PersonaEditScreen(
     var nameTaken by remember { mutableStateOf(false) }
     var editingBody by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var avatarSheet by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var importRequest by remember { mutableStateOf<PersonaImportRequest?>(null) }
 
@@ -132,97 +118,56 @@ fun PersonaEditScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        ChatPage(
+        ChatEditPage(
             title = stringResource(if (id == 0L) R.string.chat_title_new_persona else R.string.chat_title_edit_persona),
-            largeTitle = false,
-            backText = stringResource(R.string.chat_back),
-            onBack = requestBack,
-            trailing = {
-                ChatNavText(
-                    text = stringResource(R.string.chat_save),
-                    enabled = canSave,
-                    bold = true,
-                    onClick = {
-                        saving = true
-                        scope.launch {
-                            val result = if (id == 0L) repo.create(draft) else repo.update(id, draft)
-                            saving = false
-                            when (result) {
-                                is SaveResult.Saved -> {
-                                    holder.saved = true
-                                    ChatRevision.bumpPersonas()
-                                    onBack()
-                                }
-                                SaveResult.NameTaken -> nameTaken = true
-                                SaveResult.NameEmpty -> nameTouched = true
-                                SaveResult.NotFound -> onBack()
-                            }
+            cancelText = stringResource(R.string.chat_cancel),
+            doneText = stringResource(R.string.chat_done),
+            doneEnabled = canSave,
+            onCancel = requestBack,
+            onDone = {
+                saving = true
+                scope.launch {
+                    val result = if (id == 0L) repo.create(draft) else repo.update(id, draft)
+                    saving = false
+                    when (result) {
+                        is SaveResult.Saved -> {
+                            holder.saved = true
+                            ChatRevision.bumpPersonas()
+                            onBack()
                         }
-                    },
-                )
+                        SaveResult.NameTaken -> nameTaken = true
+                        SaveResult.NameEmpty -> nameTouched = true
+                        SaveResult.NotFound -> onBack()
+                    }
+                }
             },
         ) {
             Spacer(Modifier.height(16.dp))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                AvatarCircle(
-                    source = draft.avatarPath.orEmpty(),
-                    name = draft.name,
-                    size = 88.dp,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { picker.launch("image/*") },
-                )
-                Spacer(Modifier.height(10.dp))
-                BasicText(
-                    text = stringResource(R.string.chat_pick_avatar),
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { picker.launch("image/*") },
-                    style = TextStyle(color = colors.accent, fontSize = 15.sp),
-                )
-            }
+            ChatEditAvatar(
+                source = draft.avatarPath.orEmpty(),
+                name = draft.name,
+                label = stringResource(R.string.chat_pick_avatar),
+                onClick = { avatarSheet = true },
+            )
             Spacer(Modifier.height(24.dp))
 
-            SettingsGroup {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(if (nameInvalid) colors.red.copy(alpha = 0.12f) else Color.Transparent)
-                        .heightIn(min = 44.dp)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (draft.name.isEmpty()) {
-                        BasicText(
-                            text = stringResource(R.string.chat_name),
-                            style = TextStyle(color = colors.tertiaryLabel, fontSize = 17.sp),
-                        )
-                    }
-                    BasicTextField(
-                        value = draft.name,
-                        onValueChange = {
-                            nameTouched = true
-                            draft = draft.copy(name = it.take(40))
-                        },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = if (nameInvalid) colors.red else colors.label,
-                            fontSize = 17.sp,
-                        ),
-                        cursorBrush = SolidColor(colors.accent),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            ChatCard {
+                ChatNameField(
+                    value = draft.name,
+                    placeholder = stringResource(R.string.chat_name),
+                    invalid = nameInvalid,
+                    onChange = {
+                        nameTouched = true
+                        draft = draft.copy(name = it.take(40))
+                    },
+                )
             }
-            SettingsGap()
+            Spacer(Modifier.height(16.dp))
 
-            SettingsGroup {
-                SettingsRow(
+            ChatCard {
+                ChatLinkRow(
                     title = stringResource(R.string.chat_row_persona),
                     value = draft.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(14),
-                    divider = false,
                     onClick = { editingBody = true },
                 )
             }
@@ -251,16 +196,39 @@ fun PersonaEditScreen(
             onStarted = { importRequest = null },
         )
 
-        IosConfirmDialog(
-            visible = confirmDiscard,
-            title = stringResource(R.string.chat_discard_title),
-            cancelText = stringResource(R.string.chat_keep_editing),
-            confirmText = stringResource(R.string.chat_discard),
-            destructive = true,
-            onConfirm = {
-                confirmDiscard = false
-                onBack()
+        IosActionSheet(
+            visible = avatarSheet,
+            actions = buildList {
+                add(
+                    SheetAction("从相册选择") {
+                        avatarSheet = false
+                        picker.launch("image/*")
+                    },
+                )
+                if (!draft.avatarPath.isNullOrEmpty()) {
+                    add(
+                        SheetAction("移除头像", destructive = true) {
+                            avatarSheet = false
+                            holder.picked?.let { AvatarFiles.delete(it) }
+                            holder.picked = null
+                            draft = draft.copy(avatarPath = null)
+                        },
+                    )
+                }
             },
+            cancelText = stringResource(R.string.chat_cancel),
+            onDismiss = { avatarSheet = false },
+        )
+
+        IosActionSheet(
+            visible = confirmDiscard,
+            actions = listOf(
+                SheetAction(stringResource(R.string.chat_discard), destructive = true) {
+                    confirmDiscard = false
+                    onBack()
+                },
+            ),
+            cancelText = stringResource(R.string.chat_keep_editing),
             onDismiss = { confirmDiscard = false },
         )
     }

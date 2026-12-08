@@ -37,19 +37,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.app.chat.ChatCard
 import com.island.phone.app.chat.ChatEmptyState
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.chat.ChatPlusButton
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.chat.SwipeDeleteRow
 import com.island.phone.app.settings.AvatarCircle
-import com.island.phone.app.settings.SettingsGroup
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.ui.dialog.IosConfirmDialog
 import kotlinx.coroutines.launch
 
-// 我的人设列表：点一行编辑；点右边的圆圈切换正在使用的；左滑删除；只剩一个时不能删
+// 我的人设列表：一张圆角卡片里一行一个人设；点一行编辑；点右边的圆圈切换正在使用的；左滑删除；只剩一个时不能删
 @Composable
 fun PersonaListScreen(
     onBack: () -> Unit,
@@ -86,7 +86,7 @@ fun PersonaListScreen(
                 )
             } else {
                 Spacer(Modifier.height(12.dp))
-                SettingsGroup {
+                ChatCard {
                     items.forEachIndexed { index, item ->
                         val row: @Composable () -> Unit = {
                             PersonaRow(
