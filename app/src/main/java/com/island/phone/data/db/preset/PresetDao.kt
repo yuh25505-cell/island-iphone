@@ -6,8 +6,8 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 
-// 预设、条目、历史正文、世界书挂载、发送快照的存取。
-// 创建、复制、删除、拖动、保存历史都在同一个事务里把相关的表一起处理。
+// 预设、条目、世界书挂载、发送快照的存取。
+// 创建、复制、删除、拖动都在同一个事务里把相关的表一起处理。
 // 世界书挂载和预设互不相干：复制预设、删除预设都不碰挂载。
 @Dao
 abstract class PresetDao {
@@ -46,29 +46,19 @@ abstract class PresetDao {
         return id
     }
 
-    // 整批写入若干套预设（连条目和历史正文），在同一个事务里，要么全成功要么什么都不改。
+    // 整批写入若干套预设（连条目），在同一个事务里，要么全成功要么什么都不改。
     // 开机写入官方预设、导入预设文件都走这里
     @Transaction
     open suspend fun writeAll(seeds: List<PresetSeed>, now: Long) {
         seeds.forEach { seed ->
             val presetId = insertProfile(seed.profile.copy(id = 0))
             seed.items.forEach { itemSeed ->
-                val itemId = insertItem(itemSeed.item.copy(id = 0, presetId = presetId))
-                itemSeed.history.forEachIndexed { index, body ->
-                    insertVersion(
-                        PresetItemVersionEntity(
-                            itemId = itemId,
-                            versionNo = index + 1,
-                            body = body,
-                            savedAt = now,
-                        ),
-                    )
-                }
+                insertItem(itemSeed.item.copy(id = 0, presetId = presetId))
             }
         }
     }
 
-    // 复制一套预设：只复制条目（包括最高、前、中、后四个世界书位置条目），不复制世界书挂载，也不复制历史正文。复制出来的不是官方、不在使用中
+    // 复制一套预设：只复制条目（包括最高、前、中、后四个世界书位置条目），不复制世界书挂载。复制出来的不是官方、不在使用中
     @Transaction
     open suspend fun copyProfile(sourceId: Long, newName: String, now: Long): Long? {
         val source = profileById(sourceId) ?: return null
@@ -95,10 +85,9 @@ abstract class PresetDao {
         markInUse(presetId)
     }
 
-    // 删除一套预设：条目、条目的历史正文一起删。世界书挂载不属于预设，不动
+    // 删除一套预设：条目一起删。世界书挂载不属于预设，不动
     @Transaction
     open suspend fun deleteProfile(presetId: Long) {
-        deleteVersionsOfPreset(presetId)
         deleteItemsOfPreset(presetId)
         deleteProfileRow(presetId)
     }
@@ -169,25 +158,9 @@ abstract class PresetDao {
         ids.forEachIndexed { i, id -> setSortOrder(id, (i + 1) * PresetLimits.SORT_GAP) }
     }
 
-    // 修改一个条目，同时把修改前的正文存成历史（只留最近 5 个）。item 里的版本号要已经是新的
-    @Transaction
-    open suspend fun updateItemWithHistory(item: PresetItemEntity, oldBody: String, now: Long) {
-        insertVersion(
-            PresetItemVersionEntity(
-                itemId = item.id,
-                versionNo = item.version - 1,
-                body = oldBody,
-                savedAt = now,
-            ),
-        )
-        trimVersions(item.id, PresetLimits.KEEP_VERSIONS)
-        updateItem(item)
-    }
-
-    // 删除一个条目，连它的历史正文一起删
+    // 删除一个条目
     @Transaction
     open suspend fun deleteItem(itemId: Long) {
-        deleteVersionsOfItem(itemId)
         deleteItemRow(itemId)
     }
 
@@ -196,33 +169,6 @@ abstract class PresetDao {
 
     @Query("DELETE FROM preset_items WHERE presetId = :presetId")
     protected abstract suspend fun deleteItemsOfPreset(presetId: Long)
-
-    // ---------- 历史正文 ----------
-
-    @Insert
-    protected abstract suspend fun insertVersion(version: PresetItemVersionEntity): Long
-
-    @Query("SELECT * FROM preset_item_versions WHERE itemId = :itemId ORDER BY id DESC")
-    abstract suspend fun versionsOf(itemId: Long): List<PresetItemVersionEntity>
-
-    // 撤销时把用掉的那一条历史正文删掉，这样连续撤销能一步一步往回退
-    @Query("DELETE FROM preset_item_versions WHERE id = :id")
-    abstract suspend fun deleteVersion(id: Long)
-
-    @Query(
-        "DELETE FROM preset_item_versions WHERE itemId = :itemId AND id NOT IN " +
-            "(SELECT id FROM preset_item_versions WHERE itemId = :itemId ORDER BY id DESC LIMIT :keep)",
-    )
-    protected abstract suspend fun trimVersions(itemId: Long, keep: Int)
-
-    @Query("DELETE FROM preset_item_versions WHERE itemId = :itemId")
-    protected abstract suspend fun deleteVersionsOfItem(itemId: Long)
-
-    @Query(
-        "DELETE FROM preset_item_versions WHERE itemId IN " +
-            "(SELECT id FROM preset_items WHERE presetId = :presetId)",
-    )
-    protected abstract suspend fun deleteVersionsOfPreset(presetId: Long)
 
     // ---------- 世界书挂载 ----------
 
