@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
-enum class MenuGlyph { PEN, COPY, SHARE, TRASH, RESET }
+enum class MenuGlyph { PEN, COPY, SHARE, TRASH, RESET, PERSON, PLUS }
 
 @Immutable
 data class MenuItem(
@@ -221,6 +221,19 @@ private fun DrawScope.drawMenuGlyph(glyph: MenuGlyph, color: Color) {
                 lineTo(w * 0.56f, h * 0.3f)
             }
             drawPath(path = head, color = color, style = line)
+        }
+        // 人像：一个圆脑袋加一道肩膀
+        MenuGlyph.PERSON -> {
+            drawCircle(color = color, radius = w * 0.17f, center = Offset(w * 0.5f, h * 0.3f), style = line)
+            val shoulders = Path().apply {
+                moveTo(w * 0.16f, h * 0.9f)
+                cubicTo(w * 0.16f, h * 0.6f, w * 0.84f, h * 0.6f, w * 0.84f, h * 0.9f)
+            }
+            drawPath(path = shoulders, color = color, style = line)
+        }
+        MenuGlyph.PLUS -> {
+            drawLine(color, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.86f), stroke, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.14f, h * 0.5f), Offset(w * 0.86f, h * 0.5f), stroke, StrokeCap.Round)
         }
     }
 }
