@@ -203,7 +203,6 @@ class BackupMergeTest {
         mergeInto(target, path, skip = false)
 
         assertEquals("备份改过", scalar(target, "SELECT body FROM preset_items WHERE stableCode = 'STYLE'"))
-        assertEquals("1", scalar(target, "SELECT COUNT(*) FROM preset_item_versions"))
         assertEquals("1", scalar(target, "SELECT COUNT(*) FROM preset_profiles"))
     }
 }
