@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.island.phone.data.db.preset.WorldbookMountEntity
-import com.island.phone.data.db.worldbook.WorldbookCategoryEntity
 import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookScope
@@ -16,15 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// 详情页里一段：一个分类（空表示没分类）、它一共多少条、已经读出来的前几条
-data class WorldbookSection(
-    val categoryId: Long?,
-    val name: String,
-    val total: Int,
-    val entries: List<WorldbookEntryEntity>,
-)
-
-// 一本世界书详情页的状态：条目、分类、使用情况。条目按分类分段，每段先读 40 条，点「显示更多」再读 40 条
+// 一本世界书详情页的状态：条目（一整列，不分类）、使用情况。条目先读 40 条，点「显示更多」再读 40 条。
+// 分类是给整本书分的，不在这里；打开时如果这本书还留着旧的条目分类，会先整理掉
 class WorldbookDetailState(
     val bookId: Long,
     private val repo: WorldbookRepository,
@@ -37,9 +29,7 @@ class WorldbookDetailState(
         private set
     var loaded by mutableStateOf(false)
         private set
-    var categories by mutableStateOf<List<WorldbookCategoryEntity>>(emptyList())
-        private set
-    var sections by mutableStateOf<List<WorldbookSection>>(emptyList())
+    var entries by mutableStateOf<List<WorldbookEntryEntity>>(emptyList())
         private set
     var totalEntries by mutableIntStateOf(0)
         private set
@@ -54,7 +44,7 @@ class WorldbookDetailState(
         private set
     var toastOn by mutableStateOf(false)
 
-    private val shown = HashMap<Long, Int>()
+    private var shownCount = WorldbookRepository.PAGE_SIZE
     private var searchJob: Job? = null
 
     fun say(text: String) {
@@ -73,28 +63,17 @@ class WorldbookDetailState(
             return
         }
         book = current
-        val list = repo.categories(bookId)
-        categories = list
-        val built = ArrayList<WorldbookSection>()
-        list.forEach { built.add(section(it.id, it.name)) }
-        built.add(section(null, ""))
-        sections = built
-        totalEntries = repo.entryCount(bookId)
+        repo.flattenCategories(bookId)
+        val total = repo.entryCount(bookId)
+        totalEntries = total
+        entries = if (total == 0) emptyList() else repo.entriesPage(bookId, 0, shownCount)
         usage = mounts.mountsOfBook(bookId)
         refreshSearch()
         loaded = true
     }
 
-    private suspend fun section(categoryId: Long?, name: String): WorldbookSection {
-        val total = repo.categoryEntryCount(bookId, categoryId)
-        val want = shown[categoryId ?: NONE] ?: WorldbookRepository.PAGE_SIZE
-        val rows = if (total == 0) emptyList() else repo.entriesOfCategoryPage(bookId, categoryId, 0, want)
-        return WorldbookSection(categoryId, name, total, rows)
-    }
-
-    fun showMore(categoryId: Long?) {
-        val key = categoryId ?: NONE
-        shown[key] = (shown[key] ?: WorldbookRepository.PAGE_SIZE) + WorldbookRepository.PAGE_SIZE
+    fun showMore() {
+        shownCount += WorldbookRepository.PAGE_SIZE
         reload()
     }
 
@@ -140,42 +119,9 @@ class WorldbookDetailState(
         }
     }
 
-    fun moveEntry(id: Long, categoryId: Long?, newIndex: Int) {
+    fun moveEntry(id: Long, newIndex: Int) {
         scope.launch {
-            repo.moveEntry(id, categoryId, newIndex)
-            afterChange()
-        }
-    }
-
-    // ---------- 分类 ----------
-
-    fun addCategory(name: String) {
-        scope.launch {
-            val id = repo.addCategory(bookId, name)
-            say(if (id != null) "已新建" else "新建失败")
-            afterChange()
-        }
-    }
-
-    fun renameCategory(id: Long, name: String) {
-        scope.launch {
-            val ok = repo.renameCategory(id, name)
-            say(if (ok) "已改名" else "改名失败")
-            afterChange()
-        }
-    }
-
-    fun moveCategory(id: Long, newIndex: Int) {
-        scope.launch {
-            repo.moveCategory(id, newIndex)
-            afterChange()
-        }
-    }
-
-    fun deleteCategory(id: Long, moveToCategoryId: Long?, deleteEntries: Boolean) {
-        scope.launch {
-            repo.deleteCategory(id, moveToCategoryId, deleteEntries)
-            say("已删除")
+            repo.moveEntry(id, null, newIndex)
             afterChange()
         }
     }
@@ -196,9 +142,5 @@ class WorldbookDetailState(
             WorldbookRevision.bump()
             missing = true
         }
-    }
-
-    companion object {
-        private const val NONE = -1L
     }
 }
