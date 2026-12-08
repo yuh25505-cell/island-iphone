@@ -40,12 +40,12 @@ import com.island.phone.data.db.worldbook.WorldbookIdList
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
 
-private val ENTRY_ROW = 64.dp
+private val ENTRY_ROW = 68.dp
 private val USAGE_ROW = 64.dp
 private val SIDE = 20.dp
 private val INNER = 14.dp
 
-// 条目是圆角卡片里的列表，不显示条目分类名；使用情况是平铺列表
+// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签加正文开头；没有条目分类。使用情况是平铺列表
 
 // ---------- 条目 ----------
 
@@ -84,41 +84,38 @@ fun EntriesView(
     } else if (state.totalEntries == 0) {
         if (state.loaded) WorldbookEmptyState(buttonText = "新建条目", onClick = onNew)
     } else {
-        state.sections.filter { it.total > 0 }.forEach { section ->
-            val more = section.total > section.entries.size
-            ReorderColumn(
-                items = section.entries,
-                keyOf = { it.id },
-                rowHeight = ENTRY_ROW,
-                onMove = { id, index -> state.moveEntry(id, section.categoryId, index) },
-                modifier = card,
-            ) { entry, index, handle ->
-                EntryRow(
-                    entry = entry,
-                    names = names,
-                    handle = handle,
-                    last = index == section.entries.lastIndex,
-                    onToggle = { on -> state.toggleEntry(entry, on) },
-                    onTap = { onEdit(entry) },
+        val more = state.totalEntries > state.entries.size
+        ReorderColumn(
+            items = state.entries,
+            keyOf = { it.id },
+            rowHeight = ENTRY_ROW,
+            onMove = { id, index -> state.moveEntry(id, index) },
+            modifier = card,
+        ) { entry, index, handle ->
+            EntryRow(
+                entry = entry,
+                names = names,
+                handle = handle,
+                last = index == state.entries.lastIndex,
+                onToggle = { on -> state.toggleEntry(entry, on) },
+                onTap = { onEdit(entry) },
+            )
+        }
+        if (more) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        state.showMore()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = "显示更多（还有 ${state.totalEntries - state.entries.size} 条）",
+                    style = TextStyle(color = colors.accent, fontSize = 17.sp),
                 )
             }
-            if (more) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            state.showMore(section.categoryId)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        text = "显示更多（还有 ${section.total - section.entries.size} 条）",
-                        style = TextStyle(color = colors.accent, fontSize = 17.sp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
         }
     }
     Spacer(Modifier.height(80.dp))
@@ -138,6 +135,10 @@ private fun scopeLabel(entry: WorldbookEntryEntity, names: Map<Long, String>): S
     else -> "全局"
 }
 
+// 正文的第一行有字的内容，列表里当预览
+private fun previewOf(entry: WorldbookEntryEntity): String =
+    entry.body.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+
 @Composable
 private fun EntryRow(
     entry: WorldbookEntryEntity,
@@ -155,6 +156,7 @@ private fun EntryRow(
         else -> colors.gray
     }
     val lead = if (handle != null) 44.dp else INNER
+    val preview = previewOf(entry)
     Box(
         Modifier
             .fillMaxSize()
@@ -179,16 +181,26 @@ private fun EntryRow(
                         fontSize = 17.sp,
                     ),
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(5.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WorldbookTag(scopeLabel(entry, names), scopeColor)
                     if (entry.triggerMode == WorldbookTrigger.KEYWORD) {
                         Spacer(Modifier.width(6.dp))
                         WorldbookTag("关键词", colors.orange)
                     }
+                    if (preview.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            text = preview,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                            style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             IosSwitch(checked = entry.enabled, onChange = onToggle)
             Spacer(Modifier.width(INNER))
         }
