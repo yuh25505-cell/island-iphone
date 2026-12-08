@@ -1,17 +1,13 @@
 package com.island.phone.app.preset
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,34 +16,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,14 +36,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
-import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.ui.control.IosNavBackArrow
 import com.island.phone.ui.control.IosNavEdge
 
 // 预设 App 页面内容两边的留白。内容、大标题贴着这条线；导航栏里的返回箭头和右上角按钮用统一的 IosNavEdge，左右对称
 val PresetEdge = 16.dp
 
-// 预设 App 自己的页面外壳，参照苹果「快捷指令」：浅灰底（夜间纯黑），大标题靠左，右上角是蓝色圆底的「＋」。
+// 预设 App 自己的页面外壳：浅灰底（夜间纯黑），大标题靠左，右上角是蓝色圆底的「＋」。
 // 往上滑，大标题缩成导航栏中间的小标题。onBack 为空就没有返回键（靠系统自带的侧滑返回）
 @Composable
 fun PresetPage(
@@ -165,169 +145,4 @@ fun PresetSectionTitle(text: String) {
         modifier = Modifier.padding(start = PresetEdge, end = PresetEdge, top = 8.dp, bottom = 10.dp),
         style = TextStyle(color = IslandTheme.colors.label, fontSize = 20.sp, fontWeight = FontWeight.Bold),
     )
-}
-
-@Composable
-private fun sceneColor(scene: String): Color {
-    val c = IslandTheme.colors
-    return when (scene) {
-        PresetScene.CHAT -> c.green
-        PresetScene.MEET -> c.pink
-        PresetScene.MEMORY_SUMMARY -> c.orange
-        else -> c.indigo
-    }
-}
-
-// 一套预设的方块（参照快捷指令）：场景色渐变底，左上角场景图标，右上角「⋯」，左下角名称，名称下面是条目数。
-// 点一下进详情，长按或点「⋯」出操作表
-@Composable
-fun PresetTile(
-    data: PresetCardData,
-    onTap: () -> Unit,
-    onMenu: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val profile = data.profile
-    val color = sceneColor(profile.scene)
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = tween(120),
-        label = "presetTile",
-    )
-    val tapNow by rememberUpdatedState(onTap)
-    val menuNow by rememberUpdatedState(onMenu)
-    val shape = RoundedCornerShape(14.dp)
-
-    Box(
-        modifier
-            .height(104.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.82f))))
-            .pointerInput(profile.id) {
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        tryAwaitRelease()
-                        pressed = false
-                    },
-                    onTap = { tapNow() },
-                    onLongPress = { menuNow() },
-                )
-            },
-    ) {
-        Column(Modifier.fillMaxSize().padding(start = 14.dp, top = 10.dp, bottom = 12.dp, end = 2.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(24.dp)) { drawSceneGlyph(profile.scene) }
-                Spacer(Modifier.weight(1f))
-                PresetTileDots(onClick = onMenu)
-            }
-            Spacer(Modifier.weight(1f))
-            BasicText(
-                text = profile.name,
-                modifier = Modifier.padding(end = 12.dp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText(
-                    text = "${data.itemCount} 个条目",
-                    maxLines = 1,
-                    style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp),
-                )
-                if (profile.inUse) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White.copy(alpha = 0.28f))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    ) {
-                        BasicText(
-                            text = "使用中",
-                            maxLines = 1,
-                            style = TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PresetTileDots(onClick: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    Box(
-        Modifier
-            .size(36.dp)
-            .alpha(if (pressed) 0.5f else 1f)
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(width = 16.dp, height = 4.dp)) {
-            val r = 1.6.dp.toPx()
-            drawCircle(Color.White, r, Offset(r, size.height / 2f))
-            drawCircle(Color.White, r, Offset(size.width / 2f, size.height / 2f))
-            drawCircle(Color.White, r, Offset(size.width - r, size.height / 2f))
-        }
-    }
-}
-
-// 四个场景各画一个白色线条图标：聊天是气泡，相遇是两个相叠的圆，总结是三条横线，栖迟是月牙
-private fun DrawScope.drawSceneGlyph(scene: String) {
-    val w = size.width
-    val h = size.height
-    val line = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    when (scene) {
-        PresetScene.CHAT -> {
-            drawRoundRect(
-                color = Color.White,
-                topLeft = Offset(w * 0.08f, h * 0.14f),
-                size = Size(w * 0.84f, h * 0.58f),
-                cornerRadius = CornerRadius(w * 0.22f),
-                style = line,
-            )
-            val tail = Path().apply {
-                moveTo(w * 0.3f, h * 0.72f)
-                lineTo(w * 0.24f, h * 0.9f)
-                lineTo(w * 0.46f, h * 0.72f)
-            }
-            drawPath(tail, Color.White, style = line)
-        }
-        PresetScene.MEET -> {
-            drawCircle(Color.White, w * 0.27f, Offset(w * 0.36f, h * 0.5f), style = line)
-            drawCircle(Color.White, w * 0.27f, Offset(w * 0.64f, h * 0.5f), style = line)
-        }
-        PresetScene.MEMORY_SUMMARY -> {
-            listOf(0.26f, 0.5f, 0.74f).forEachIndexed { i, y ->
-                val end = if (i == 2) 0.6f else 0.88f
-                drawLine(Color.White, Offset(w * 0.12f, h * y), Offset(w * end, h * y), 1.8.dp.toPx(), StrokeCap.Round)
-            }
-        }
-        else -> {
-            drawArc(
-                color = Color.White,
-                startAngle = 50f,
-                sweepAngle = 260f,
-                useCenter = false,
-                topLeft = Offset(w * 0.1f, h * 0.12f),
-                size = Size(w * 0.72f, h * 0.76f),
-                style = line,
-            )
-            drawCircle(Color.White, w * 0.07f, Offset(w * 0.8f, h * 0.24f))
-        }
-    }
 }
