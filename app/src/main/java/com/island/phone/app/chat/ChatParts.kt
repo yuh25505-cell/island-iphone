@@ -9,7 +9,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,10 +36,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -51,6 +48,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
+import com.island.phone.ui.control.IosNavBackArrow
+import com.island.phone.ui.control.IosNavEdge
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -121,7 +120,8 @@ fun ChatPage(
                 )
             }
             if (backText != null) {
-                ChatBackButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
+                // 返回箭头用全 App 统一的那一个，箭头尖离屏幕左边 IosNavEdge，和右上角按钮离右边的距离一样
+                IosNavBackArrow(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
             }
             if (trailing != null) {
                 Box(Modifier.align(Alignment.CenterEnd)) { trailing() }
@@ -130,36 +130,7 @@ fun ChatPage(
     }
 }
 
-// 返回键：只有一个箭头，箭头尖离屏幕左边 16dp，和右上角按钮离右边的距离一样，两边对称；点击范围往右多留一点，好点
-@Composable
-private fun ChatBackButton(onClick: () -> Unit, modifier: Modifier) {
-    val colors = IslandTheme.colors
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    Row(
-        modifier
-            .height(44.dp)
-            .alpha(if (pressed) 0.4f else 1f)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(start = 16.dp, end = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
-            val path = Path().apply {
-                moveTo(size.width * 0.9f, size.height * 0.05f)
-                lineTo(size.width * 0.1f, size.height * 0.5f)
-                lineTo(size.width * 0.9f, size.height * 0.95f)
-            }
-            drawPath(
-                path = path,
-                color = colors.accent,
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
-    }
-}
-
-// 导航栏右上角的文字按钮（保存、编辑）；不可用时变灰
+// 导航栏右上角的文字按钮（保存、编辑）；不可用时变灰。文字的右边缘离屏幕右边 IosNavEdge，和左边的返回箭头对称
 @Composable
 fun ChatNavText(text: String, enabled: Boolean = true, bold: Boolean = false, onClick: () -> Unit) {
     val colors = IslandTheme.colors
@@ -170,7 +141,7 @@ fun ChatNavText(text: String, enabled: Boolean = true, bold: Boolean = false, on
             .height(44.dp)
             .alpha(if (!enabled) 0.4f else if (pressed) 0.4f else 1f)
             .clickable(enabled = enabled, interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(start = 16.dp, end = IosNavEdge),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
@@ -184,7 +155,7 @@ fun ChatNavText(text: String, enabled: Boolean = true, bold: Boolean = false, on
     }
 }
 
-// 右上角的「＋」：触摸框宽 52dp、图标宽 20dp，图标右边缘离屏幕右边正好 16dp
+// 右上角的「＋」：触摸框宽 52dp、图标宽 20dp，图标右边缘离屏幕右边正好 IosNavEdge
 @Composable
 fun ChatPlusButton(onClick: () -> Unit) {
     val color = IslandTheme.colors.accent
@@ -192,6 +163,7 @@ fun ChatPlusButton(onClick: () -> Unit) {
     val pressed by source.collectIsPressedAsState()
     Box(
         Modifier
+            .padding(end = IosNavEdge - 16.dp)
             .size(width = 52.dp, height = 44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
