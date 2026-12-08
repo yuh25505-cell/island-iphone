@@ -111,7 +111,6 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
                     onTap = { item ->
                         editing = item
                         editOn = true
-                        state.loadHistory(item.id)
                     },
                     onMove = { itemId, newIndex -> state.moveShown(itemId, newIndex) },
                     onAdd = { addOn = true },
@@ -253,7 +252,6 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
         PresetItemEditDialog(
             visible = editOn,
             item = editing,
-            history = state.history,
             onSave = { edit ->
                 editOn = false
                 editing?.let { state.saveItem(it.id, edit) }
@@ -261,10 +259,6 @@ fun PresetDetailScreen(id: Long, onBack: () -> Unit) {
             onRestoreDefault = {
                 editOn = false
                 editing?.let { state.restoreItemDefault(it.id) }
-            },
-            onRestoreVersion = { versionId ->
-                editOn = false
-                editing?.let { state.restoreVersion(it.id, versionId) }
             },
             onDelete = {
                 editOn = false
