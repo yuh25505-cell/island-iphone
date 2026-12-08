@@ -55,8 +55,8 @@ object MemorySummaryPresetOfficial {
             character,
             user,
             chat,
-            meet.copy(item = meet.item.copy(body = SUMMARY_MEET_TEXT, defaultBody = SUMMARY_MEET_TEXT), history = emptyList()),
-            dream.copy(item = dream.item.copy(body = SUMMARY_DREAM_TEXT, defaultBody = SUMMARY_DREAM_TEXT), history = emptyList()),
+            meet.copy(item = meet.item.copy(body = SUMMARY_MEET_TEXT, defaultBody = SUMMARY_MEET_TEXT)),
+            dream.copy(item = dream.item.copy(body = SUMMARY_DREAM_TEXT, defaultBody = SUMMARY_DREAM_TEXT)),
         ).mapIndexed { index, itemSeed ->
             itemSeed.copy(item = itemSeed.item.copy(sortOrder = (index + 1).toLong() * PresetLimits.SORT_GAP))
         }
