@@ -3,7 +3,10 @@ package com.island.phone.app.worldbook
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -41,9 +45,11 @@ import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.worldbook.WorldbookTransfer
+import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
 import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.IosAlertDialog
+import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
 import com.island.phone.ui.dialog.IosMenu
@@ -51,9 +57,10 @@ import com.island.phone.ui.dialog.IosToast
 import com.island.phone.ui.dialog.MenuGlyph
 import com.island.phone.ui.dialog.MenuItem
 import com.island.phone.ui.dialog.SheetAction
+import kotlinx.coroutines.launch
 
-// 世界书 App 的首页：大标题、搜索框、一行一本书的列表。
-// 点一行进详情；长按或点「⋯」出操作表：开启或关闭、改名、复制、导出、删除。
+// 世界书 App 的首页：大标题、搜索框、分类胶囊、一行一本书的列表。分类是给整本书分的。
+// 点一行进详情；长按或点「⋯」出操作表：开启或关闭、分类、改名、复制、导出、删除。
 // 右上角「⋯」菜单：新建、导入。新建和改名是居中的输入弹窗，删除是居中的确认弹窗
 @Composable
 fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
@@ -64,10 +71,13 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val revision = WorldbookRevision.value.intValue
 
     var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf<String?>(null) }
     var topMenu by remember { mutableStateOf(false) }
     var newDialog by remember { mutableStateOf(false) }
     var menuTarget by remember { mutableStateOf<WorldbookCardData?>(null) }
     var sheetVisible by remember { mutableStateOf(false) }
+    var categoryPicking by remember { mutableStateOf(false) }
+    var categoryDialog by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -86,6 +96,18 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
 
     val target = menuTarget
     val targetName = target?.book?.name.orEmpty()
+    val categories = state.cards.map { it.book.category }.filter { it.isNotEmpty() }.distinct().sorted()
+    val activeFilter = filter?.takeIf { it in categories }
+
+    val assign: (String) -> Unit = { name ->
+        val id = target?.book?.id
+        if (id != null) {
+            scope.launch {
+                app.database.worldbookShelfDao().setCategory(id, name)
+                WorldbookRevision.bump()
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         WorldbookPage(
@@ -99,7 +121,22 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             } else if (state.loaded) {
                 WorldbookSearchField(query) { query = it }
                 Spacer(Modifier.height(8.dp))
+                if (categories.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WorldbookChip("全部", activeFilter == null) { filter = null }
+                        categories.forEach { name ->
+                            WorldbookChip(name, activeFilter == name) { filter = name }
+                        }
+                    }
+                }
                 state.cards
+                    .filter { activeFilter == null || it.book.category == activeFilter }
                     .filter { it.book.name.contains(query.trim(), ignoreCase = true) }
                     .forEach { data ->
                         key(data.book.id) {
@@ -147,6 +184,10 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     sheetVisible = false
                     target?.let { state.setEnabled(it.book.id, !it.book.enabled) }
                 },
+                SheetAction("分类") {
+                    sheetVisible = false
+                    categoryPicking = true
+                },
                 SheetAction("改名") {
                     sheetVisible = false
                     renameDialog = true
@@ -170,6 +211,38 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             ),
             cancelText = "取消",
             onDismiss = { sheetVisible = false },
+        )
+
+        val current = target?.book?.category.orEmpty()
+        IosChoiceDialog(
+            visible = categoryPicking,
+            title = "分类",
+            items = (listOf("") + categories).map { name ->
+                ChoiceItem(name.ifEmpty { "未分类" }, selected = name == current) {
+                    categoryPicking = false
+                    assign(name)
+                }
+            } + ChoiceItem("新建分类", selected = false) {
+                categoryPicking = false
+                categoryDialog = true
+            },
+            cancelText = "取消",
+            onDismiss = { categoryPicking = false },
+        )
+
+        IosFormDialog(
+            visible = categoryDialog,
+            title = "新建分类",
+            fields = listOf(FormField(label = "名称", maxLength = 12)),
+            values = listOf(""),
+            saveText = "保存",
+            cancelText = "取消",
+            onSave = { v ->
+                val text = v.firstOrNull().orEmpty().trim()
+                categoryDialog = false
+                if (text.isNotEmpty()) assign(text)
+            },
+            onDismiss = { categoryDialog = false },
         )
 
         IosFormDialog(
@@ -225,6 +298,26 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
         )
 
         IosToast(visible = state.toastOn, text = state.toastText, onDismiss = { state.toastOn = false })
+    }
+}
+
+@Composable
+private fun WorldbookChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = IslandTheme.colors
+    Box(
+        Modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) colors.accent else colors.fill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = text,
+            maxLines = 1,
+            style = TextStyle(color = if (selected) Color.White else colors.label, fontSize = 15.sp),
+        )
     }
 }
 
