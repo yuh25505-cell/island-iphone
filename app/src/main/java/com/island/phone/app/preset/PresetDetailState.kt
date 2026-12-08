@@ -12,7 +12,6 @@ import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.preset.MountOwner
 import com.island.phone.data.db.preset.PresetItemEntity
-import com.island.phone.data.db.preset.PresetItemVersionEntity
 import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.preset.PresetItemDraft
@@ -80,9 +79,6 @@ class PresetDetailState(
     var build by mutableStateOf<PromptBuild?>(null)
         private set
     var building by mutableStateOf(false)
-        private set
-
-    var history by mutableStateOf<List<PresetItemVersionEntity>>(emptyList())
         private set
 
     var toastText by mutableStateOf("")
@@ -312,23 +308,11 @@ class PresetDetailState(
         }
     }
 
-    fun restoreVersion(itemId: Long, versionId: Long) {
-        scope.launch {
-            val ok = repo.history.restore(itemId, versionId)
-            say(if (ok) "已恢复" else "恢复失败")
-            changed()
-        }
-    }
-
     fun deleteItem(itemId: Long) {
         scope.launch {
             val ok = repo.deleteItem(itemId)
             say(if (ok) "已删除" else "官方条目不能删除")
             changed()
         }
-    }
-
-    fun loadHistory(itemId: Long) {
-        scope.launch { history = repo.history.list(itemId) }
     }
 }

@@ -7,7 +7,7 @@ import com.island.phone.data.db.preset.MountOwner
 // 把备份里的预设和世界书挂载合并进现有数据。
 // 规则：
 // 1. 同一套预设 = 场景、名字、是否官方都一样。
-// 2. 同一套里同一个条目（稳定编号相同）：你改过正文的永远不被覆盖；现有的没改过、备份里改过，才采用备份的正文（现有正文先存进历史）。
+// 2. 同一套里同一个条目（稳定编号相同）：你改过正文的永远不被覆盖；现有的没改过、备份里改过，才采用备份的正文。
 // 3. 现有没有的条目、没有的预设整套加进来；同一场景已经有使用中的预设时，新加的不抢「使用中」。
 // 4. 挂载按「场景、对象、位置、世界书」去重，现有的优先。备份里的世界书编号要先换成现有的新编号（worldbookIdMap，
 //    来自 BackupWorldbookMerger）；换不到的（备份里没有这本书）、指向现在已经不存在的角色或人设的挂载，都不加进来。
@@ -94,24 +94,13 @@ internal object BackupPresetMerger {
                 if (backupBody == current.second) continue
                 val backupEdited = backupBody != items.str("defaultBody")
                 val mainEdited = current.second != current.third
-                if (backupEdited && !mainEdited) adoptBody(db, current.first, current.second, backupBody)
+                if (backupEdited && !mainEdited) adoptBody(db, current.first, backupBody)
             }
         }
     }
 
-    // 采用备份的正文：现有正文先存进历史（只留最近 5 个），条目版本加一
-    private fun adoptBody(db: SupportSQLiteDatabase, itemId: Long, oldBody: String, newBody: String) {
-        val versionNo = db.query("SELECT version FROM preset_items WHERE id = ?", arrayOf<Any>(itemId))
-            .use { if (it.moveToFirst()) it.getInt(0) else 1 }
-        db.execSQL(
-            "INSERT INTO preset_item_versions (itemId, versionNo, body, savedAt) VALUES (?, ?, ?, ?)",
-            arrayOf<Any>(itemId, versionNo, oldBody, System.currentTimeMillis()),
-        )
-        db.execSQL(
-            "DELETE FROM preset_item_versions WHERE itemId = ? AND id NOT IN " +
-                "(SELECT id FROM preset_item_versions WHERE itemId = ? ORDER BY id DESC LIMIT 5)",
-            arrayOf<Any>(itemId, itemId),
-        )
+    // 采用备份的正文，条目版本加一
+    private fun adoptBody(db: SupportSQLiteDatabase, itemId: Long, newBody: String) {
         db.execSQL(
             "UPDATE preset_items SET body = ?, version = version + 1 WHERE id = ?",
             arrayOf<Any>(newBody, itemId),
@@ -119,19 +108,8 @@ internal object BackupPresetMerger {
     }
 
     private fun copyItem(db: SupportSQLiteDatabase, c: Cursor, newPresetId: Long) {
-        val oldItemId = c.long("id")
         val values = c.toValues(skip = setOf("id"))
         values.put("presetId", newPresetId)
-        val newItemId = db.insertOrThrow("preset_items", values)
-        db.query(
-            "SELECT * FROM backup.preset_item_versions WHERE itemId = ? ORDER BY id",
-            arrayOf<Any>(oldItemId),
-        ).use { versions ->
-            while (versions.moveToNext()) {
-                val v = versions.toValues(skip = setOf("id"))
-                v.put("itemId", newItemId)
-                db.insertOrThrow("preset_item_versions", v)
-            }
-        }
+        db.insertOrThrow("preset_items", values)
     }
 }
