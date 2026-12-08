@@ -37,7 +37,8 @@ data class WorldbookCategoryEntity(
 // categoryId 为空表示没分类（排在所有分类的后面）。
 // scope 见 WorldbookScope：全局、指定角色、指定群聊；指定角色或群聊时，bindIds 是编号列表（文字形式的数组，比如 [1,12]）。
 // triggerMode 见 WorldbookTrigger：常驻、关键词；关键词触发时 keywords 是关键词列表（文字形式的数组）。
-// sortOrder 只在同一个分类里比大小。
+// sortOrder 只在同一个分类里比大小，是列表里拖动排的位置。
+// injectOrder 是注入数字：读取时数字越大越先读，越小越后读，一样大的按列表里的顺序。默认 100
 @Entity(
     tableName = "worldbook_entries",
     indices = [
@@ -59,6 +60,7 @@ data class WorldbookEntryEntity(
     val keywords: String = "[]",
     val createdAt: Long,
     val updatedAt: Long,
+    @ColumnInfo(defaultValue = "100") val injectOrder: Int = WorldbookInject.DEFAULT,
 )
 
 // 条目给谁看。数字存进数据库，不能改顺序，以后只能往后加
@@ -72,6 +74,15 @@ object WorldbookScope {
 object WorldbookTrigger {
     const val ALWAYS = 0
     const val KEYWORD = 1
+}
+
+// 注入数字的默认值和范围。数字越大越先读
+object WorldbookInject {
+    const val DEFAULT = 100
+    const val MIN = 0
+    const val MAX = 9999
+
+    fun clamp(value: Int): Int = value.coerceIn(MIN, MAX)
 }
 
 // 只查编号和排序值，拖动时用，不把正文读出来
