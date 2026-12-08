@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -76,7 +82,9 @@ private val VARIABLES: List<Pair<String, String>> = buildList {
 // 正文框最高 240dp，再长就在框里面上下滚动，不会把整张卡片撑得很长
 private val BODY_MAX_HEIGHT = 240.dp
 
-// 条目编辑弹窗（屏幕居中）：显示名、发给模型的标题、正文，加插入变量、恢复该条默认、历史、删除。
+// 条目编辑弹窗（屏幕居中的大卡片，参照苹果「备忘录」的编辑页）：
+// 顶上一条固定的「取消」「编辑条目」「完成」，下面可以上下滑：显示名和标题一组；正文框，正文上面右边是「插入变量」；
+// 「历史」「恢复该条默认」一组；最下面是红色的「删除条目」。
 // 世界书位置条目没有正文，只能改显示名和标题；读取类条目的正文就是「使用说明」，读到的内容由读取流程给，不在这里改
 @Composable
 fun PresetItemEditDialog(
@@ -114,6 +122,12 @@ fun PresetItemEditDialog(
         focus.clearFocus()
         onDismiss()
     }
+    val save: () -> Unit = {
+        focus.clearFocus()
+        if (item != null && name.isNotBlank()) {
+            onSave(PresetItemEdit(name, title, if (showBody) body.text else item.body))
+        }
+    }
     BackHandler(enabled = visible, onBack = dismiss)
 
     Box(Modifier.fillMaxSize()) {
@@ -144,83 +158,105 @@ fun PresetItemEditDialog(
                         .heightIn(max = maxCard)
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.secondaryBackground)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                        .verticalScroll(rememberScrollState()),
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
                 ) {
-                    Box(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
-                        BasicText(
-                            text = "编辑条目",
-                            style = TextStyle(
-                                color = colors.label,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                            ),
-                        )
-                    }
-                    Column(
-                        Modifier
-                            .padding(horizontal = 16.dp)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.tertiaryBackground),
+                    Row(
+                        Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        EditLine("显示名", name, { name = it.replace("\n", "").take(40) }, name.isBlank())
-                        Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
-                        EditLine("标题", title, { title = it.replace("\n", "").take(60) }, false)
+                        HeaderText("取消", false, true, dismiss)
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            BasicText(
+                                text = "编辑条目",
+                                maxLines = 1,
+                                style = TextStyle(
+                                    color = colors.label,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                ),
+                            )
+                        }
+                        HeaderText("完成", true, name.isNotBlank(), save)
                     }
-                    if (showBody) {
-                        Spacer(Modifier.height(12.dp))
-                        BasicText(
-                            text = bodyLabel,
-                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 2.dp),
-                            style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Box(
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        Column(
                             Modifier
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(colors.tertiaryBackground)
-                                .heightIn(min = 140.dp, max = BODY_MAX_HEIGHT)
-                                .verticalScroll(rememberScrollState()),
+                                .background(colors.tertiaryBackground),
                         ) {
-                            BasicTextField(
-                                value = body,
-                                onValueChange = { body = it.copy(text = it.text.take(30000)) },
-                                textStyle = TextStyle(color = colors.label, fontSize = 16.sp, lineHeight = 22.sp),
-                                cursorBrush = SolidColor(colors.accent),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp).padding(12.dp),
-                            )
+                            EditLine("显示名", name, { name = it.replace("\n", "").take(40) }, name.isBlank())
+                            Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+                            EditLine("标题", title, { title = it.replace("\n", "").take(60) }, false)
                         }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    EditDivider()
-                    EditButton("保存", colors.accent, bold = true, enabled = name.isNotBlank()) {
-                        focus.clearFocus()
-                        if (item != null) {
-                            onSave(PresetItemEdit(name, title, if (showBody) body.text else item.body))
+                        if (showBody) {
+                            Spacer(Modifier.height(16.dp))
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicText(
+                                    text = bodyLabel,
+                                    modifier = Modifier.weight(1f),
+                                    style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
+                                )
+                                BasicText(
+                                    text = "插入变量",
+                                    modifier = Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { varPick = true },
+                                    style = TextStyle(color = colors.accent, fontSize = 15.sp),
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.tertiaryBackground)
+                                    .heightIn(min = 140.dp, max = BODY_MAX_HEIGHT)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                BasicTextField(
+                                    value = body,
+                                    onValueChange = { body = it.copy(text = it.text.take(30000)) },
+                                    textStyle = TextStyle(color = colors.label, fontSize = 16.sp, lineHeight = 22.sp),
+                                    cursorBrush = SolidColor(colors.accent),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 116.dp).padding(12.dp),
+                                )
+                            }
                         }
+                        if (showBody) {
+                            Spacer(Modifier.height(16.dp))
+                            Column(
+                                Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.tertiaryBackground),
+                            ) {
+                                ActionRow("历史", colors.label, canRestore) { historyPick = true }
+                                if (canRestore) ActionRow("恢复该条默认", colors.label, false) { confirmDefault = true }
+                            }
+                        }
+                        if (item?.deletable == true) {
+                            Spacer(Modifier.height(16.dp))
+                            Column(
+                                Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.tertiaryBackground),
+                            ) {
+                                DeleteRow { confirmDelete = true }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
                     }
-                    if (showBody) {
-                        EditDivider()
-                        EditButton("插入变量", colors.accent) { varPick = true }
-                    }
-                    if (canRestore) {
-                        EditDivider()
-                        EditButton("恢复该条默认", colors.accent) { confirmDefault = true }
-                    }
-                    if (showBody) {
-                        EditDivider()
-                        EditButton("历史", colors.accent) { historyPick = true }
-                    }
-                    if (item?.deletable == true) {
-                        EditDivider()
-                        EditButton("删除", colors.red) { confirmDelete = true }
-                    }
-                    EditDivider()
-                    EditButton("取消", colors.accent, onClick = dismiss)
                 }
             }
         }
@@ -289,6 +325,32 @@ fun PresetItemEditDialog(
     }
 }
 
+// 卡片顶上左右两个蓝色文字按钮：取消、完成（完成加粗，显示名空着时变淡不能点）
+@Composable
+private fun HeaderText(text: String, bold: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = IslandTheme.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier
+            .height(50.dp)
+            .padding(horizontal = 12.dp)
+            .alpha(if (!enabled) 0.4f else if (pressed) 0.5f else 1f)
+            .clickable(enabled = enabled, interactionSource = source, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = text,
+            maxLines = 1,
+            style = TextStyle(
+                color = colors.accent,
+                fontSize = 17.sp,
+                fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        )
+    }
+}
+
 @Composable
 private fun EditLine(label: String, value: String, onChange: (String) -> Unit, error: Boolean) {
     val colors = IslandTheme.colors
@@ -313,19 +375,47 @@ private fun EditLine(label: String, value: String, onChange: (String) -> Unit, e
     }
 }
 
+// 一行点击项：左边文字、右边箭头，divider 为真时下面画一条细线
 @Composable
-private fun EditDivider() {
-    Box(Modifier.fillMaxWidth().height(0.5.dp).background(IslandTheme.colors.separator))
+private fun ActionRow(text: String, color: Color, divider: Boolean, onClick: () -> Unit) {
+    val colors = IslandTheme.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val chevron = colors.tertiaryLabel
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(if (pressed) colors.fill else Color.Transparent)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+    ) {
+        Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(text = text, modifier = Modifier.weight(1f), maxLines = 1, style = TextStyle(color = color, fontSize = 17.sp))
+            Canvas(Modifier.size(width = 8.dp, height = 13.dp)) {
+                val w = 2.dp.toPx()
+                val p = Path().apply {
+                    moveTo(w / 2f, w / 2f)
+                    lineTo(size.width - w / 2f, size.height / 2f)
+                    lineTo(w / 2f, size.height - w / 2f)
+                }
+                drawPath(p, chevron, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+        if (divider) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp)
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(colors.separator),
+            )
+        }
+    }
 }
 
 @Composable
-private fun EditButton(
-    text: String,
-    color: Color,
-    bold: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
+private fun DeleteRow(onClick: () -> Unit) {
     val colors = IslandTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -333,18 +423,10 @@ private fun EditButton(
         Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .background(if (pressed && enabled) colors.fill else Color.Transparent)
-            .clickable(enabled = enabled, interactionSource = source, indication = null, onClick = onClick),
+            .background(if (pressed) colors.fill else Color.Transparent)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text = text,
-            style = TextStyle(
-                color = color,
-                fontSize = 17.sp,
-                fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-        )
+        BasicText(text = "删除条目", style = TextStyle(color = colors.red, fontSize = 17.sp))
     }
 }

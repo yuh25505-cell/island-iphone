@@ -1,5 +1,6 @@
 package com.island.phone.app.preset
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,8 +34,9 @@ import androidx.compose.ui.unit.sp
 import com.island.phone.ai.prompt.PromptSegment
 import com.island.phone.core.theme.IslandTheme
 
-// 预览视图：顶上三个选择（测试角色、用户人设、场景和任务），下面是真实拼出来的整段文字，按条目分色，
-// 每段左上角标条目名，最上面一行是总字数。选择用的弹窗在页面最外层，这里只管点击
+// 预览视图（参照苹果「备忘录」）：顶上一组三个选择（测试角色、用户人设、场景和任务，右边带箭头），
+// 下面是真实拼出来的整段文字，排在一张白色圆角纸上，一段一条细线隔开，每段左上角是条目名（蓝色，最后补充的一段是灰色），
+// 最上面一行是总字数。没有彩色分段。选择用的弹窗在页面最外层，这里只管点击
 @Composable
 fun PresetPreviewView(
     state: PresetDetailState,
@@ -40,8 +47,6 @@ fun PresetPreviewView(
 ) {
     val colors = IslandTheme.colors
     val build = state.build
-    val palette = listOf(colors.accent, colors.green, colors.orange, colors.purple, colors.teal, colors.pink, colors.indigo)
-    val tint = if (colors.isDark) 0.22f else 0.12f
 
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(8.dp))
@@ -49,14 +54,14 @@ fun PresetPreviewView(
             Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(colors.groupedCard),
         ) {
             PickRow("测试角色", state.charLabel, true, onPickChar)
             PickRow("用户人设", state.personaLabel, true, onPickPersona)
             PickRow("场景和任务", state.taskLabel, false, onPickTask)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
         BasicText(
             text = when {
                 build == null && state.building -> "正在拼装"
@@ -67,30 +72,42 @@ fun PresetPreviewView(
             style = TextStyle(color = colors.secondaryLabel, fontSize = 14.sp),
         )
         Spacer(Modifier.height(8.dp))
-        if (build != null) {
-            build.segments.forEachIndexed { index, segment ->
-                val isTail = segment.code == PromptSegment.TAIL_CODE
-                val color = if (isTail) colors.gray else palette[index % palette.size]
-                Column(
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(color.copy(alpha = tint))
-                        .padding(12.dp),
-                ) {
-                    BasicText(
-                        text = segment.name,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    BasicText(
-                        text = segment.text,
-                        style = TextStyle(color = colors.label, fontSize = 14.sp, lineHeight = 20.sp),
-                    )
+        if (build != null && build.segments.isNotEmpty()) {
+            Column(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.groupedCard),
+            ) {
+                build.segments.forEachIndexed { index, segment ->
+                    val isTail = segment.code == PromptSegment.TAIL_CODE
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        BasicText(
+                            text = segment.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                color = if (isTail) colors.secondaryLabel else colors.accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        BasicText(
+                            text = segment.text,
+                            style = TextStyle(color = colors.label, fontSize = 15.sp, lineHeight = 21.sp),
+                        )
+                    }
+                    if (index < build.segments.lastIndex) {
+                        Box(
+                            Modifier
+                                .padding(start = 16.dp)
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(colors.separator),
+                        )
+                    }
                 }
             }
         }
@@ -101,13 +118,14 @@ fun PresetPreviewView(
 @Composable
 private fun PickRow(label: String, value: String, divider: Boolean, onClick: () -> Unit) {
     val colors = IslandTheme.colors
+    val chevron = colors.tertiaryLabel
     Box(
         Modifier
             .fillMaxWidth()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicText(text = label, style = TextStyle(color = colors.label, fontSize = 17.sp))
@@ -117,8 +135,22 @@ private fun PickRow(label: String, value: String, divider: Boolean, onClick: () 
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = colors.secondaryLabel, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                style = TextStyle(
+                    color = colors.secondaryLabel,
+                    fontSize = 17.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                ),
             )
+            Spacer(Modifier.width(8.dp))
+            Canvas(Modifier.size(width = 8.dp, height = 13.dp)) {
+                val w = 2.dp.toPx()
+                val p = Path().apply {
+                    moveTo(w / 2f, w / 2f)
+                    lineTo(size.width - w / 2f, size.height / 2f)
+                    lineTo(w / 2f, size.height - w / 2f)
+                }
+                drawPath(p, chevron, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
         }
         if (divider) {
             Box(
