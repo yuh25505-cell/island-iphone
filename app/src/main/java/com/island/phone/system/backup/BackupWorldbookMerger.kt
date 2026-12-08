@@ -7,8 +7,8 @@ import com.island.phone.data.db.worldbook.WorldbookScope
 
 // 把备份里的世界书、分类、条目合并进现有数据。要在合并预设和挂载之前做，因为挂载记的是世界书编号，编号要先对上。
 // 规则：
-// 1. 同一本书 = 名字一样（不分大小写）。现有没有的整本加进来，编号重新分配；现有有的，只往里补缺的东西。
-// 2. 分类按名字认：现有有同名分类就用现有的，没有就加进来。
+// 1. 同一本书 = 名字一样（不分大小写）。现有没有的整本加进来（整本书的分类跟着带进来），编号重新分配；现有有的，只往里补缺的东西，现有那本没分类而备份里有分类时，补上备份里的分类。
+// 2. 条目分类（旧数据）按名字认：现有有同名分类就用现有的，没有就加进来；新版已经不再使用条目分类，打开那本书时会自动整理掉。
 // 3. 条目按「分类 + 标题」认：现有有同一个分类里同标题的条目，现有的优先，备份的不覆盖；没有才加进来。
 // 4. 只给某些角色看的条目：角色编号保持原样；备份里绑定的角色现在不在了，就从绑定里去掉，一个都不剩的条目加进来时是停用的，不会变成全局。
 // 5. 返回「备份里的世界书编号 → 现有的世界书编号」，合并挂载时用它换编号。
@@ -26,11 +26,24 @@ internal object BackupWorldbookMerger {
                     arrayOf<Any>(c.str("name")),
                 ).use { if (it.moveToFirst()) it.getLong(0) else null }
                 val targetId = mainId ?: db.insertOrThrow("worldbooks", c.toValues(skip = setOf("id")))
+                if (mainId != null) fillBookCategory(db, c, mainId)
                 idMap[backupId] = targetId
                 mergeContent(db, backupId, targetId)
             }
         }
         return idMap
+    }
+
+    // 现有的书没有分类，备份里同名的书有分类，就补上；现有已经有分类的不动。老备份里没有分类这一列就跳过
+    private fun fillBookCategory(db: SupportSQLiteDatabase, backupBook: Cursor, mainId: Long) {
+        val index = backupBook.getColumnIndex("category")
+        if (index < 0) return
+        val category = backupBook.getString(index).orEmpty()
+        if (category.isEmpty()) return
+        db.execSQL(
+            "UPDATE worldbooks SET category = ? WHERE id = ? AND (category IS NULL OR category = '')",
+            arrayOf<Any>(category, mainId),
+        )
     }
 
     private fun mergeContent(db: SupportSQLiteDatabase, backupBookId: Long, mainBookId: Long) {
