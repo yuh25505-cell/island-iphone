@@ -69,9 +69,12 @@ import com.island.phone.ui.dialog.IosConfirmDialog
 
 private const val BODY_MAX = 30000
 
+// 正文框最高 240dp，再长就在框里面上下滚动，不会把整张卡片撑得很长
+private val BODY_MAX_HEIGHT = 240.dp
+
 // 条目编辑弹窗（屏幕居中的大卡片，不是底部抽屉）。entry 为空表示新建。
 // 顶上一条栏：左「取消」、中间标题、右「完成」；下面可以滚动：
-// 大标题输入、正文直接在卡片里写（可从 txt、docx 导入）、范围和触发方式用分段控件直接切、选对象用居中选项、启用开关；已有条目最下面多一个红色「删除条目」。
+// 大标题输入、正文直接在卡片里写（可从 txt、docx 导入，正文框限高，内容多了在框里滚动）、范围和触发方式用分段控件直接切、选对象用居中选项、启用开关；已有条目最下面多一个红色「删除条目」。
 // 没有条目分类，分类是给整本书分的
 @Composable
 fun WorldbookEntryEditor(
@@ -223,20 +226,27 @@ fun WorldbookEntryEditor(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(colors.tertiaryBackground),
                         ) {
-                            Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).padding(12.dp)) {
-                                if (body.isEmpty()) {
-                                    BasicText(
-                                        text = "正文",
-                                        style = TextStyle(color = colors.tertiaryLabel, fontSize = 17.sp),
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 150.dp, max = BODY_MAX_HEIGHT)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).padding(12.dp)) {
+                                    if (body.isEmpty()) {
+                                        BasicText(
+                                            text = "正文",
+                                            style = TextStyle(color = colors.tertiaryLabel, fontSize = 17.sp),
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = body,
+                                        onValueChange = { body = it.take(BODY_MAX) },
+                                        textStyle = TextStyle(color = colors.label, fontSize = 17.sp, lineHeight = 23.sp),
+                                        cursorBrush = SolidColor(colors.accent),
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
-                                BasicTextField(
-                                    value = body,
-                                    onValueChange = { body = it.take(BODY_MAX) },
-                                    textStyle = TextStyle(color = colors.label, fontSize = 17.sp, lineHeight = 23.sp),
-                                    cursorBrush = SolidColor(colors.accent),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
                             }
                             InsetDivider(0.dp)
                             LinkRow(text = "从文件导入", onClick = {
