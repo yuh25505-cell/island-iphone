@@ -80,8 +80,6 @@ class PresetRepository(
 ) {
     private val dao get() = db.presetDao()
 
-    val history: PresetHistory = PresetHistory(db, clock)
-
     // ---------- 读 ----------
 
     suspend fun profiles(): List<PresetProfileEntity> = dao.allProfiles()
@@ -117,7 +115,7 @@ class PresetRepository(
         }
     }
 
-    // 复制：只复制条目，不复制世界书挂载和历史正文；名字是「原名 副本」，重名了往后加数字
+    // 复制：只复制条目，不复制世界书挂载；名字是「原名 副本」，重名了往后加数字
     suspend fun copy(sourceId: Long): Long? {
         val source = dao.profileById(sourceId) ?: return null
         val name = freeName(source.scene, source.name + " 副本")
@@ -179,7 +177,7 @@ class PresetRepository(
         }
     }
 
-    // 改一个条目。正文改了才存历史、版本加一；世界书位置条目没有正文，只改名字和标题
+    // 改一个条目。正文改了版本加一；世界书位置条目没有正文，只改名字和标题
     suspend fun updateItem(itemId: Long, edit: PresetItemEdit): PresetItemResult {
         val name = edit.displayName.trim()
         if (name.isEmpty()) return PresetItemResult.NAME_EMPTY
@@ -188,11 +186,9 @@ class PresetRepository(
             val now = clock()
             val newBody = if (item.contentSource == PresetItemSource.WORLDBOOK_SLOT) item.body else edit.body
             val changed = item.copy(displayName = name, promptTitle = edit.promptTitle.trim())
-            if (newBody != item.body) {
-                dao.updateItemWithHistory(changed.copy(body = newBody, version = item.version + 1), item.body, now)
-            } else {
-                dao.updateItem(changed)
-            }
+            dao.updateItem(
+                if (newBody != item.body) changed.copy(body = newBody, version = item.version + 1) else changed,
+            )
             touchPreset(db, item.presetId, now)
             PresetItemResult.OK
         }
@@ -228,7 +224,7 @@ class PresetRepository(
 
     // ---------- 总结分组复制 ----------
 
-    // 「记忆总结工具」里把一组总结复制给另一组：目标组的官方总结条目换成来源组的正文（原来的正文进历史，可以撤销），
+    // 「记忆总结工具」里把一组总结复制给另一组：目标组的官方总结条目换成来源组的正文，
     // 来源组里自己新增的条目复制一份到目标组，之后两边各改各的，不再同步。来源组和目标组任何一边找不到官方条目就什么都不做，返回 false
     suspend fun copyTaskGroup(presetId: Long, fromTask: String, toTask: String): Boolean = db.withTransaction {
         if (fromTask == toTask) return@withTransaction false
@@ -238,7 +234,7 @@ class PresetRepository(
         val fromMain = from.firstOrNull { !it.deletable } ?: return@withTransaction false
         val toMain = to.firstOrNull { !it.deletable } ?: return@withTransaction false
         val now = clock()
-        writeBody(toMain, fromMain.body, now)
+        writeBody(toMain, fromMain.body)
         var sort = all.maxOfOrNull { it.sortOrder } ?: 0L
         val limit = JSONArray().put(toTask).toString()
         for (custom in from.filter { it.deletable }) {
@@ -259,19 +255,18 @@ class PresetRepository(
 
     // ---------- 恢复默认 ----------
 
-    // 恢复一个条目的默认正文，原来的正文进历史可以撤销。没有默认正文的条目（自己新增的、世界书位置条目）返回 false
+    // 恢复一个条目的默认正文。没有默认正文的条目（自己新增的、世界书位置条目）返回 false
     suspend fun restoreItemDefault(itemId: Long): Boolean = db.withTransaction {
         val item = dao.itemById(itemId) ?: return@withTransaction false
         if (item.defaultBody.isBlank() || item.contentSource == PresetItemSource.WORLDBOOK_SLOT) {
             return@withTransaction false
         }
-        val now = clock()
-        writeBody(item, item.defaultBody, now)
-        touchPreset(db, item.presetId, now)
+        writeBody(item, item.defaultBody)
+        touchPreset(db, item.presetId, clock())
         true
     }
 
-    // 恢复整套默认，只影响这一套：官方条目的正文、开关、名字、标题、先后顺序都回到官方的样子（改过的正文进历史可撤销），被删掉的官方条目补回来；
+    // 恢复整套默认，只影响这一套：官方条目的正文、开关、名字、标题、先后顺序都回到官方的样子，被删掉的官方条目补回来；
     // 官方清单里已经没有的官方条目（不再属于这个场景的）清掉；
     // 自己新增的条目原样留着，排在官方条目后面。这个场景没有对应的官方预设时，只把有默认正文的条目换回默认正文
     suspend fun restoreProfileDefaults(presetId: Long): Boolean = db.withTransaction {
@@ -282,7 +277,7 @@ class PresetRepository(
         if (official == null) {
             current.forEach { item ->
                 if (item.defaultBody.isNotBlank() && item.contentSource != PresetItemSource.WORLDBOOK_SLOT) {
-                    writeBody(item, item.defaultBody, now)
+                    writeBody(item, item.defaultBody)
                 }
             }
             touchPreset(db, presetId, now)
@@ -307,15 +302,9 @@ class PresetRepository(
                     defaultBody = seed.item.defaultBody,
                     taskLimit = seed.item.taskLimit,
                 )
-                if (body != existing.body) {
-                    dao.updateItemWithHistory(
-                        restored.copy(body = body, version = existing.version + 1),
-                        existing.body,
-                        now,
-                    )
-                } else {
-                    dao.updateItem(restored)
-                }
+                dao.updateItem(
+                    if (body != existing.body) restored.copy(body = body, version = existing.version + 1) else restored,
+                )
             }
         }
         val leftover = current.filter { it.id !in matched }
@@ -366,9 +355,9 @@ class PresetRepository(
 
     // ---------- 内部 ----------
 
-    private suspend fun writeBody(item: PresetItemEntity, body: String, now: Long) {
+    private suspend fun writeBody(item: PresetItemEntity, body: String) {
         if (item.body == body) return
-        dao.updateItemWithHistory(item.copy(body = body, version = item.version + 1), item.body, now)
+        dao.updateItem(item.copy(body = body, version = item.version + 1))
     }
 
     // 同一个场景里名字没被占用就原样用，占用了往后加 2、3……。extra 是这一批导入里已经用掉的名字
