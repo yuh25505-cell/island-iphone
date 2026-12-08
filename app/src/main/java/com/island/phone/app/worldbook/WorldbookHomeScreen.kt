@@ -2,8 +2,8 @@ package com.island.phone.app.worldbook
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,10 +12,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,9 +28,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
@@ -42,8 +52,8 @@ import com.island.phone.ui.dialog.MenuGlyph
 import com.island.phone.ui.dialog.MenuItem
 import com.island.phone.ui.dialog.SheetAction
 
-// 世界书 App 的首页，从主屏幕的「世界书」图标进入。参照苹果「图书」的书架：
-// 每本书一个封面，两列排；点封面进详情；长按封面或点封面下面的「⋯」出操作表：开启或关闭、改名、复制、导出、删除。
+// 世界书 App 的首页：大标题、搜索框、一行一本书的列表。
+// 点一行进详情；长按或点「⋯」出操作表：开启或关闭、改名、复制、导出、删除。
 // 右上角「⋯」菜单：新建、导入。新建和改名是居中的输入弹窗，删除是居中的确认弹窗
 @Composable
 fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
@@ -53,6 +63,7 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val state = remember { WorldbookListState(app.worldbookRepository, WorldbookTransfer(app.database), scope) }
     val revision = WorldbookRevision.value.intValue
 
+    var query by remember { mutableStateOf("") }
     var topMenu by remember { mutableStateOf(false) }
     var newDialog by remember { mutableStateOf(false) }
     var menuTarget by remember { mutableStateOf<WorldbookCardData?>(null) }
@@ -85,30 +96,23 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
         ) {
             if (state.loaded && state.cards.isEmpty()) {
                 WorldbookEmptyState(buttonText = "新建世界书") { newDialog = true }
-            } else {
-                state.cards.chunked(2).forEach { pair ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .padding(bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        pair.forEach { data ->
-                            Box(Modifier.weight(1f)) {
-                                WorldbookShelfItem(
-                                    data = data,
-                                    onTap = { onOpen(data.book.id) },
-                                    onMenu = {
-                                        menuTarget = data
-                                        sheetVisible = true
-                                    },
-                                )
-                            }
+            } else if (state.loaded) {
+                WorldbookSearchField(query) { query = it }
+                Spacer(Modifier.height(8.dp))
+                state.cards
+                    .filter { it.book.name.contains(query.trim(), ignoreCase = true) }
+                    .forEach { data ->
+                        key(data.book.id) {
+                            WorldbookListRow(
+                                data = data,
+                                onTap = { onOpen(data.book.id) },
+                                onMenu = {
+                                    menuTarget = data
+                                    sheetVisible = true
+                                },
+                            )
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
-                }
             }
         }
 
@@ -224,9 +228,36 @@ fun WorldbookHomeScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     }
 }
 
-// 书架上的一本书：封面加下面一行（条目数、小「⋯」）
 @Composable
-private fun WorldbookShelfItem(
+private fun WorldbookSearchField(value: String, onChange: (String) -> Unit) {
+    val colors = IslandTheme.colors
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .height(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.fill)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            BasicText(text = "搜索", style = TextStyle(color = colors.secondaryLabel, fontSize = 17.sp))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(color = colors.label, fontSize = 17.sp),
+            cursorBrush = SolidColor(colors.accent),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+// 一本书一行：彩色小书脊、书名、条目数、「⋯」；关闭的书整行变淡
+@Composable
+private fun WorldbookListRow(
     data: WorldbookCardData,
     onTap: () -> Unit,
     onMenu: () -> Unit,
@@ -234,32 +265,45 @@ private fun WorldbookShelfItem(
     val colors = IslandTheme.colors
     val tapNow by rememberUpdatedState(onTap)
     val menuNow by rememberUpdatedState(onMenu)
-    Column(Modifier.fillMaxWidth()) {
-        Box(
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp)) {
+        Row(
             Modifier
                 .fillMaxWidth()
+                .height(76.dp)
                 .pointerInput(data.book.id) {
                     detectTapGestures(onTap = { tapNow() }, onLongPress = { menuNow() })
-                },
-        ) {
-            WorldbookCover(
-                name = data.book.name,
-                color = bookColor(data.book.id),
-                dimmed = !data.book.enabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().height(36.dp),
+                }
+                .padding(end = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                Modifier
+                    .size(width = 42.dp, height = 56.dp)
+                    .alpha(if (data.book.enabled) 1f else 0.35f)
+                    .clip(RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 8.dp, bottomEnd = 8.dp))
+                    .background(bookColor(data.book.id)),
+                contentAlignment = Alignment.Center,
+            ) {
+                BookGlyph(color = Color.White, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(14.dp))
             BasicText(
-                text = if (data.book.enabled) "${data.entryCount} 条" else "已关闭 · ${data.entryCount} 条",
+                text = data.book.name,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
-                style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    color = if (data.book.enabled) colors.label else colors.secondaryLabel,
+                    fontSize = 17.sp,
+                ),
+            )
+            Spacer(Modifier.width(8.dp))
+            BasicText(
+                text = if (data.book.enabled) "${data.entryCount}" else "已关闭",
+                style = TextStyle(color = colors.secondaryLabel, fontSize = 17.sp),
             )
             WorldbookMiniDots(onClick = onMenu)
         }
+        Box(Modifier.padding(start = 56.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
     }
 }
