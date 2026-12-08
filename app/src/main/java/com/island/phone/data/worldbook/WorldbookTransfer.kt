@@ -241,7 +241,6 @@ class WorldbookTransfer(private val db: IslandDatabase) {
             dao.insertEntry(
                 WorldbookEntryEntity(
                     worldbookId = bookId,
-                    categoryId = null,
                     title = entry.title.ifEmpty { "未命名条目" }.take(TITLE_MAX),
                     body = entry.body,
                     enabled = entry.enabled,
