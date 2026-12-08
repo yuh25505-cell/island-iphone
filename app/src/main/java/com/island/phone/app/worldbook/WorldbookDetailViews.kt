@@ -45,7 +45,7 @@ private val USAGE_ROW = 64.dp
 private val SIDE = 20.dp
 private val INNER = 14.dp
 
-// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签加正文开头；没有条目分类。使用情况是平铺列表。
+// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签（范围、注入数字、关键词）加正文开头；没有条目分类。使用情况是平铺列表。
 // 卡片用世界书的淡灰底（secondaryBackground）
 
 // ---------- 条目 ----------
@@ -185,6 +185,8 @@ private fun EntryRow(
                 Spacer(Modifier.height(5.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WorldbookTag(scopeLabel(entry, names), scopeColor)
+                    Spacer(Modifier.width(6.dp))
+                    WorldbookTag("注入 ${entry.injectOrder}", colors.indigo)
                     if (entry.triggerMode == WorldbookTrigger.KEYWORD) {
                         Spacer(Modifier.width(6.dp))
                         WorldbookTag("关键词", colors.orange)
