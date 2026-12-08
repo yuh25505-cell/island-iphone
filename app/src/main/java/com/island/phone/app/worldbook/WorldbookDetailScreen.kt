@@ -45,7 +45,7 @@ import com.island.phone.ui.dialog.MenuItem
 import kotlinx.coroutines.launch
 
 // 一本世界书的详情页：大标题是书名，下面一张「启用」开关卡片，再下面条目、使用情况两个视图同页切换。
-// 右上「⋯」菜单：改名、导出、删除；右下「＋」新建条目；点一条打开居中的编辑弹窗
+// 右上「⋯」菜单：改名、导出、删除；右下「＋」新建条目；点一条打开居中的编辑弹窗。条目没有分类
 @Composable
 fun WorldbookDetailScreen(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit) {
     val context = LocalContext.current
@@ -169,8 +169,6 @@ fun WorldbookDetailScreen(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit)
         WorldbookEntryEditor(
             visible = editVisible,
             entry = editEntry,
-            categories = state.categories,
-            defaultCategoryId = null,
             roles = roles,
             onSave = { draft ->
                 editVisible = false
