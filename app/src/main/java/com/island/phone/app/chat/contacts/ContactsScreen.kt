@@ -42,10 +42,12 @@ import com.island.phone.app.settings.SettingsGap
 import com.island.phone.app.settings.SettingsGroup
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.CharacterEntity
-import com.island.phone.ui.dialog.ChoiceItem
-import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
+import com.island.phone.ui.dialog.IosMenu
+import com.island.phone.ui.dialog.MenuGlyph
+import com.island.phone.ui.dialog.MenuItem
 
+// 联系人页：右上角「＋」出苹果菜单（从右上角弹出，新建角色、新建 NPC）；左滑删除，删除前居中确认
 @Composable
 fun ContactsScreen(
     onNewCharacter: (isNpc: Boolean) -> Unit,
@@ -115,20 +117,16 @@ fun ContactsScreen(
             }
         }
 
-        IosChoiceDialog(
+        IosMenu(
             visible = menuVisible,
-            title = stringResource(R.string.chat_new),
             items = listOf(
-                ChoiceItem(stringResource(R.string.chat_new_character)) {
-                    menuVisible = false
+                MenuItem(stringResource(R.string.chat_new_character), MenuGlyph.PERSON) {
                     onNewCharacter(false)
                 },
-                ChoiceItem(stringResource(R.string.chat_new_npc)) {
-                    menuVisible = false
+                MenuItem(stringResource(R.string.chat_new_npc), MenuGlyph.PLUS) {
                     onNewCharacter(true)
                 },
             ),
-            cancelText = stringResource(R.string.chat_cancel),
             onDismiss = { menuVisible = false },
         )
 
