@@ -1,7 +1,6 @@
 package com.island.phone.data.worldbook
 
 import com.island.phone.data.db.IslandDatabase
-import com.island.phone.data.db.worldbook.WorldbookCategoryEntity
 import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookIdList
@@ -17,7 +16,6 @@ data class WorldbookEntryDraft(
     val title: String,
     val body: String = "",
     val enabled: Boolean = true,
-    val categoryId: Long? = null,
     val scope: Int = WorldbookScope.GLOBAL,
     val bindIds: List<Long> = emptyList(),
     val triggerMode: Int = WorldbookTrigger.ALWAYS,
@@ -57,7 +55,7 @@ class WorldbookRepository(
         return true
     }
 
-    // 复制：分类和条目都复制，挂载不复制。新书叫「原名 副本」，重名往后加数字
+    // 复制：条目复制，挂载不复制。新书叫「原名 副本」，重名往后加数字
     suspend fun copyBook(id: Long): Long? {
         val source = dao.bookById(id) ?: return null
         val taken = dao.allBooks().map { it.name }.toSet()
@@ -70,7 +68,7 @@ class WorldbookRepository(
         return dao.copyBook(id, name, clock())
     }
 
-    // 删除：分类、条目、它在所有场景和角色下的挂载一起删
+    // 删除：条目、它在所有场景和角色下的挂载一起删
     suspend fun deleteBook(id: Long) = dao.deleteBook(id)
 
     suspend fun book(id: Long): WorldbookEntity? = dao.bookById(id)
@@ -80,70 +78,35 @@ class WorldbookRepository(
 
     suspend fun bookCount(): Int = dao.countBooks()
 
-    // ---------- 分类 ----------
-
-    suspend fun addCategory(bookId: Long, name: String): Long? {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty() || dao.bookById(bookId) == null) return null
-        return dao.appendCategory(WorldbookCategoryEntity(worldbookId = bookId, name = trimmed, sortOrder = 0))
-    }
-
-    suspend fun renameCategory(id: Long, name: String): Boolean {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty() || dao.categoryById(id) == null) return false
-        dao.renameCategory(id, trimmed)
-        return true
-    }
-
-    // newIndex 是拿掉这个分类之后，它应该排在第几个（从 0 开始）
-    suspend fun moveCategory(id: Long, newIndex: Int) = dao.moveCategory(id, newIndex)
-
-    // 删除分类：deleteEntries 为真，里面的条目一起删；否则条目移到 moveToCategoryId（空表示没分类）
-    suspend fun deleteCategory(id: Long, moveToCategoryId: Long?, deleteEntries: Boolean) =
-        dao.deleteCategory(id, moveToCategoryId, deleteEntries)
-
-    suspend fun categories(bookId: Long): List<WorldbookCategoryEntity> = dao.categoriesOf(bookId)
-
-    // 去掉条目分类：分类现在是给整本书分的，不再给条目分。
-    // 这本书里还留着条目分类的，条目全放进没分类，顺序保持原来读取的顺序，再把这本书的条目分类删掉；没有条目分类时什么也不做
-    suspend fun flattenCategories(bookId: Long) {
-        val old = dao.categoriesOf(bookId)
-        if (old.isEmpty()) return
-        val now = clock()
-        dao.entriesInReadingOrder(bookId).forEach { dao.moveEntry(it.id, null, Int.MAX_VALUE, now) }
-        old.forEach { dao.deleteCategory(it.id, null, false) }
-    }
-
     // ---------- 条目 ----------
 
-    // 标题不能为空。分类不是这本书的，当作没分类。
+    // 标题不能为空。新条目放在这本书最后。
     // 指定角色或群聊时一个都没绑，条目自动停用，不会变成全局
     suspend fun addEntry(bookId: Long, draft: WorldbookEntryDraft): Long? {
         val title = draft.title.trim()
         if (title.isEmpty() || dao.bookById(bookId) == null) return null
         val now = clock()
-        val entry = build(draft, title, validCategory(bookId, draft.categoryId))
+        val entry = build(draft, title)
             .copy(worldbookId = bookId, sortOrder = 0, createdAt = now, updatedAt = now)
         val id = dao.appendEntry(entry)
         dao.touchBook(bookId, now)
         return id
     }
 
-    // 保存编辑：分类换了，条目放到新分类的最后；没换，排序位置不动
+    // 保存编辑：排序位置不动
     suspend fun updateEntry(id: Long, draft: WorldbookEntryDraft): Boolean {
         val old = dao.entryById(id) ?: return false
         val title = draft.title.trim()
         if (title.isEmpty()) return false
         val now = clock()
-        val newCategory = validCategory(old.worldbookId, draft.categoryId)
-        val built = build(draft, title, newCategory).copy(
+        val built = build(draft, title).copy(
             id = id,
             worldbookId = old.worldbookId,
             sortOrder = old.sortOrder,
             createdAt = old.createdAt,
             updatedAt = now,
         )
-        dao.saveEntry(built, newCategory, now)
+        dao.updateEntry(built)
         dao.touchBook(old.worldbookId, now)
         return true
     }
@@ -158,11 +121,11 @@ class WorldbookRepository(
         return true
     }
 
-    // 把条目放到某个分类（空表示没分类）的新位置；newIndex 是拿掉这个条目之后，它应该排在第几个（从 0 开始）
-    suspend fun moveEntry(id: Long, categoryId: Long?, newIndex: Int) {
+    // 拖动条目；newIndex 是拿掉这个条目之后，它应该排在第几个（从 0 开始）
+    suspend fun moveEntry(id: Long, newIndex: Int) {
         val old = dao.entryById(id) ?: return
         val now = clock()
-        dao.moveEntry(id, validCategory(old.worldbookId, categoryId), newIndex, now)
+        dao.moveEntry(id, newIndex, now)
         dao.touchBook(old.worldbookId, now)
     }
 
@@ -176,25 +139,9 @@ class WorldbookRepository(
 
     suspend fun entryCount(bookId: Long): Int = dao.countEntries(bookId)
 
-    // 整本书按「分类顺序、条目顺序」分页，没分类的在最后
+    // 整本书按列表顺序分页
     suspend fun entriesPage(bookId: Long, offset: Int, limit: Int = PAGE_SIZE): List<WorldbookEntryEntity> =
         dao.entriesPage(bookId, limit, offset)
-
-    // 某个分类（空表示没分类）里的条目分页
-    suspend fun entriesOfCategoryPage(
-        bookId: Long,
-        categoryId: Long?,
-        offset: Int,
-        limit: Int = PAGE_SIZE,
-    ): List<WorldbookEntryEntity> =
-        if (categoryId == null) {
-            dao.uncategorizedEntriesPage(bookId, limit, offset)
-        } else {
-            dao.entriesOfCategoryPage(bookId, categoryId, limit, offset)
-        }
-
-    suspend fun categoryEntryCount(bookId: Long, categoryId: Long?): Int =
-        if (categoryId == null) dao.countUncategorizedEntries(bookId) else dao.countEntriesOfCategory(bookId, categoryId)
 
     // 搜索标题和正文
     suspend fun searchEntries(bookId: Long, keyword: String, limit: Int = PAGE_SIZE): List<WorldbookEntryEntity> {
@@ -202,7 +149,7 @@ class WorldbookRepository(
         return if (trimmed.isEmpty()) emptyList() else dao.searchEntries(bookId, trimmed, limit)
     }
 
-    // 整本书的条目，按读取顺序（给读取接入用，P5-4）
+    // 整本书的条目，按列表顺序（给读取接入用，P5-4）
     suspend fun entriesInReadingOrder(bookId: Long): List<WorldbookEntryEntity> = dao.entriesInReadingOrder(bookId)
 
     // ---------- 角色、群聊被删除 ----------
@@ -217,10 +164,7 @@ class WorldbookRepository(
 
     // ---------- 内部 ----------
 
-    private suspend fun validCategory(bookId: Long, categoryId: Long?): Long? =
-        categoryId?.let { dao.categoryById(it) }?.takeIf { it.worldbookId == bookId }?.id
-
-    private fun build(draft: WorldbookEntryDraft, title: String, categoryId: Long?): WorldbookEntryEntity {
+    private fun build(draft: WorldbookEntryDraft, title: String): WorldbookEntryEntity {
         val global = draft.scope == WorldbookScope.GLOBAL
         val scope = if (global || draft.scope == WorldbookScope.CHARACTER || draft.scope == WorldbookScope.GROUP) {
             draft.scope
@@ -231,7 +175,6 @@ class WorldbookRepository(
         val triggerMode = if (draft.triggerMode == WorldbookTrigger.KEYWORD) WorldbookTrigger.KEYWORD else WorldbookTrigger.ALWAYS
         return WorldbookEntryEntity(
             worldbookId = 0,
-            categoryId = categoryId,
             title = title,
             body = draft.body,
             enabled = draft.enabled && (scope == WorldbookScope.GLOBAL || bindIds.isNotEmpty()),
