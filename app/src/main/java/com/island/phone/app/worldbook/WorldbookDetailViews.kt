@@ -28,7 +28,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.island.phone.app.chat.ChatSearchField
 import com.island.phone.app.preset.PresetScenes
 import com.island.phone.app.settings.IosSwitch
 import com.island.phone.app.settings.SettingsChevron
@@ -46,7 +45,7 @@ private val SIDE = 20.dp
 private val INNER = 14.dp
 
 // 条目是一整列圆角卡片里的列表：第一行标题，第二行标签（范围、注入数字、关键词）加正文开头；没有条目分类。使用情况是平铺列表。
-// 卡片用世界书的淡灰底（secondaryBackground）
+// 卡片用世界书的淡灰底（secondaryBackground）。搜索条不常驻：点右上角的搜索按钮（searching 为真）才出现在列表最上面
 
 // ---------- 条目 ----------
 
@@ -54,6 +53,7 @@ private val INNER = 14.dp
 fun EntriesView(
     state: WorldbookDetailState,
     names: Map<Long, String>,
+    searching: Boolean,
     onEdit: (WorldbookEntryEntity) -> Unit,
     onNew: () -> Unit,
 ) {
@@ -63,9 +63,11 @@ fun EntriesView(
         .padding(horizontal = SIDE)
         .clip(RoundedCornerShape(14.dp))
         .background(colors.secondaryBackground)
-    ChatSearchField(value = state.query, placeholder = "搜索", onChange = { state.search(it) })
-    Spacer(Modifier.height(12.dp))
-    if (state.query.isNotBlank()) {
+    if (searching) {
+        WorldbookDetailSearchBar(value = state.query, onChange = { state.search(it) })
+        Spacer(Modifier.height(12.dp))
+    }
+    if (searching && state.query.isNotBlank()) {
         if (state.results.isNotEmpty()) {
             Column(card) {
                 state.results.forEachIndexed { index, entry ->
