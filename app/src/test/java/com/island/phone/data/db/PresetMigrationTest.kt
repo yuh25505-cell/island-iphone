@@ -19,6 +19,7 @@ import com.island.phone.data.db.preset.WorldbookMountEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 模拟从旧版（第 1 版，只有聊天消息表）一路升级到第 5 版，再验证预设相关的表能用。
+// 模拟从旧版（第 1 版，只有聊天消息表）一路升级到最新版，再验证预设相关的表能用。
 // 打开数据库时 Room 会自己把迁移后的表结构和实体对一遍，对不上就会报错，所以这个测试同时检查了「迁移语句和实体一致」。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -119,16 +120,16 @@ class PresetMigrationTest {
     @Test
     fun oldMessagesAreKeptAfterUpgrade() {
         val database = openMigrated(messageCount = 1000)
-        assertEquals(5, DB_VERSION)
+        assertEquals(13, DB_VERSION)
         val total = runBlocking { database.messageDao().countByChar(1) }
         assertEquals(1000, total)
     }
 
     @Test
-    fun allPresetTablesAndEarlierTablesExist() {
+    fun allPresetTablesExistAndHistoryTableIsGone() {
         val database = openMigrated()
         val expected = listOf(
-            "preset_profiles", "preset_items", "preset_item_versions", "worldbook_mounts", "prompt_snapshots",
+            "preset_profiles", "preset_items", "worldbook_mounts", "prompt_snapshots",
             "messages", "memory_records", "memory_embeddings", "memory_fts",
         )
         val names = database.openHelper.readableDatabase.query("SELECT name FROM sqlite_master").use {
@@ -137,6 +138,7 @@ class PresetMigrationTest {
             list
         }
         expected.forEach { assertTrue("缺少表 $it", names.contains(it)) }
+        assertFalse("历史表应该已删掉", names.contains("preset_item_versions"))
     }
 
     @Test
@@ -146,7 +148,6 @@ class PresetMigrationTest {
             "index_preset_profiles_scene" to "SELECT * FROM preset_profiles WHERE scene = 'chat'",
             "index_preset_items_presetId_sortOrder" to "SELECT * FROM preset_items WHERE presetId = 1 ORDER BY sortOrder",
             "index_preset_items_presetId_stableCode" to "SELECT * FROM preset_items WHERE presetId = 1 AND stableCode = 'A1'",
-            "index_preset_item_versions_itemId" to "SELECT * FROM preset_item_versions WHERE itemId = 1",
             "index_worldbook_mounts_scene_ownerType_ownerId_slot_worldbookId" to "SELECT * FROM worldbook_mounts WHERE scene = 'chat' AND ownerType = 1 AND ownerId = 1 AND slot = 0",
             "index_worldbook_mounts_worldbookId" to "SELECT * FROM worldbook_mounts WHERE worldbookId = 1",
             "index_prompt_snapshots_requestId" to "SELECT * FROM prompt_snapshots WHERE requestId = 'r'",
@@ -178,8 +179,6 @@ class PresetMigrationTest {
                     worldbookId = 7,
                 ),
             )
-            val a1 = dao.itemsOf(a).first { it.stableCode == "A1" }
-            dao.updateItemWithHistory(a1.copy(body = "改过", version = 2), a1.body, 9L)
 
             val copyId = dao.copyProfile(a, "副本", 5L)!!
             assertEquals(3, dao.itemsOf(copyId).size)
@@ -209,7 +208,6 @@ class PresetMigrationTest {
             assertEquals(1, dao.mountsOfOwner(PresetScene.CHAT, MountOwner.CHARACTER, 1).size)
         }
         assertEquals(3, count(database, "preset_items"))
-        assertEquals(0, count(database, "preset_item_versions"))
         assertEquals(1, count(database, "worldbook_mounts"))
         assertEquals(1, count(database, "preset_profiles"))
     }
@@ -312,29 +310,6 @@ class PresetMigrationTest {
             assertEquals(c2, dao.inUseOfScene(PresetScene.CHAT)!!.id)
             assertEquals(false, dao.profileById(c1)!!.inUse)
             assertEquals(m1, dao.inUseOfScene(PresetScene.MEET)!!.id)
-        }
-    }
-
-    @Test
-    fun onlyLatestFiveHistoryBodiesAreKept() {
-        val database = openMigrated()
-        runBlocking {
-            val dao = database.presetDao()
-            val pid = dao.createProfile(profile(), listOf(item("A1", 1000)))
-            var current = dao.itemsOf(pid).first()
-            for (i in 1..7) {
-                val next = current.copy(body = "第${i}版", version = current.version + 1)
-                dao.updateItemWithHistory(next, current.body, 10L + i)
-                current = next
-            }
-            val versions = dao.versionsOf(current.id)
-            assertEquals(5, versions.size)
-            assertEquals(7, versions.first().versionNo)
-            assertEquals("第6版", versions.first().body)
-
-            dao.deleteItem(current.id)
-            assertEquals(0, dao.versionsOf(current.id).size)
-            assertNull(dao.itemById(current.id))
         }
     }
 
