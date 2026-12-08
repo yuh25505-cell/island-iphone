@@ -19,7 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-// 世界书读取：通用加角色的挂载合并、同一本书只留一份、身份范围、关键词、位置、工具类只读最高
+// 世界书读取：通用加角色的挂载合并、同一本书只留一份、身份范围、关键词、位置、工具类只读最高、注入数字大的先读
 class WorldbookModuleTest {
 
     private class FakeData : ContextData {
@@ -49,9 +49,11 @@ class WorldbookModuleTest {
         trigger: Int = WorldbookTrigger.ALWAYS,
         keywords: String = "[]",
         on: Boolean = true,
+        inject: Int = 100,
     ) = WorldbookEntryEntity(
         worldbookId = book, title = title, body = body, enabled = on, sortOrder = 0, scope = scope,
         bindIds = bind, triggerMode = trigger, keywords = keywords, createdAt = 0, updatedAt = 0,
+        injectOrder = inject,
     )
 
     private class FakeSource(
@@ -157,6 +159,22 @@ class WorldbookModuleTest {
         val b = read(FakeSource(emptyList(), emptyMap(), emptyMap())).find(ContextBlockKind.WORLDBOOK_HIGHEST)!!
         assertFalse(b.isUsable)
         assertEquals(SkipReason.EMPTY, b.skipReason)
+    }
+
+    @Test
+    fun biggerInjectNumberIsReadFirstAndTheSameNumberKeepsTheOldOrderAcrossBooks() {
+        val s = FakeSource(
+            mounts = listOf(
+                mount("chat", MountOwner.SCENE, 0, PresetWorldbookSlot.BEFORE, 10),
+                mount("chat", MountOwner.SCENE, 0, PresetWorldbookSlot.BEFORE, 11, sort = 1),
+            ),
+            books = mapOf(10L to true, 11L to true),
+            entries = mapOf(
+                10L to listOf(entry(10, "a", "小", inject = 10), entry(10, "b", "大甲", inject = 900)),
+                11L to listOf(entry(11, "c", "默认"), entry(11, "d", "大乙", inject = 900)),
+            ),
+        )
+        assertEquals("大甲\n\n大乙\n\n默认\n\n小", read(s).find(ContextBlockKind.WORLDBOOK_BEFORE)!!.text)
     }
 
     @Test
