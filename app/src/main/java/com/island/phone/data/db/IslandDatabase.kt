@@ -31,12 +31,14 @@ import com.island.phone.data.db.preset.PresetItemVersionEntity
 import com.island.phone.data.db.preset.PresetProfileEntity
 import com.island.phone.data.db.preset.PromptSnapshotEntity
 import com.island.phone.data.db.preset.WorldbookMountEntity
+import com.island.phone.data.db.worldbook.MIGRATION_10_11
 import com.island.phone.data.db.worldbook.WorldbookCategoryEntity
 import com.island.phone.data.db.worldbook.WorldbookDao
 import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
+import com.island.phone.data.db.worldbook.WorldbookShelfDao
 
-const val DB_VERSION = 10
+const val DB_VERSION = 11
 const val DB_NAME = "island.db"
 
 @Database(
@@ -79,6 +81,7 @@ abstract class IslandDatabase : RoomDatabase() {
     abstract fun personaDao(): PersonaDao
     abstract fun relationDao(): RelationDao
     abstract fun worldbookDao(): WorldbookDao
+    abstract fun worldbookShelfDao(): WorldbookShelfDao
 
     companion object {
         fun build(context: Context): IslandDatabase =
@@ -94,6 +97,7 @@ abstract class IslandDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                 .build()
     }

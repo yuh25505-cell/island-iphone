@@ -1,10 +1,12 @@
 package com.island.phone.data.db.worldbook
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 // 世界书：一本书下面有分类和条目。
+// category 是整本书所属的分类名，空字符串表示没分类。
 // 世界书挂到哪个场景、哪个角色，不在这里存，在 worldbook_mounts（data/db/preset/）里存。
 @Entity(
     tableName = "worldbooks",
@@ -16,6 +18,7 @@ data class WorldbookEntity(
     val enabled: Boolean = true,
     val createdAt: Long,
     val updatedAt: Long,
+    @ColumnInfo(defaultValue = "''") val category: String = "",
 )
 
 // 世界书里的分类。排序值用间隔很大的整数，拖动时只改被拖的那一个
