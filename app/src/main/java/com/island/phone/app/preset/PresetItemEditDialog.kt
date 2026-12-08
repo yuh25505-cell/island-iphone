@@ -60,14 +60,10 @@ import com.island.phone.ai.prompt.WordVar
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.data.db.preset.PresetItemSource
-import com.island.phone.data.db.preset.PresetItemVersionEntity
 import com.island.phone.data.preset.PresetItemEdit
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 // 提示词正文里能插入的变量：显示名和要插入的文字
 private val VARIABLES: List<Pair<String, String>> = buildList {
@@ -84,16 +80,14 @@ private val BODY_MAX_HEIGHT = 240.dp
 
 // 条目编辑弹窗（屏幕居中的大卡片，参照苹果「备忘录」的编辑页）：
 // 顶上一条固定的「取消」「编辑条目」「完成」，下面可以上下滑：显示名和标题一组；正文框，正文上面右边是「插入变量」；
-// 「历史」「恢复该条默认」一组；最下面是红色的「删除条目」。
+// 「恢复该条默认」（有默认正文的条目才有）；最下面是红色的「删除条目」。
 // 世界书位置条目没有正文，只能改显示名和标题；读取类条目的正文就是「使用说明」，读到的内容由读取流程给，不在这里改
 @Composable
 fun PresetItemEditDialog(
     visible: Boolean,
     item: PresetItemEntity?,
-    history: List<PresetItemVersionEntity>,
     onSave: (PresetItemEdit) -> Unit,
     onRestoreDefault: () -> Unit,
-    onRestoreVersion: (Long) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -103,7 +97,6 @@ fun PresetItemEditDialog(
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf(TextFieldValue("")) }
     var varPick by remember { mutableStateOf(false) }
-    var historyPick by remember { mutableStateOf(false) }
     var confirmDefault by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -230,7 +223,7 @@ fun PresetItemEditDialog(
                                 )
                             }
                         }
-                        if (showBody) {
+                        if (canRestore) {
                             Spacer(Modifier.height(16.dp))
                             Column(
                                 Modifier
@@ -239,8 +232,7 @@ fun PresetItemEditDialog(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(colors.tertiaryBackground),
                             ) {
-                                ActionRow("历史", colors.label, canRestore) { historyPick = true }
-                                if (canRestore) ActionRow("恢复该条默认", colors.label, false) { confirmDefault = true }
+                                ActionRow("恢复该条默认", colors.label) { confirmDefault = true }
                             }
                         }
                         if (item?.deletable == true) {
@@ -276,25 +268,6 @@ fun PresetItemEditDialog(
             },
             cancelText = "取消",
             onDismiss = { varPick = false },
-        )
-
-        IosChoiceDialog(
-            visible = historyPick,
-            title = "历史",
-            items = if (history.isEmpty()) {
-                listOf(ChoiceItem("还没有历史") { historyPick = false })
-            } else {
-                history.map { version ->
-                    val time = SimpleDateFormat("M月d日 HH:mm", Locale.getDefault()).format(Date(version.savedAt))
-                    val head = version.body.replace("\n", " ").take(10)
-                    ChoiceItem("$time  $head") {
-                        historyPick = false
-                        onRestoreVersion(version.id)
-                    }
-                }
-            },
-            cancelText = "取消",
-            onDismiss = { historyPick = false },
         )
 
         IosConfirmDialog(
@@ -375,9 +348,9 @@ private fun EditLine(label: String, value: String, onChange: (String) -> Unit, e
     }
 }
 
-// 一行点击项：左边文字、右边箭头，divider 为真时下面画一条细线
+// 一行点击项：左边文字、右边箭头
 @Composable
-private fun ActionRow(text: String, color: Color, divider: Boolean, onClick: () -> Unit) {
+private fun ActionRow(text: String, color: Color, onClick: () -> Unit) {
     val colors = IslandTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -400,16 +373,6 @@ private fun ActionRow(text: String, color: Color, divider: Boolean, onClick: () 
                 }
                 drawPath(p, chevron, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-        }
-        if (divider) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp)
-                    .fillMaxWidth()
-                    .height(0.5.dp)
-                    .background(colors.separator),
-            )
         }
     }
 }
