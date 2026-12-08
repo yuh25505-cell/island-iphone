@@ -25,7 +25,11 @@ import com.island.phone.core.theme.IslandTheme
 // 以后想调松一点或紧一点，只改这一个数
 val IosNavEdge = 22.dp
 
-// 统一的返回箭头：只有一个蓝色箭头，没有文字；点击范围往右多留一点，好点
+// 箭头画布左边空出的一小截（箭头的尖不是贴着画布左边画的），算留白时要扣掉，箭头尖才刚好离屏幕边 IosNavEdge
+private val ArrowGlyphInset = 1.2.dp
+
+// 统一的返回箭头：只有一个蓝色箭头，没有文字；点击范围往右多留一点，好点。
+// 聊天 App、预设 App 等所有有返回键的页面都用这一个，不再各写各的
 @Composable
 fun IosNavBackArrow(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = IslandTheme.colors
@@ -36,7 +40,7 @@ fun IosNavBackArrow(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .height(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(start = IosNavEdge, end = 24.dp),
+            .padding(start = IosNavEdge - ArrowGlyphInset, end = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(width = 12.dp, height = 20.dp)) {
