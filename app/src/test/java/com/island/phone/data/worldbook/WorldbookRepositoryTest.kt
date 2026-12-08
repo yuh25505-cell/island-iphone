@@ -67,54 +67,39 @@ class WorldbookRepositoryTest {
         val book = repo.createBook("  魔法学院  ")!!
         assertEquals("魔法学院", repo.book(book)!!.name)
         assertNull(repo.addEntry(book, WorldbookEntryDraft(title = "  ")))
-        assertNull(repo.addCategory(book, ""))
         assertNull(repo.addEntry(9999, WorldbookEntryDraft(title = "没有这本书")))
         assertFalse(repo.renameBook(book, " "))
     }
 
     @Test
-    fun entriesAreReadByCategoryOrderThenEntryOrderWithUncategorizedLast() = runBlocking {
+    fun entriesAreReadInListOrderAndPagedTheSameWay() = runBlocking {
         val book = repo.createBook("设定")!!
-        val places = repo.addCategory(book, "地点")!!
-        val people = repo.addCategory(book, "人物")!!
-        repo.addEntry(book, WorldbookEntryDraft(title = "无分类"))
-        repo.addEntry(book, WorldbookEntryDraft(title = "校长", categoryId = people))
-        repo.addEntry(book, WorldbookEntryDraft(title = "图书馆", categoryId = places))
-        repo.addEntry(book, WorldbookEntryDraft(title = "钟楼", categoryId = places))
+        repo.addEntry(book, WorldbookEntryDraft(title = "校长"))
+        repo.addEntry(book, WorldbookEntryDraft(title = "图书馆"))
+        repo.addEntry(book, WorldbookEntryDraft(title = "钟楼"))
 
-        assertEquals(listOf("图书馆", "钟楼", "校长", "无分类"), titles(repo.entriesInReadingOrder(book)))
-        assertEquals(listOf("图书馆", "钟楼", "校长", "无分类"), titles(repo.entriesPage(book, 0)))
-        assertEquals(listOf("校长", "无分类"), titles(repo.entriesPage(book, 2)))
-
-        // 拖动分类：人物排到地点前面
-        repo.moveCategory(people, 0)
-        assertEquals(listOf("校长", "图书馆", "钟楼", "无分类"), titles(repo.entriesInReadingOrder(book)))
-        assertEquals(4, repo.entryCount(book))
-        assertEquals(2, repo.categoryEntryCount(book, places))
-        assertEquals(1, repo.categoryEntryCount(book, null))
+        assertEquals(listOf("校长", "图书馆", "钟楼"), titles(repo.entriesInReadingOrder(book)))
+        assertEquals(listOf("校长", "图书馆", "钟楼"), titles(repo.entriesPage(book, 0)))
+        assertEquals(listOf("钟楼"), titles(repo.entriesPage(book, 2)))
+        assertEquals(3, repo.entryCount(book))
     }
 
     @Test
-    fun draggingEntriesOnlyChangesOrderAndCanCrossCategories() = runBlocking {
+    fun draggingEntriesOnlyChangesTheDraggedOne() = runBlocking {
         val book = repo.createBook("设定")!!
-        val places = repo.addCategory(book, "地点")!!
-        val people = repo.addCategory(book, "人物")!!
-        val a = repo.addEntry(book, WorldbookEntryDraft(title = "甲", categoryId = places))!!
-        val b = repo.addEntry(book, WorldbookEntryDraft(title = "乙", categoryId = places))!!
-        val c = repo.addEntry(book, WorldbookEntryDraft(title = "丙", categoryId = places))!!
+        val a = repo.addEntry(book, WorldbookEntryDraft(title = "甲"))!!
+        val b = repo.addEntry(book, WorldbookEntryDraft(title = "乙"))!!
+        val c = repo.addEntry(book, WorldbookEntryDraft(title = "丙"))!!
 
-        repo.moveEntry(c, places, 0)
-        assertEquals(listOf("丙", "甲", "乙"), titles(repo.entriesOfCategoryPage(book, places, 0)))
+        repo.moveEntry(c, 0)
+        assertEquals(listOf("丙", "甲", "乙"), titles(repo.entriesPage(book, 0)))
         // 只改了被拖的那一条
         assertEquals(repo.entry(a)!!.sortOrder, 1000L)
         assertEquals(repo.entry(b)!!.sortOrder, 2000L)
 
-        // 拖到别的分类，也可以拖成没分类
-        repo.moveEntry(a, people, 0)
-        assertEquals(listOf("甲"), titles(repo.entriesOfCategoryPage(book, people, 0)))
-        repo.moveEntry(b, null, 5)
-        assertEquals(listOf("乙"), titles(repo.entriesOfCategoryPage(book, null, 0)))
-        assertEquals(listOf("丙"), titles(repo.entriesOfCategoryPage(book, places, 0)))
+        // 拖到最后
+        repo.moveEntry(c, 5)
+        assertEquals(listOf("甲", "乙", "丙"), titles(repo.entriesPage(book, 0)))
     }
 
     @Test
@@ -126,10 +111,10 @@ class WorldbookRepositoryTest {
         var movedId = first
         repeat(14) {
             val extra = repo.addEntry(book, WorldbookEntryDraft(title = "塞${it}"))!!
-            repo.moveEntry(extra, null, 1)
+            repo.moveEntry(extra, 1)
             movedId = extra
         }
-        val order = titles(repo.entriesOfCategoryPage(book, null, 0, 100))
+        val order = titles(repo.entriesPage(book, 0, 100))
         assertEquals(16, order.size)
         assertEquals("一", order.first())
         assertEquals("塞13", order[1])
@@ -155,38 +140,25 @@ class WorldbookRepositoryTest {
     }
 
     @Test
-    fun keywordsAreCleanedAndEditingKeepsPositionUnlessCategoryChanges() = runBlocking {
+    fun keywordsAreCleanedAndEditingKeepsPosition() = runBlocking {
         val book = repo.createBook("设定")!!
-        val places = repo.addCategory(book, "地点")!!
-        val a = repo.addEntry(book, WorldbookEntryDraft(title = "甲", categoryId = places))!!
-        val b = repo.addEntry(book, WorldbookEntryDraft(title = "乙", categoryId = places))!!
+        val a = repo.addEntry(book, WorldbookEntryDraft(title = "甲"))!!
+        val b = repo.addEntry(book, WorldbookEntryDraft(title = "乙"))!!
 
         assertTrue(
             repo.updateEntry(
                 a,
                 WorldbookEntryDraft(
                     title = "甲改",
-                    categoryId = places,
                     triggerMode = com.island.phone.data.db.worldbook.WorldbookTrigger.KEYWORD,
                     keywords = listOf(" 钟楼 ", "", "钟楼", "图书馆"),
                 ),
             ),
         )
-        assertEquals(listOf("甲改", "乙"), titles(repo.entriesOfCategoryPage(book, places, 0)))
+        assertEquals(listOf("甲改", "乙"), titles(repo.entriesPage(book, 0)))
         val keywords = com.island.phone.data.db.worldbook.WorldbookKeywords.parse(repo.entry(a)!!.keywords)
         assertEquals(listOf("钟楼", "图书馆"), keywords)
-
-        // 分类换成没分类，条目放到新位置的最后
-        assertTrue(repo.updateEntry(a, WorldbookEntryDraft(title = "甲改", categoryId = null)))
-        assertEquals(listOf("乙"), titles(repo.entriesOfCategoryPage(book, places, 0)))
-        assertEquals(listOf("甲改"), titles(repo.entriesOfCategoryPage(book, null, 0)))
         assertNotNull(repo.entry(b))
-
-        // 别的书的分类不能用，当作没分类
-        val other = repo.createBook("别的书")!!
-        val foreign = repo.addCategory(other, "外来")!!
-        assertTrue(repo.updateEntry(b, WorldbookEntryDraft(title = "乙", categoryId = foreign)))
-        assertNull(repo.entry(b)!!.categoryId)
     }
 
     @Test
@@ -200,41 +172,10 @@ class WorldbookRepositoryTest {
     }
 
     @Test
-    fun deletingACategoryMovesOrDeletesItsEntries() = runBlocking {
-        val book = repo.createBook("设定")!!
-        val places = repo.addCategory(book, "地点")!!
-        val people = repo.addCategory(book, "人物")!!
-        repo.addEntry(book, WorldbookEntryDraft(title = "校长", categoryId = people))
-        repo.addEntry(book, WorldbookEntryDraft(title = "图书馆", categoryId = places))
-        repo.addEntry(book, WorldbookEntryDraft(title = "钟楼", categoryId = places))
-
-        // 移到另一个分类：排在那里已有条目的后面
-        repo.deleteCategory(places, people, deleteEntries = false)
-        assertEquals(listOf("校长", "图书馆", "钟楼"), titles(repo.entriesOfCategoryPage(book, people, 0)))
-        assertEquals(1, repo.categories(book).size)
-
-        // 一起删
-        repo.deleteCategory(people, null, deleteEntries = true)
-        assertEquals(0, repo.entryCount(book))
-        assertTrue(repo.categories(book).isEmpty())
-    }
-
-    @Test
-    fun deletingACategoryCanMoveEntriesToNoCategory() = runBlocking {
-        val book = repo.createBook("设定")!!
-        val places = repo.addCategory(book, "地点")!!
-        repo.addEntry(book, WorldbookEntryDraft(title = "散的"))
-        repo.addEntry(book, WorldbookEntryDraft(title = "图书馆", categoryId = places))
-        repo.deleteCategory(places, null, deleteEntries = false)
-        assertEquals(listOf("散的", "图书馆"), titles(repo.entriesOfCategoryPage(book, null, 0)))
-    }
-
-    @Test
     fun deletingABookRemovesItsContentAndAllItsMountsOnly() = runBlocking {
         val a = repo.createBook("甲书")!!
         val b = repo.createBook("乙书")!!
-        val cat = repo.addCategory(a, "地点")!!
-        repo.addEntry(a, WorldbookEntryDraft(title = "钟楼", categoryId = cat))
+        repo.addEntry(a, WorldbookEntryDraft(title = "钟楼"))
         repo.addEntry(b, WorldbookEntryDraft(title = "飞船"))
         val role = savedId(characters.create(CharacterDraft(name = "阿远")))
         fun mount(book: Long, ownerType: Int, ownerId: Long, scene: String = PresetScene.CHAT) = WorldbookMountEntity(
@@ -252,7 +193,6 @@ class WorldbookRepositoryTest {
 
         assertNull(repo.book(a))
         assertEquals(0, repo.entryCount(a))
-        assertTrue(repo.categories(a).isEmpty())
         assertTrue(db.presetDao().mountsOfWorldbook(a).isEmpty())
         // 乙书和它的挂载原样还在
         assertEquals(1, repo.entryCount(b))
@@ -260,10 +200,9 @@ class WorldbookRepositoryTest {
     }
 
     @Test
-    fun copyingABookCopiesCategoriesAndEntriesButNotMounts() = runBlocking {
+    fun copyingABookCopiesEntriesButNotMounts() = runBlocking {
         val book = repo.createBook("设定")!!
-        val places = repo.addCategory(book, "地点")!!
-        repo.addEntry(book, WorldbookEntryDraft(title = "钟楼", body = "午夜会响", categoryId = places))
+        repo.addEntry(book, WorldbookEntryDraft(title = "钟楼", body = "午夜会响"))
         repo.addEntry(book, WorldbookEntryDraft(title = "散的"))
         db.presetDao().insertMount(
             WorldbookMountEntity(
@@ -278,11 +217,7 @@ class WorldbookRepositoryTest {
         assertEquals("设定 副本", repo.book(copy)!!.name)
         assertEquals("设定 副本2", repo.book(again)!!.name)
 
-        val copiedCategories = repo.categories(copy)
-        assertEquals(listOf("地点"), copiedCategories.map { it.name })
-        assertTrue(copiedCategories.first().id != places)
         assertEquals(listOf("钟楼", "散的"), titles(repo.entriesInReadingOrder(copy)))
-        assertEquals(copiedCategories.first().id, repo.entriesInReadingOrder(copy).first().categoryId)
         assertEquals("午夜会响", repo.entriesInReadingOrder(copy).first().body)
         assertTrue(db.presetDao().mountsOfWorldbook(copy).isEmpty())
         // 原来的书没变
