@@ -4,13 +4,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,23 +22,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.app.chat.ChatCard
 import com.island.phone.app.chat.ChatEmptyState
+import com.island.phone.app.chat.ChatLinkRow
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.settings.AvatarCircle
-import com.island.phone.app.settings.SettingsChevron
-import com.island.phone.app.settings.SettingsGap
-import com.island.phone.app.settings.SettingsGroup
-import com.island.phone.app.settings.SettingsRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.PersonaEntity
 
-// 「我」标签：顶部是正在使用的人设，点一下进我的人设列表；一个人设都没有时只显示创建按钮
+// 「我」标签（参照苹果「我的」名片页）：居中的大头像加名字（正在使用的人设），点一下进我的人设列表；下面一张圆角卡片里一行「我的人设」。
+// 一个人设都没有时只显示创建按钮
 @Composable
 fun MeScreen(
     onOpenPersonas: () -> Unit,
@@ -71,47 +69,36 @@ fun MeScreen(
                     onClick = onNewPersona,
                 )
             } else if (item != null) {
-                SettingsGroup {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onOpenPersonas,
-                            ),
-                    ) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 84.dp)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AvatarCircle(source = item.avatarPath.orEmpty(), name = item.name, size = 60.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                BasicText(
-                                    text = item.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = TextStyle(
-                                        color = colors.label,
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            SettingsChevron()
-                        }
-                    }
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenPersonas,
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    AvatarCircle(source = item.avatarPath.orEmpty(), name = item.name, size = 104.dp)
+                    Spacer(Modifier.height(12.dp))
+                    BasicText(
+                        text = item.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        style = TextStyle(
+                            color = colors.label,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        ),
+                    )
                 }
-                SettingsGap()
-                SettingsGroup {
-                    SettingsRow(
+                Spacer(Modifier.height(28.dp))
+                ChatCard {
+                    ChatLinkRow(
                         title = stringResource(R.string.chat_persona_title),
-                        divider = false,
                         onClick = onOpenPersonas,
                     )
                 }
