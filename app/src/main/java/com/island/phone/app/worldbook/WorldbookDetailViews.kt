@@ -45,7 +45,8 @@ private val USAGE_ROW = 64.dp
 private val SIDE = 20.dp
 private val INNER = 14.dp
 
-// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签加正文开头；没有条目分类。使用情况是平铺列表
+// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签加正文开头；没有条目分类。使用情况是平铺列表。
+// 卡片用世界书的淡灰底（secondaryBackground）
 
 // ---------- 条目 ----------
 
@@ -60,8 +61,8 @@ fun EntriesView(
     val card = Modifier
         .fillMaxWidth()
         .padding(horizontal = SIDE)
-        .clip(RoundedCornerShape(12.dp))
-        .background(colors.fill)
+        .clip(RoundedCornerShape(14.dp))
+        .background(colors.secondaryBackground)
     ChatSearchField(value = state.query, placeholder = "搜索", onChange = { state.search(it) })
     Spacer(Modifier.height(12.dp))
     if (state.query.isNotBlank()) {

@@ -45,9 +45,15 @@ import com.island.phone.ui.dialog.MenuItem
 import kotlinx.coroutines.launch
 
 // 一本世界书的详情页：大标题是书名，下面一张「启用」开关卡片，再下面条目、使用情况两个视图同页切换。
-// 右上「⋯」菜单：改名、导出、删除；右下「＋」新建条目；点一条打开居中的编辑弹窗。条目没有分类
+// 右上「⋯」菜单：改名、导出、删除；右下「＋」新建条目；点一条打开居中的编辑弹窗。条目没有分类。
+// 整页套世界书自己的淡灰色调（WorldbookTheme），编辑弹窗和别的弹窗也在里面
 @Composable
 fun WorldbookDetailScreen(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit) {
+    WorldbookTheme { WorldbookDetailBody(id, onBack, onJumpMount) }
+}
+
+@Composable
+private fun WorldbookDetailBody(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit) {
     val context = LocalContext.current
     val app = remember { context.applicationContext as IslandApplication }
     val scope = rememberCoroutineScope()
@@ -105,8 +111,8 @@ fun WorldbookDetailScreen(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit)
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.fill)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.secondaryBackground)
                     .height(52.dp)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
