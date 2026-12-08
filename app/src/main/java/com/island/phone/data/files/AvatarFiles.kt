@@ -47,13 +47,13 @@ object AvatarFiles {
         }
     }
 
-    suspend fun delete(path: String) = withContext(Dispatchers.IO) {
+    // 删一张头像很快，普通函数即可，按钮点击里也能直接调用
+    fun delete(path: String): Boolean =
         try {
             File(path).delete()
         } catch (e: Exception) {
             false
         }
-    }
 
     private fun readRotation(stream: java.io.InputStream): Int = try {
         when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
