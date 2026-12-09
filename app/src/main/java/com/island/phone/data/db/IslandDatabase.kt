@@ -12,6 +12,9 @@ import com.island.phone.data.db.character.PersonaEntity
 import com.island.phone.data.db.character.RelationDao
 import com.island.phone.data.db.character.RelationEntity
 import com.island.phone.data.db.character.RelationPositionEntity
+import com.island.phone.data.db.chat.ChatSettingsEntity
+import com.island.phone.data.db.chat.ConversationDao
+import com.island.phone.data.db.chat.ConversationEntity
 import com.island.phone.data.db.memory.MemoryAccessGrantEntity
 import com.island.phone.data.db.memory.MemoryAuxDao
 import com.island.phone.data.db.memory.MemoryDao
@@ -37,12 +40,14 @@ import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookShelfDao
 
-const val DB_VERSION = 18
+const val DB_VERSION = 19
 const val DB_NAME = "island.db"
 
 @Database(
     entities = [
         MessageEntity::class,
+        ConversationEntity::class,
+        ChatSettingsEntity::class,
         MemoryRecordEntity::class,
         MemoryEmbeddingEntity::class,
         MemorySourceEntity::class,
@@ -71,6 +76,7 @@ const val DB_NAME = "island.db"
 )
 abstract class IslandDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
+    abstract fun conversationDao(): ConversationDao
     abstract fun memoryDao(): MemoryDao
     abstract fun memoryAuxDao(): MemoryAuxDao
     abstract fun presetDao(): PresetDao
@@ -102,6 +108,7 @@ abstract class IslandDatabase : RoomDatabase() {
                     MIGRATION_15_16,
                     MIGRATION_16_17,
                     MIGRATION_17_18,
+                    MIGRATION_18_19,
                 )
                 .build()
     }
