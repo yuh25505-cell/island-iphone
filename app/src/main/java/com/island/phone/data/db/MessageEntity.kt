@@ -23,6 +23,7 @@ object MessageKind {
     indices = [
         Index(value = ["charId", "createdAt", "id"]),
         Index(value = ["sessionId", "createdAt", "id"]),
+        Index(value = ["conversationId", "seq"]),
     ],
 )
 data class MessageEntity(
@@ -34,4 +35,7 @@ data class MessageEntity(
     val content: String,
     val filePath: String? = null,
     val createdAt: Long,
+    // 以下两项是 0.1.241（数据库第 19 版）加的：所属会话；会话内递增序号（分页和排序只认它，不认时间）
+    val conversationId: Long = 0,
+    val seq: Long = 0,
 )
