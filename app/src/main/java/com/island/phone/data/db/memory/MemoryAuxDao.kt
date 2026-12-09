@@ -35,6 +35,9 @@ interface MemoryAuxDao {
     @Update
     suspend fun updateTask(task: MemoryTaskEntity)
 
+    @Query("SELECT * FROM memory_tasks WHERE id = :id")
+    suspend fun taskById(id: Long): MemoryTaskEntity?
+
     @Query(
         "SELECT * FROM memory_tasks WHERE status = :status AND nextRetryAt <= :now " +
             "ORDER BY nextRetryAt ASC, id ASC LIMIT :limit",
