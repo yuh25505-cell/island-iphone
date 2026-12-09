@@ -64,7 +64,8 @@ data class MemoryAccessGrantEntity(
     val updatedAt: Long,
 )
 
-// 每一轮生成实际用了哪些记忆、为什么被选中或被过滤
+// 每一轮生成实际用了哪些记忆、为什么被选中或被过滤。
+// queryText 是这一轮的查询词，sceneId 是这一轮的场景（数据库第 18 版新增，老回执是空字符串）
 @Entity(
     tableName = "memory_recall_receipts",
     indices = [
@@ -81,6 +82,8 @@ data class MemoryRecallReceiptEntity(
     val picked: Boolean,
     val reason: String,
     val createdAt: Long,
+    val queryText: String = "",
+    val sceneId: String = "",
 )
 
 // 每个来源已经总结到哪里。总结成功了才往前推
