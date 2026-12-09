@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,13 +46,16 @@ import com.island.phone.data.db.memory.MemoryType
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
+import com.island.phone.ui.dialog.IosDateDialog
 import com.island.phone.ui.dialog.IosLongTextDialog
+import com.island.phone.ui.dialog.IosMultiChoiceDialog
 import com.island.phone.ui.dialog.IosToast
+import com.island.phone.ui.dialog.MultiChoiceItem
 import kotlin.math.roundToInt
 
-// 屿年的记忆详情页（P8-2 上半）：正文、发生时间和依据、来源、涉及人物、重要性、可信度、关联记忆、状态；
-// 底下「编辑」（正文、重要性、状态、类型）和「删除」；改过之后右上角出现「撤销」。
-// 合并、拆分、改时间和人物放在后面一批
+// 屿年的记忆详情页（P8-2）：正文、发生时间和依据、来源、涉及人物、重要性、可信度、关联记忆、状态；
+// 底下「编辑」（正文、发生时间、涉及人物、重要性、状态、类型）、「合并」、「拆分」、「重建向量」、「删除」；
+// 编辑过后右上角出现「撤销」
 @Composable
 fun MemoryDetailScreen(
     id: Long,
@@ -68,8 +72,11 @@ fun MemoryDetailScreen(
         MemoryDetailState(app.database, editor, id, scope, onChanged)
     }
     val listState = rememberLazyListState()
-    // 0 没开，1 编辑菜单，2 重要性，3 状态，4 类型，5 改正文，6 删除确认
+    // 0 没开，1 编辑菜单，2 重要性，3 状态，4 类型，5 改正文，6 删除确认，
+    // 7 选要合并的记忆，8 合并确认，9 拆分，10 改发生时间，11 选涉及人物
     var dialog by remember { mutableStateOf(0) }
+    var pendingDrop by remember { mutableLongStateOf(0L) }
+    var pickedPeople by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     LaunchedEffect(id) { state.load() }
     LaunchedEffect(state.gone) { if (state.gone) onBack() }
@@ -145,7 +152,15 @@ fun MemoryDetailScreen(
                     item(key = "actions") {
                         Column {
                             Spacer(Modifier.height(24.dp))
-                            ActionCard(onEdit = { dialog = 1 }, onDelete = { dialog = 6 })
+                            ActionCard(
+                                listOf(
+                                    ActionItem("编辑", colors.accent) { dialog = 1 },
+                                    ActionItem("合并", colors.accent) { state.openMerge { dialog = 7 } },
+                                    ActionItem("拆分", colors.accent) { dialog = 9 },
+                                    ActionItem("重建向量", colors.accent) { state.rebuildVector() },
+                                    ActionItem("删除", colors.red) { dialog = 6 },
+                                ),
+                            )
                         }
                     }
                 }
@@ -157,6 +172,11 @@ fun MemoryDetailScreen(
             title = "编辑",
             items = listOf(
                 ChoiceItem("正文", selected = false) { dialog = 5 },
+                ChoiceItem("发生时间", selected = false) { dialog = 10 },
+                ChoiceItem("涉及人物", selected = false) {
+                    pickedPeople = MemoryListCodec.decode(record?.peopleIds).toSet()
+                    dialog = 11
+                },
                 ChoiceItem("重要性", selected = false) { dialog = 2 },
                 ChoiceItem("状态", selected = false) { dialog = 3 },
                 ChoiceItem("类型", selected = false) { dialog = 4 },
@@ -177,6 +197,40 @@ fun MemoryDetailScreen(
                 state.edit(MemoryEditor.Change(content = text))
             },
             onReset = {},
+            onDismiss = { dialog = 0 },
+        )
+        IosDateDialog(
+            visible = dialog == 10,
+            title = "发生时间",
+            initialMillis = record?.eventTimeStart,
+            initialPrecision = record?.timePrecision ?: 0,
+            cancelText = "取消",
+            confirmText = "确定",
+            onConfirm = { millis, precision ->
+                dialog = 0
+                state.edit(MemoryEditor.Change(timeStart = millis, timePrecision = precision))
+            },
+            onDismiss = { dialog = 0 },
+        )
+        IosMultiChoiceDialog(
+            visible = dialog == 11,
+            title = "涉及人物",
+            items = state.peopleOptions.map { option ->
+                MultiChoiceItem(option.name, checked = option.token in pickedPeople) {
+                    pickedPeople = if (option.token in pickedPeople) {
+                        pickedPeople - option.token
+                    } else {
+                        pickedPeople + option.token
+                    }
+                }
+            },
+            cancelText = "取消",
+            confirmText = "确定",
+            onConfirm = {
+                dialog = 0
+                val chosen = state.peopleOptions.map { it.token }.filter { it in pickedPeople }
+                state.edit(MemoryEditor.Change(peopleIds = chosen))
+            },
             onDismiss = { dialog = 0 },
         )
         IosChoiceDialog(
@@ -225,6 +279,46 @@ fun MemoryDetailScreen(
                 }
             },
             cancelText = "取消",
+            onDismiss = { dialog = 0 },
+        )
+        IosChoiceDialog(
+            visible = dialog == 7,
+            title = "合并进来的记忆",
+            items = state.mergeChoices.map { choice ->
+                ChoiceItem(choice.text, selected = false) {
+                    pendingDrop = choice.id
+                    state.previewMerge(choice.id) { dialog = 8 }
+                }
+            },
+            cancelText = "取消",
+            onDismiss = { dialog = 0 },
+        )
+        IosConfirmDialog(
+            visible = dialog == 8,
+            title = "合并后的正文",
+            message = state.mergePreview,
+            cancelText = "取消",
+            confirmText = "合并",
+            destructive = false,
+            onConfirm = {
+                dialog = 0
+                state.merge(pendingDrop)
+            },
+            onDismiss = { dialog = 0 },
+        )
+        IosLongTextDialog(
+            visible = dialog == 9,
+            title = "按换行拆成两条",
+            text = record?.content.orEmpty(),
+            maxLength = 2000,
+            saveText = "拆分",
+            cancelText = "取消",
+            resetText = null,
+            onSave = { text ->
+                dialog = 0
+                state.split(text)
+            },
+            onReset = {},
             onDismiss = { dialog = 0 },
         )
         IosConfirmDialog(
@@ -367,8 +461,10 @@ private fun RelatedCard(items: List<RelatedMemory>, onOpen: (Long) -> Unit) {
     }
 }
 
+private class ActionItem(val text: String, val color: Color, val onClick: () -> Unit)
+
 @Composable
-private fun ActionCard(onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ActionCard(items: List<ActionItem>) {
     val colors = IslandTheme.colors
     Column(
         Modifier
@@ -377,9 +473,12 @@ private fun ActionCard(onEdit: () -> Unit, onDelete: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(colors.secondaryBackground),
     ) {
-        ActionRow("编辑", colors.accent, onEdit)
-        Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
-        ActionRow("删除", colors.red, onDelete)
+        items.forEachIndexed { index, item ->
+            if (index > 0) {
+                Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+            }
+            ActionRow(item.text, item.color, item.onClick)
+        }
     }
 }
 
