@@ -1,8 +1,12 @@
 package com.island.phone.app.chat.conversation
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -13,8 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,15 +30,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -46,11 +54,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.app.chat.conversation.input.FunctionItem
 import com.island.phone.app.chat.conversation.input.InputBar
+import com.island.phone.app.chat.conversation.input.InputGlyph
+import com.island.phone.app.chat.conversation.input.InputPanel
+import com.island.phone.app.chat.conversation.input.InputPanelHost
+import com.island.phone.app.chat.conversation.input.LongTextEditor
+import com.island.phone.app.chat.conversation.input.rememberInputPanelState
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
+import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.ui.control.IosNavBackArrow
 import com.island.phone.ui.control.IosNavEdge
 import com.island.phone.ui.dialog.ChoiceItem
@@ -59,8 +74,9 @@ import com.island.phone.ui.dialog.IosConfirmDialog
 import kotlinx.coroutines.launch
 
 // 对话页（P9-1b，照苹果「信息」）：顶部左边返回，中间小头像加名字，右边「⋯」；
-// 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏。
+// 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏加「＋」面板、表情面板。
 // 这一页不调用模型：回车只是把文字存进去
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -70,17 +86,46 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val listState = rememberLazyListState()
     val colors = IslandTheme.colors
     val clipboard = LocalClipboardManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val panelState = rememberInputPanelState()
+    val focusRequester = remember { FocusRequester() }
     val unknown = stringResource(R.string.chat_messages_unknown)
     val cancelText = stringResource(R.string.chat_cancel)
     val deleteText = stringResource(R.string.chat_delete)
     val copyText = stringResource(R.string.chat_conv_copy)
+    val quoteText = stringResource(R.string.chat_conv_quote)
+    val quoteMe = stringResource(R.string.chat_conv_quote_me)
+    val quoteGone = stringResource(R.string.chat_conv_quote_gone)
+    val pictureText = stringResource(R.string.chat_conv_picture)
     val recallText = stringResource(R.string.chat_conv_recall)
     val recalledMe = stringResource(R.string.chat_conv_recalled_me)
     val name = state.header?.name ?: unknown
     val avatarPath = state.header?.avatarPath.orEmpty()
-    val maxBubble = (LocalConfiguration.current.screenWidthDp * 0.72f).dp
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    val maxBubble = (screenWidth * 0.72f).dp
+    val maxImage = (screenWidth * 0.6f).dp
+    var editorVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) { state.start() }
+
+    fun scrollToBottom() {
+        scope.launch { listState.animateScrollToItem(0) }
+    }
+
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        state.sendImages(context, uris) { scrollToBottom() }
+    }
+    val functionItems = remember(pictureText) {
+        listOf(
+            FunctionItem(pictureText, InputGlyph.Picture) {
+                panelState.close()
+                pickImages.launch("image/*")
+            },
+        )
+    }
+
+    // 面板开着时，返回键先收面板
+    BackHandler(enabled = panelState.panelOpen) { panelState.close() }
 
     // 往上翻到离最旧的还剩 10 条时，提前取下一页
     val nearTop by remember {
@@ -102,9 +147,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+                .statusBarsPadding(),
         ) {
             ConversationNavBar(
                 name = name,
@@ -112,7 +155,19 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 onBack = onBack,
                 onMore = { state.openMenu() },
             )
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = {
+                                panelState.close()
+                                keyboard?.hide()
+                            },
+                        )
+                    },
+            ) {
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
@@ -144,17 +199,55 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                     },
                                 )
                             } else {
+                                val mine = m.senderType == SenderType.USER
+                                val flash = state.flashId == m.id
                                 ChatMessageRow(
-                                    text = m.content,
-                                    mine = m.senderType == SenderType.USER,
-                                    tail = runEnd,
+                                    mine = mine,
                                     showAvatar = runEnd,
                                     topGap = if (runStart) 8.dp else 2.dp,
                                     avatarPath = avatarPath,
                                     name = name,
-                                    maxWidth = maxBubble,
-                                    onLongPress = { state.openAction(m) },
-                                )
+                                ) {
+                                    if (m.kind == MessageKind.IMAGE) {
+                                        ChatImageBubble(
+                                            path = m.filePath,
+                                            sizeText = m.content,
+                                            width = maxImage,
+                                            flash = flash,
+                                            onLongPress = { state.openAction(m) },
+                                        )
+                                    } else {
+                                        val quotedId = m.quotedId
+                                        if (quotedId != 0L) {
+                                            LaunchedEffect(quotedId) { state.ensureQuote(quotedId) }
+                                        }
+                                        val info = if (quotedId != 0L) state.quoteCache[quotedId] else null
+                                        val quote = info?.let {
+                                            ChatQuoteView(
+                                                author = if (it.mine) quoteMe else name,
+                                                text = if (it.missing) quoteGone else it.text,
+                                            )
+                                        }
+                                        ChatTextBubble(
+                                            text = m.content,
+                                            mine = mine,
+                                            tail = runEnd,
+                                            maxWidth = maxBubble,
+                                            flash = flash,
+                                            quote = quote,
+                                            onQuoteClick = {
+                                                scope.launch {
+                                                    val position = state.locate(quotedId)
+                                                    if (position >= 0) {
+                                                        listState.animateScrollToItem(position)
+                                                        state.flash(quotedId)
+                                                    }
+                                                }
+                                            },
+                                            onLongPress = { state.openAction(m) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -162,29 +255,80 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 ChatToBottomButton(
                     visible = !atBottom && state.items.isNotEmpty(),
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp),
-                    onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                    onClick = { scrollToBottom() },
                 )
             }
+            val quoting = state.quoting
             InputBar(
                 value = state.input,
                 onValueChange = { state.input = it },
-                onSend = { state.send { scope.launch { listState.animateScrollToItem(0) } } },
+                onSend = {
+                    state.send { scrollToBottom() }
+                    if (panelState.panelOpen) panelState.close()
+                },
                 replyText = stringResource(R.string.chat_conv_reply),
                 replyEnabled = false,
                 onReply = {},
+                focusRequester = focusRequester,
+                plusActive = panelState.panel == InputPanel.Function,
+                emojiActive = panelState.panel == InputPanel.Emoji,
+                onPlus = {
+                    if (panelState.panel == InputPanel.Function) {
+                        panelState.toKeyboard()
+                        runCatching { focusRequester.requestFocus() }
+                        keyboard?.show()
+                    } else {
+                        panelState.open(InputPanel.Function)
+                        keyboard?.hide()
+                    }
+                },
+                onEmoji = {
+                    if (panelState.panel == InputPanel.Emoji) {
+                        panelState.toKeyboard()
+                        runCatching { focusRequester.requestFocus() }
+                        keyboard?.show()
+                    } else {
+                        panelState.open(InputPanel.Emoji)
+                        keyboard?.hide()
+                    }
+                },
+                onFieldTap = {
+                    if (panelState.panelOpen) panelState.toKeyboard()
+                    keyboard?.show()
+                },
+                onExpand = {
+                    panelState.close()
+                    editorVisible = true
+                },
+                quoteAuthor = quoting?.let { if (it.senderType == SenderType.USER) quoteMe else name },
+                quoteText = quoting?.let { ChatMessageRepository.quoteLine(it) }.orEmpty(),
+                onCancelQuote = { state.cancelQuote() },
             )
+            InputPanelHost(state = panelState, functionItems = functionItems)
         }
 
-        // 长按一条消息：复制、撤回（我发的、两分钟内）、删除（只删本地）
+        // 长按一条消息：复制（文字）、引用、撤回（我发的、两分钟内）、删除（只删本地）
         val target = state.actionMessage
         val actionItems = buildList {
             if (target != null) {
+                if (target.kind == MessageKind.TEXT) {
+                    add(
+                        ChoiceItem(
+                            title = copyText,
+                            onClick = {
+                                clipboard.setText(AnnotatedString(target.content))
+                                state.closeAction()
+                            },
+                        ),
+                    )
+                }
                 add(
                     ChoiceItem(
-                        title = copyText,
+                        title = quoteText,
                         onClick = {
-                            clipboard.setText(AnnotatedString(target.content))
-                            state.closeAction()
+                            state.startQuote(target)
+                            runCatching { focusRequester.requestFocus() }
+                            keyboard?.show()
                         },
                     ),
                 )
@@ -196,7 +340,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         }
         IosChoiceDialog(
             visible = state.actionVisible,
-            title = target?.content?.replace('\n', ' ')?.take(40).orEmpty(),
+            title = target?.let { ChatMessageRepository.quoteLine(it) }.orEmpty(),
             items = actionItems,
             cancelText = cancelText,
             onDismiss = { state.closeAction() },
@@ -218,6 +362,23 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             onConfirm = { state.confirmClear() },
             onDismiss = { state.cancelClear() },
             destructive = true,
+        )
+
+        // 长文全屏编辑：盖在整个对话页上面
+        LongTextEditor(
+            visible = editorVisible,
+            initial = state.input,
+            sendText = stringResource(R.string.chat_conv_send),
+            cancelText = cancelText,
+            onSend = { text ->
+                state.input = text
+                editorVisible = false
+                state.send { scrollToBottom() }
+            },
+            onCancel = { text ->
+                state.input = text
+                editorVisible = false
+            },
         )
     }
 }
