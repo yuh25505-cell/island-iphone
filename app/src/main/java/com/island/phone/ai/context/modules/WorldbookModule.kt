@@ -45,12 +45,19 @@ class DbWorldbookSource(private val db: IslandDatabase) : WorldbookSource {
 }
 
 // 世界书读取（P5-4）：一个位置一个模块。顺序固定五步：
-// 1. 取出「这个场景的通用挂载」加「当前角色（或群聊、我的人设）的挂载」，同一本书两处都挂只留一份
-// 2. 按身份范围过滤条目：全局、当前角色、当前群聊；不匹配的丢掉
+// 1. 取出「这个场景的通用挂载」加「在场每个角色自己的挂载」加「我的人设的挂载」，同一本书只留一份
+// 2. 按身份范围过滤条目：全局、读这本书的角色、当前群聊；不匹配的丢掉
 // 3. 按触发方式过滤：常驻的留下，关键词的看本轮有没有命中
 // 4. 按「注入数字」从大到小排，数字越大越先读；数字一样的，还按原来的顺序（世界书在这个位置里的顺序 → 分类顺序 → 条目顺序）。跨书一起比
 // 5. 拼成一个块；没有任何条目整块跳过
 // 块里的条目正文原样拼入，不加标题。工具类任务（记忆总结）只读「通用」挂载，且只有最高位置
+//
+// 多人场景和 NPC：
+// - 群聊、相遇多人场景没有单独的群挂载，读的是在场每个角色在这个场景里私下挂的书
+// - NPC 只绑了一个角色：一直跟随那个角色
+// - NPC 绑了多个角色：只跟随在场的那几个；一个都不在场就不跟随任何人
+// - 没绑任何角色的 NPC：和普通角色一样读自己的挂载
+// - 在场有两个及以上「读书对象」时，同一本书即使挂在不同位置也只读一次，取最靠前的位置
 class WorldbookModule(
     override val kind: ContextBlockKind,
     private val slot: Int,
@@ -61,20 +68,25 @@ class WorldbookModule(
     // 一段要拼进去的正文和它的注入数字
     private class Piece(val order: Int, val body: String)
 
+    // 一本要读的书：最早出现在哪个位置，谁在读它
+    private class Pick(val firstSlot: Int) {
+        val readers = HashSet<Long>()
+    }
+
     override suspend fun read(request: ContextReadRequest, env: ContextEnv): List<ContextBlock> {
         val tool = ContextScenes.isTool(request.sceneId, request.taskType)
-        val mounts = collectMounts(request, tool)
-        if (mounts.isEmpty()) {
+        val picks = collectBooks(request, env, tool)
+        if (picks.isEmpty()) {
             return listOf(ContextBlock.skipped(kind, SkipReason.EMPTY, "这个位置没有挂世界书", SOURCE, env.now))
         }
         val keywordText = keywordText(request, env)
         val pieces = ArrayList<Piece>()
-        for (mount in mounts) {
-            val book = source.book(mount.worldbookId) ?: continue
+        for ((bookId, pick) in picks) {
+            val book = source.book(bookId) ?: continue
             if (!book.enabled) continue
             for (entry in source.entries(book.id)) {
                 if (!entry.enabled) continue
-                if (!matchesScope(entry, request)) continue
+                if (!matchesScope(entry, pick.readers, request.groupId)) continue
                 if (!triggered(entry, keywordText)) continue
                 val body = entry.body.trim()
                 if (body.isNotEmpty()) pieces.add(Piece(entry.injectOrder, body))
@@ -85,35 +97,54 @@ class WorldbookModule(
         return listOf(ContextBlock.of(kind, parts.joinToString("\n\n"), SOURCE, env.now))
     }
 
-    // 通用的在前，角色（或群聊）的在后；同一本书只留第一次出现的那份；挂载自己关着的不算
-    private suspend fun collectMounts(request: ContextReadRequest, tool: Boolean): List<WorldbookMountEntity> {
-        val scene = request.sceneId
-        val all = ArrayList<WorldbookMountEntity>()
-        all.addAll(source.mounts(scene, MountOwner.SCENE, 0L, slot))
-        if (!tool) {
-            val groupId = request.groupId
-            val charId = request.characterId
-            if (groupId != null) {
-                all.addAll(source.mounts(scene, MountOwner.GROUP, groupId, slot))
-            } else if (charId != null) {
-                all.addAll(source.mounts(scene, MountOwner.CHARACTER, charId, slot))
+    private fun present(request: ContextReadRequest): List<Long> =
+        request.participantIds.ifEmpty { listOfNotNull(request.characterId) }.distinct()
+
+    // 要读谁的挂载。键是挂载的主人，值是跟着读这些书的人（主人自己和跟随他的 NPC）
+    private suspend fun mountOwners(present: List<Long>, env: ContextEnv): Map<Long, Set<Long>> {
+        val owners = LinkedHashMap<Long, MutableSet<Long>>()
+        for (id in present) {
+            val isNpc = env.data.character(id)?.isNpc == true
+            val bound = if (isNpc) env.data.boundRoleIds(id) else emptyList()
+            val follow = when {
+                bound.isEmpty() -> listOf(id)
+                bound.size == 1 -> bound
+                else -> bound.filter { it in present }
             }
-            request.userPersonaId?.let { all.addAll(source.mounts(scene, MountOwner.USER_PERSONA, it, slot)) }
+            follow.forEach { owner -> owners.getOrPut(owner) { hashSetOf(owner) }.add(id) }
         }
-        val seen = HashSet<Long>()
-        return all.filter { it.enabled && seen.add(it.worldbookId) }
+        return owners
     }
 
-    private fun matchesScope(entry: WorldbookEntryEntity, request: ContextReadRequest): Boolean = when (entry.scope) {
-        WorldbookScope.GLOBAL -> true
-        WorldbookScope.CHARACTER ->
-            request.characterId != null && request.characterId in WorldbookIdList.parse(entry.bindIds)
-
-        WorldbookScope.GROUP ->
-            request.groupId != null && request.groupId in WorldbookIdList.parse(entry.bindIds)
-
-        else -> false
+    // 这个位置要读的书。通用的在前，角色的按在场顺序，我的人设在后；挂载自己关着的不算
+    private suspend fun collectBooks(request: ContextReadRequest, env: ContextEnv, tool: Boolean): Map<Long, Pick> {
+        val scene = request.sceneId
+        val present = present(request)
+        val owners = if (tool) emptyMap() else mountOwners(present, env)
+        val slots = if (owners.size > 1) ALL_SLOTS else listOf(slot)
+        val picks = LinkedHashMap<Long, Pick>()
+        for (s in slots) {
+            suspend fun take(ownerType: Int, ownerId: Long, readers: Collection<Long>) {
+                source.mounts(scene, ownerType, ownerId, s).filter { it.enabled }.forEach { mount ->
+                    picks.getOrPut(mount.worldbookId) { Pick(s) }.readers.addAll(readers)
+                }
+            }
+            take(MountOwner.SCENE, 0L, present)
+            if (!tool) {
+                for ((ownerId, readers) in owners) take(MountOwner.CHARACTER, ownerId, readers)
+                request.userPersonaId?.let { take(MountOwner.USER_PERSONA, it, present) }
+            }
+        }
+        return picks.filterValues { it.firstSlot == slot }
     }
+
+    private fun matchesScope(entry: WorldbookEntryEntity, readers: Set<Long>, groupId: Long?): Boolean =
+        when (entry.scope) {
+            WorldbookScope.GLOBAL -> true
+            WorldbookScope.CHARACTER -> WorldbookIdList.parse(entry.bindIds).any { it in readers }
+            WorldbookScope.GROUP -> groupId != null && groupId in WorldbookIdList.parse(entry.bindIds)
+            else -> false
+        }
 
     private fun triggered(entry: WorldbookEntryEntity, text: String): Boolean {
         if (entry.triggerMode != WorldbookTrigger.KEYWORD) return true
@@ -122,11 +153,13 @@ class WorldbookModule(
         return words.any { text.contains(it, ignoreCase = true) }
     }
 
-    // 找关键词的范围：本轮用户输入（请求里的检索词）加这个角色最近几条消息
+    // 找关键词的范围：本轮用户输入（请求里的检索词）加这个角色最近几条消息。
+    // 多人场景不翻任何人的私聊记录
     private suspend fun keywordText(request: ContextReadRequest, env: ContextEnv): String {
         val sb = StringBuilder(request.memoryQuery)
         val charId = request.characterId
-        if (charId != null && recentForKeywords > 0) {
+        val single = request.groupId == null && present(request).size <= 1
+        if (single && charId != null && recentForKeywords > 0) {
             val recent = try {
                 env.data.recentMessages(charId, recentForKeywords)
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -142,6 +175,13 @@ class WorldbookModule(
     companion object {
         const val KEYWORD_RECENT = 6
         private const val SOURCE = "世界书"
+
+        private val ALL_SLOTS = listOf(
+            PresetWorldbookSlot.HIGHEST,
+            PresetWorldbookSlot.BEFORE,
+            PresetWorldbookSlot.MIDDLE,
+            PresetWorldbookSlot.AFTER,
+        )
 
         fun highest(source: WorldbookSource) =
             WorldbookModule(ContextBlockKind.WORLDBOOK_HIGHEST, PresetWorldbookSlot.HIGHEST, source)

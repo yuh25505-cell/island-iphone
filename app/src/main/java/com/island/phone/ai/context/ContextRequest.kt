@@ -30,7 +30,7 @@ data class SourceRange(
 // appId、sceneId、taskType 都是文字，对应预设里的场景和任务名。
 // 四个「要不要读」默认全关，要读哪块就明确打开，不是每次全读。
 // 世界书挂载没有单独的编号字段：挂载本来就按「场景 + 对象」存，读的时候用 sceneId 加
-// characterId、groupId、userPersonaId 去找。
+// characterId（多人场景用 participantIds）、userPersonaId 去找。
 // 角色、我的人设、群聊三个编号各管各的，不能互相顶替，也不能互相兜底
 data class ContextReadRequest(
     val requestId: String = newRequestId(),
@@ -51,6 +51,8 @@ data class ContextReadRequest(
     val includeAppData: Boolean = false,
     val memoryQuery: String = "",
     val sourceRange: SourceRange? = null,
+    // 这个场景里在场的所有角色和 NPC（群聊成员、相遇多人场景）。单人场景留空，就只算 characterId
+    val participantIds: List<Long> = emptyList(),
 ) {
     companion object {
         fun newRequestId(): String = UUID.randomUUID().toString()

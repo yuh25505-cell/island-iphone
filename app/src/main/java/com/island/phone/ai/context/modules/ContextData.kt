@@ -12,6 +12,9 @@ interface ContextData {
     // NPC 绑定的角色名字
     suspend fun boundRoleNames(npcId: Long): List<String>
 
+    // NPC 绑定的角色编号
+    suspend fun boundRoleIds(npcId: Long): List<Long> = emptyList()
+
     // id 为空就读正在使用的我的人设
     suspend fun persona(id: Long?): PersonaEntity?
 
@@ -26,6 +29,9 @@ class DbContextData(private val db: IslandDatabase) : ContextData {
 
     override suspend fun boundRoleNames(npcId: Long): List<String> =
         db.characterDao().rolesOf(npcId).map { it.name }
+
+    override suspend fun boundRoleIds(npcId: Long): List<Long> =
+        db.characterDao().rolesOf(npcId).map { it.id }
 
     override suspend fun persona(id: Long?): PersonaEntity? =
         if (id == null) db.personaDao().current() else db.personaDao().byId(id)
