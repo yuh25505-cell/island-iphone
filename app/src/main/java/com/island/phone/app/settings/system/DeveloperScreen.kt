@@ -34,7 +34,11 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun DeveloperScreen(onBack: () -> Unit, onOpenSnapshots: () -> Unit) {
+fun DeveloperScreen(
+    onBack: () -> Unit,
+    onOpenSnapshots: () -> Unit,
+    onOpenManualMemory: () -> Unit,
+) {
     val colors = IslandTheme.colors
     val context = LocalContext.current.applicationContext
     val store = remember { SystemPrefsStore(context) }
@@ -84,6 +88,10 @@ fun DeveloperScreen(onBack: () -> Unit, onOpenSnapshots: () -> Unit) {
                     scope.launch { store.setSavePromptSnapshots(v) }
                 }
                 SettingsRow(title = "本次实际发送内容", divider = false, onClick = onOpenSnapshots)
+            }
+            SettingsGap()
+            SettingsGroup {
+                SettingsRow(title = "手动提交原文", divider = false, onClick = onOpenManualMemory)
             }
         }
 

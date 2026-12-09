@@ -22,6 +22,7 @@ sealed interface Route {
     data object SystemBackup : Route
     data object SystemStorage : Route
     data object SystemDeveloper : Route
+    data object SystemManualMemory : Route
     data object SystemSnapshots : Route
     data class SystemSnapshotDetail(val requestId: String) : Route
     data object Appearance : Route
