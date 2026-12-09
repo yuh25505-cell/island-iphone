@@ -48,6 +48,8 @@ import com.island.phone.app.settings.system.SystemSettingsScreen
 import com.island.phone.app.worldbook.WorldbookDetailScreen
 import com.island.phone.app.worldbook.WorldbookHomeScreen
 import com.island.phone.app.worldbook.WorldbookMountScreen
+import com.island.phone.app.yunian.memory.MemoryDebugDetailScreen
+import com.island.phone.app.yunian.memory.MemoryDebugScreen
 import com.island.phone.app.yunian.memory.MemoryDetailScreen
 import com.island.phone.app.yunian.memory.MemoryHomeScreen
 import com.island.phone.app.yunian.memory.MemorySettingsScreen
@@ -170,7 +172,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onBack = { navigator.pop() },
                     onCreate = { navigator.push(Route.WorldbookHome) },
                 )
-                // 屿年记忆总览是屿年的首页，没有返回键，靠系统侧滑返回；右上角「⋯」菜单进向量页、总结页和记忆设置页。
+                // 屿年记忆总览是屿年的首页，没有返回键，靠系统侧滑返回；右上角「⋯」菜单进向量页、总结页、记忆设置页和检索调试页。
                 // 点一行进详情。详情里改过东西后 memoryRev 加一，总览重新读
                 Route.YunianMemory -> key(memoryRev) {
                     MemoryHomeScreen(
@@ -179,6 +181,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                         onOpenVector = { navigator.push(Route.YunianVector) },
                         onOpenSummary = { navigator.push(Route.YunianSummary) },
                         onOpenSettings = { navigator.push(Route.YunianMemorySettings) },
+                        onOpenDebug = { navigator.push(Route.YunianDebug) },
                     )
                 }
                 is Route.YunianMemoryDetail -> MemoryDetailScreen(
@@ -210,6 +213,15 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     },
                     onOpenApi = { navigator.push(Route.ApiKindPage(ApiKind.MEMORY.key)) },
                     onOpenPreset = { navigator.push(Route.PresetHome) },
+                )
+                // 检索调试页：列出这个角色的记忆被检索过的每一次，点一行进这一次的详情
+                Route.YunianDebug -> MemoryDebugScreen(
+                    onBack = { navigator.pop() },
+                    onOpen = { requestId -> navigator.push(Route.YunianDebugDetail(requestId)) },
+                )
+                is Route.YunianDebugDetail -> MemoryDebugDetailScreen(
+                    requestId = route.requestId,
+                    onBack = { navigator.pop() },
                 )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
