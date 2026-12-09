@@ -32,6 +32,9 @@ object OutputStructures {
 
     val CHAT_MESSAGES = wrapped("messages")
     val LIST = wrapped("list")
+
+    // 记忆总结：根是 items
+    val MEMORY_ITEMS = wrapped("items")
 }
 
 // 这次请求真正用哪一档：没要求结构、或档位是纯文字/自动，就是纯文字
