@@ -22,6 +22,7 @@ import com.island.phone.data.repo.MessageRepository
 import com.island.phone.data.settings.ApiKind
 import com.island.phone.data.settings.ApiStore
 import com.island.phone.data.settings.EmbeddingPrefsStore
+import com.island.phone.data.settings.MemorySettingsStore
 import com.island.phone.data.settings.SystemPrefsStore
 import com.island.phone.data.worldbook.WorldbookRepository
 import com.island.phone.net.ChatClient
@@ -67,8 +68,9 @@ class IslandApplication : Application() {
     val personaRepository: PersonaRepository by lazy { PersonaRepository(database) }
     val relationRepository: RelationRepository by lazy { RelationRepository(database) }
 
-    // 所有会让模型生成内容的地方，都从这里读资料（P3-2）
-    val contextReader: ContextReader by lazy { ContextReaders.standard(database) }
+    // 所有会让模型生成内容的地方，都从这里读资料（P3-2）。
+    // 总结自定义补充从屿年「记忆设置」里读（P8-7，按角色各存各的）
+    val contextReader: ContextReader by lazy { ContextReaders.standard(database, MemorySettingsStore(this)) }
 
     // 记忆总结（P6-2）：按预设拼提示词、调记忆总结接口、校验，候选和失败都进任务队列
     val memorySummarizer: MemorySummarizer by lazy {
