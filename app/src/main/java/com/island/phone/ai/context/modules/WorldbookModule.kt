@@ -15,14 +15,16 @@ import com.island.phone.data.db.worldbook.WorldbookIdList
 import com.island.phone.data.db.worldbook.WorldbookKeywords
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
+import com.island.phone.data.worldbook.WorldbookSceneRules
 
 // 世界书读取要用到的资料入口。模块只认这个接口，不直接碰数据库
 interface WorldbookSource {
+    // 挂载不再分位置，slot 一律传 WorldbookSceneRules.MOUNT_SLOT
     suspend fun mounts(scene: String, ownerType: Int, ownerId: Long, slot: Int): List<WorldbookMountEntity>
 
     suspend fun book(id: Long): WorldbookEntity?
 
-    // 整本书的条目，已按「分类顺序、条目顺序」排好
+    // 整本书的条目，已按条目在书里的顺序排好
     suspend fun entries(bookId: Long): List<WorldbookEntryEntity>
 }
 
@@ -44,20 +46,18 @@ class DbWorldbookSource(private val db: IslandDatabase) : WorldbookSource {
     override suspend fun entries(bookId: Long) = db.worldbookDao().entriesInReadingOrder(bookId)
 }
 
-// 世界书读取（P5-4）：一个位置一个模块。顺序固定五步：
+// 世界书读取：一个位置一个模块。位置是每个条目自己的设置，挂载只决定「用哪几本书」。顺序固定四步：
 // 1. 取出「这个场景的通用挂载」加「在场每个角色自己的挂载」加「我的人设的挂载」，同一本书只留一份
-// 2. 按身份范围过滤条目：全局、读这本书的角色、当前群聊；不匹配的丢掉
+// 2. 只留位置和本模块一致的条目，再按身份范围过滤：全局、读这本书的角色、当前群聊
 // 3. 按触发方式过滤：常驻的留下，关键词的看本轮有没有命中
-// 4. 按「注入数字」从大到小排，数字越大越先读；数字一样的，还按原来的顺序（世界书在这个位置里的顺序 → 分类顺序 → 条目顺序）。跨书一起比
-// 5. 拼成一个块；没有任何条目整块跳过
-// 块里的条目正文原样拼入，不加标题。工具类任务（记忆总结）只读「通用」挂载，且只有最高位置
+// 4. 只在这个位置里按「注入数字」从大到小排，数字一样的按原来的顺序（挂载顺序 → 条目在书里的顺序）；不同位置互相不比较。没有任何条目整块跳过
+// 块里的条目正文原样拼入，不加标题。工具类任务（记忆总结）只读「通用」挂载，且只读位置是「最高」的条目
 //
 // 多人场景和 NPC：
 // - 群聊、相遇多人场景没有单独的群挂载，读的是在场每个角色在这个场景里私下挂的书
 // - NPC 只绑了一个角色：一直跟随那个角色
 // - NPC 绑了多个角色：只跟随在场的那几个；一个都不在场就读 NPC 自己单独挂的书
 // - 没绑任何角色的 NPC：和普通角色一样读自己的挂载
-// - 在场有两个及以上「读书对象」时，同一本书即使挂在不同位置也只读一次，取最靠前的位置
 class WorldbookModule(
     override val kind: ContextBlockKind,
     private val slot: Int,
@@ -68,29 +68,31 @@ class WorldbookModule(
     // 一段要拼进去的正文和它的注入数字
     private class Piece(val order: Int, val body: String)
 
-    // 一本要读的书：最早出现在哪个位置，谁在读它
-    private class Pick(val firstSlot: Int) {
-        val readers = HashSet<Long>()
-    }
-
     override suspend fun read(request: ContextReadRequest, env: ContextEnv): List<ContextBlock> {
         val tool = ContextScenes.isTool(request.sceneId, request.taskType)
-        val picks = collectBooks(request, env, tool)
-        if (picks.isEmpty()) {
-            return listOf(ContextBlock.skipped(kind, SkipReason.EMPTY, "这个位置没有挂世界书", SOURCE, env.now))
+        if (tool && slot != PresetWorldbookSlot.HIGHEST) {
+            return listOf(ContextBlock.skipped(kind, SkipReason.NOT_APPLICABLE, "这类任务只读最高位置", SOURCE, env.now))
+        }
+        val books = collectBooks(request, env, tool)
+        if (books.isEmpty()) {
+            return listOf(ContextBlock.skipped(kind, SkipReason.EMPTY, "这个场景没有挂世界书", SOURCE, env.now))
         }
         val keywordText = keywordText(request, env)
         val pieces = ArrayList<Piece>()
-        for ((bookId, pick) in picks) {
+        for ((bookId, readers) in books) {
             val book = source.book(bookId) ?: continue
             if (!book.enabled) continue
             for (entry in source.entries(book.id)) {
                 if (!entry.enabled) continue
-                if (!matchesScope(entry, pick.readers, request.groupId)) continue
+                if (entry.slot != slot) continue
+                if (!matchesScope(entry, readers, request.groupId)) continue
                 if (!triggered(entry, keywordText)) continue
                 val body = entry.body.trim()
                 if (body.isNotEmpty()) pieces.add(Piece(entry.injectOrder, body))
             }
+        }
+        if (pieces.isEmpty()) {
+            return listOf(ContextBlock.skipped(kind, SkipReason.EMPTY, "这个位置没有可读的条目", SOURCE, env.now))
         }
         // 注入数字越大越先读；排序是稳定的，数字一样的保持原来的先后
         val parts = pieces.sortedByDescending { it.order }.map { it.body }
@@ -116,26 +118,23 @@ class WorldbookModule(
         return owners
     }
 
-    // 这个位置要读的书。通用的在前，角色的按在场顺序，我的人设在后；挂载自己关着的不算
-    private suspend fun collectBooks(request: ContextReadRequest, env: ContextEnv, tool: Boolean): Map<Long, Pick> {
+    // 要读的书。通用的在前，角色的按在场顺序，我的人设在后；挂载自己关着的不算；同一本书只留一份
+    private suspend fun collectBooks(request: ContextReadRequest, env: ContextEnv, tool: Boolean): Map<Long, Set<Long>> {
         val scene = request.sceneId
         val present = present(request)
         val owners = if (tool) emptyMap() else mountOwners(present, env)
-        val slots = if (owners.size > 1) ALL_SLOTS else listOf(slot)
-        val picks = LinkedHashMap<Long, Pick>()
-        for (s in slots) {
-            suspend fun take(ownerType: Int, ownerId: Long, readers: Collection<Long>) {
-                source.mounts(scene, ownerType, ownerId, s).filter { it.enabled }.forEach { mount ->
-                    picks.getOrPut(mount.worldbookId) { Pick(s) }.readers.addAll(readers)
-                }
-            }
-            take(MountOwner.SCENE, 0L, present)
-            if (!tool) {
-                for ((ownerId, readers) in owners) take(MountOwner.CHARACTER, ownerId, readers)
-                request.userPersonaId?.let { take(MountOwner.USER_PERSONA, it, present) }
+        val picks = LinkedHashMap<Long, MutableSet<Long>>()
+        suspend fun take(ownerType: Int, ownerId: Long, readers: Collection<Long>) {
+            source.mounts(scene, ownerType, ownerId, WorldbookSceneRules.MOUNT_SLOT).filter { it.enabled }.forEach { mount ->
+                picks.getOrPut(mount.worldbookId) { HashSet() }.addAll(readers)
             }
         }
-        return picks.filterValues { it.firstSlot == slot }
+        take(MountOwner.SCENE, 0L, present)
+        if (!tool) {
+            for ((ownerId, readers) in owners) take(MountOwner.CHARACTER, ownerId, readers)
+            request.userPersonaId?.let { take(MountOwner.USER_PERSONA, it, present) }
+        }
+        return picks
     }
 
     private fun matchesScope(entry: WorldbookEntryEntity, readers: Set<Long>, groupId: Long?): Boolean =
@@ -175,13 +174,6 @@ class WorldbookModule(
     companion object {
         const val KEYWORD_RECENT = 6
         private const val SOURCE = "世界书"
-
-        private val ALL_SLOTS = listOf(
-            PresetWorldbookSlot.HIGHEST,
-            PresetWorldbookSlot.BEFORE,
-            PresetWorldbookSlot.MIDDLE,
-            PresetWorldbookSlot.AFTER,
-        )
 
         fun highest(source: WorldbookSource) =
             WorldbookModule(ContextBlockKind.WORLDBOOK_HIGHEST, PresetWorldbookSlot.HIGHEST, source)

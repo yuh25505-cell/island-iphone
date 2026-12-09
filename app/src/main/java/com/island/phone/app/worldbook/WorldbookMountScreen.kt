@@ -51,7 +51,7 @@ private val ACTION = 88.dp
 
 // 世界书挂载页：这是一个共用页面，不属于世界书 App。
 // 只能从各个 App 里「某个角色的设置页」（比如聊天里的私聊设置、相遇里的见面设置）打开，场景和角色由打开的那一页决定。
-// 页面上按位置分几段（最高、前、中、后；工具类场景只有最高），每段是已挂的世界书：开关、拖动柄换顺序、左滑取消挂载，段底部「添加世界书」。
+// 页面上就一个列表，是已挂的世界书：开关、拖动柄换顺序、左滑取消挂载，底部「添加世界书」；不分位置，位置在世界书里每个条目自己选。
 // 套世界书自己的淡灰色调，日间、夜间、跟随系统都跟着全局主题走
 @Composable
 fun WorldbookMountScreen(
@@ -86,50 +86,46 @@ private fun WorldbookMountBody(
         )
     }
     val revision = WorldbookRevision.value.intValue
-    var addSlot by remember { mutableStateOf<Int?>(null) }
+    var picking by remember { mutableStateOf(false) }
 
     LaunchedEffect(state, revision) { state.reload() }
 
-    val slotNow = addSlot
     Box(Modifier.fillMaxSize()) {
         WorldbookPage(title = "世界书", largeTitle = true, onBack = onBack) {
             if (state.loaded && state.allBooks.isEmpty()) {
                 WorldbookEmptyState(buttonText = "去创建", onClick = onCreate)
             } else if (state.loaded) {
-                state.slots.forEach { slot ->
-                    SlotSection(
-                        state = state,
-                        slot = slot,
-                        onAdd = {
-                            if (state.candidates(slot).isEmpty()) {
-                                state.say("没有可以添加的世界书")
-                            } else {
-                                addSlot = slot
-                            }
-                        },
-                    )
-                }
+                MountSection(
+                    state = state,
+                    onAdd = {
+                        if (state.candidates().isEmpty()) {
+                            state.say("没有可以添加的世界书")
+                        } else {
+                            picking = true
+                        }
+                    },
+                )
             }
         }
 
         IosChoiceDialog(
-            visible = slotNow != null,
+            visible = picking,
             title = "添加世界书",
-            items = if (slotNow == null) {
+            items = if (!picking) {
                 emptyList()
             } else {
-                state.candidates(slotNow).map { book ->
+                state.candidates().map { book ->
                     ChoiceItem(
                         title = book.name,
                         onClick = {
-                            addSlot = null
-                            state.add(slotNow, book.id)
+                            picking = false
+                            state.add(book.id)
                         },
                     )
                 }
             },
             cancelText = "取消",
-            onDismiss = { addSlot = null },
+            onDismiss = { picking = false },
         )
 
         IosToast(visible = state.toastOn, text = state.toastText, onDismiss = { state.toastOn = false })
@@ -137,14 +133,10 @@ private fun WorldbookMountBody(
 }
 
 @Composable
-private fun SlotSection(state: WorldbookMountState, slot: Int, onAdd: () -> Unit) {
+private fun MountSection(state: WorldbookMountState, onAdd: () -> Unit) {
     val colors = IslandTheme.colors
-    val list = state.mounted[slot].orEmpty()
-    BasicText(
-        text = WorldbookSlots.label(slot),
-        modifier = Modifier.padding(start = SIDE + 16.dp, top = 12.dp, bottom = 8.dp),
-        style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-    )
+    val list = state.mounted
+    Spacer(Modifier.height(12.dp))
     Column(
         Modifier
             .fillMaxWidth()
@@ -157,7 +149,7 @@ private fun SlotSection(state: WorldbookMountState, slot: Int, onAdd: () -> Unit
                 items = list,
                 keyOf = { it.id },
                 rowHeight = ROW,
-                onMove = { id, index -> state.move(slot, id, index) },
+                onMove = { id, index -> state.move(id, index) },
             ) { mount, index, handle ->
                 MountRow(
                     name = state.bookName(mount.worldbookId),
