@@ -23,6 +23,16 @@ object DebugLabels {
     fun time(ms: Long): String = format.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
     fun score(value: Double): String = "%.3f".format(value)
+
+    // 场景编号换成中文；老回执没有场景，返回空字符串
+    fun scene(id: String): String = when (id) {
+        "" -> ""
+        "chat" -> "聊天"
+        "meet" -> "相遇"
+        "dream" -> "栖迟"
+        "memory_summary" -> "记忆总结"
+        else -> id
+    }
 }
 
 // 屿年检索调试列表页的状态（P8-6）：只看这个角色名下的记忆被检索过的每一次，没有「全部角色」
@@ -97,7 +107,8 @@ class MemoryDebugListState(
 // 一条记忆在这次检索里的样子：回执加上这条记忆现在的一句话
 class DebugLine(val receipt: MemoryRecallReceiptEntity, val text: String)
 
-// 一次检索的详情页状态：按名次列出查到的每条记忆，分「注入了」和「被挡下」两组
+// 一次检索的详情页状态：按名次列出查到的每条记忆，分「注入了」和「被挡下」两组；
+// 另外带上这一次的查询词和场景（老回执没有，是空字符串）
 class MemoryDebugDetailState(
     private val db: IslandDatabase,
     private val requestId: String,
@@ -110,6 +121,10 @@ class MemoryDebugDetailState(
     var blocked by mutableStateOf<List<DebugLine>>(emptyList())
         private set
     var time by mutableStateOf<Long?>(null)
+        private set
+    var queryText by mutableStateOf("")
+        private set
+    var sceneName by mutableStateOf("")
         private set
 
     fun start() {
@@ -135,6 +150,8 @@ class MemoryDebugDetailState(
         picked = lines.filter { it.receipt.picked }
         blocked = lines.filter { !it.receipt.picked }
         time = receipts.maxOfOrNull { it.createdAt }
+        queryText = receipts.firstOrNull { it.queryText.isNotBlank() }?.queryText.orEmpty()
+        sceneName = DebugLabels.scene(receipts.firstOrNull { it.sceneId.isNotBlank() }?.sceneId.orEmpty())
     }
 
     private companion object {
