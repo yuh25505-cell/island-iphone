@@ -18,6 +18,8 @@ sealed interface Route {
     data object YunianMemory : Route
     data class YunianMemoryDetail(val id: Long) : Route
     data object YunianVector : Route
+    data object YunianSummary : Route
+    data class YunianSummaryDetail(val id: Long) : Route
     data object SystemSettings : Route
     data object SystemNotify : Route
     data object SystemRingtone : Route

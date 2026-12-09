@@ -21,6 +21,9 @@ interface MemoryAuxDao {
     @Query("DELETE FROM memory_summaries WHERE id = :id")
     suspend fun deleteSummary(id: Long)
 
+    @Query("SELECT * FROM memory_summaries WHERE id = :id")
+    suspend fun summaryById(id: Long): MemorySummaryEntity?
+
     @Query(
         "SELECT * FROM memory_summaries WHERE ownerScope = :scope AND ownerId = :ownerId " +
             "ORDER BY COALESCE(coverStart, createdAt) DESC, id DESC",
