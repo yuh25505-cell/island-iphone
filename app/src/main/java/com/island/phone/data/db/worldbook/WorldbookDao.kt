@@ -52,8 +52,8 @@ abstract class WorldbookDao {
     }
 
     @Query(
-        "INSERT INTO worldbook_entries (worldbookId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, createdAt, updatedAt, injectOrder) " +
-            "SELECT :newBookId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, :now, :now, injectOrder " +
+        "INSERT INTO worldbook_entries (worldbookId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, createdAt, updatedAt, injectOrder, slot) " +
+            "SELECT :newBookId, title, body, enabled, sortOrder, scope, bindIds, triggerMode, keywords, :now, :now, injectOrder, slot " +
             "FROM worldbook_entries WHERE worldbookId = :sourceBookId",
     )
     protected abstract suspend fun copyEntriesOfBook(sourceBookId: Long, newBookId: Long, now: Long)
@@ -82,7 +82,7 @@ abstract class WorldbookDao {
     abstract suspend fun countEntries(bookId: Long): Int
 
     // 整本书的条目，按列表里的顺序。
-    // 注入数字的排序不在这里做，在世界书读取模块里跨书一起排
+    // 注入数字的排序不在这里做，在世界书读取模块里按位置分开、跨书一起排
     @Query("SELECT * FROM worldbook_entries WHERE worldbookId = :bookId ORDER BY sortOrder ASC, id ASC")
     abstract suspend fun entriesInReadingOrder(bookId: Long): List<WorldbookEntryEntity>
 
