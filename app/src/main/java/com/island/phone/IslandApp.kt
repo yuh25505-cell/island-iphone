@@ -48,6 +48,7 @@ import com.island.phone.app.settings.system.SystemSettingsScreen
 import com.island.phone.app.worldbook.WorldbookDetailScreen
 import com.island.phone.app.worldbook.WorldbookHomeScreen
 import com.island.phone.app.worldbook.WorldbookMountScreen
+import com.island.phone.app.yunian.memory.MemoryDetailScreen
 import com.island.phone.app.yunian.memory.MemoryHomeScreen
 import com.island.phone.core.nav.IslandNavHost
 import com.island.phone.core.nav.IslandNavigator
@@ -61,6 +62,8 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
     var locked by rememberSaveable { mutableStateOf(true) }
     // 导入桌面主题后加一，主屏幕按新数字重新建一次，就会读到刚导入的桌面
     var homeRev by remember { mutableStateOf(0) }
+    // 屿年里有记忆被改过、删过、撤销过后加一，记忆总览按新数字重新读一遍
+    var memoryRev by remember { mutableStateOf(0) }
     AppearanceProvider {
     Box(Modifier.fillMaxSize()) {
         IslandNavHost(navigator) { route ->
@@ -158,11 +161,19 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onBack = { navigator.pop() },
                     onCreate = { navigator.push(Route.WorldbookHome) },
                 )
-                // 屿年记忆总览；点一行进详情（P8-2）还没做，先不跳
-                Route.YunianMemory -> MemoryHomeScreen(
+                // 屿年记忆总览；点一行进详情。详情里改过东西后 memoryRev 加一，总览重新读
+                Route.YunianMemory -> key(memoryRev) {
+                    MemoryHomeScreen(
+                        onBack = { navigator.pop() },
+                        onCreateCharacter = { navigator.push(Route.Chat) },
+                        onOpen = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
+                    )
+                }
+                is Route.YunianMemoryDetail -> MemoryDetailScreen(
+                    id = route.id,
                     onBack = { navigator.pop() },
-                    onCreateCharacter = { navigator.push(Route.Chat) },
-                    onOpen = { },
+                    onOpenMemory = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
+                    onChanged = { memoryRev += 1 },
                 )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
