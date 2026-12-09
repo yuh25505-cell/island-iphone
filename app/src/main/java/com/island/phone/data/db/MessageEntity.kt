@@ -41,4 +41,6 @@ data class MessageEntity(
     // 以下两项是 0.1.241（数据库第 19 版）加的：所属会话；会话内递增序号（分页和排序只认它，不认时间）
     val conversationId: Long = 0,
     val seq: Long = 0,
+    // 0.1.243（数据库第 20 版）加的：这条消息引用的那条消息的编号，0 表示没引用
+    val quotedId: Long = 0,
 )

@@ -95,4 +95,8 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE id = :id")
     suspend fun byId(id: Long): MessageEntity?
+
+    // 清空聊天时，把这个会话里图片消息的文件路径取出来一起删文件
+    @Query("SELECT filePath FROM messages WHERE conversationId = :conversationId AND filePath IS NOT NULL")
+    suspend fun filePathsInConversation(conversationId: Long): List<String>
 }
