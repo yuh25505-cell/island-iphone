@@ -50,6 +50,8 @@ import com.island.phone.app.worldbook.WorldbookHomeScreen
 import com.island.phone.app.worldbook.WorldbookMountScreen
 import com.island.phone.app.yunian.memory.MemoryDetailScreen
 import com.island.phone.app.yunian.memory.MemoryHomeScreen
+import com.island.phone.app.yunian.memory.MemorySummaryDetailScreen
+import com.island.phone.app.yunian.memory.MemorySummaryScreen
 import com.island.phone.app.yunian.memory.MemoryVectorScreen
 import com.island.phone.core.nav.IslandNavHost
 import com.island.phone.core.nav.IslandNavigator
@@ -65,6 +67,8 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
     var homeRev by remember { mutableStateOf(0) }
     // 屿年里有记忆被改过、删过、撤销过后加一，记忆总览按新数字重新读一遍
     var memoryRev by remember { mutableStateOf(0) }
+    // 屿年里有总结被改过、恢复过、删过后加一，总结列表按新数字重新读一遍
+    var summaryRev by remember { mutableStateOf(0) }
     AppearanceProvider {
     Box(Modifier.fillMaxSize()) {
         IslandNavHost(navigator) { route ->
@@ -162,13 +166,14 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onBack = { navigator.pop() },
                     onCreate = { navigator.push(Route.WorldbookHome) },
                 )
-                // 屿年记忆总览是屿年的首页，没有返回键，靠系统侧滑返回；右上角「⋯」菜单进向量页。
+                // 屿年记忆总览是屿年的首页，没有返回键，靠系统侧滑返回；右上角「⋯」菜单进向量页和总结页。
                 // 点一行进详情。详情里改过东西后 memoryRev 加一，总览重新读
                 Route.YunianMemory -> key(memoryRev) {
                     MemoryHomeScreen(
                         onCreateCharacter = { navigator.push(Route.Chat) },
                         onOpen = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
                         onOpenVector = { navigator.push(Route.YunianVector) },
+                        onOpenSummary = { navigator.push(Route.YunianSummary) },
                     )
                 }
                 is Route.YunianMemoryDetail -> MemoryDetailScreen(
@@ -178,6 +183,19 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onChanged = { memoryRev += 1 },
                 )
                 Route.YunianVector -> MemoryVectorScreen(onBack = { navigator.pop() })
+                // 总结页：点一行进总结详情，详情里改、恢复、删之后 summaryRev 加一，列表重新读；详情里点引用的记忆跳到那条记忆
+                Route.YunianSummary -> key(summaryRev) {
+                    MemorySummaryScreen(
+                        onBack = { navigator.pop() },
+                        onOpen = { id -> navigator.push(Route.YunianSummaryDetail(id)) },
+                    )
+                }
+                is Route.YunianSummaryDetail -> MemorySummaryDetailScreen(
+                    id = route.id,
+                    onBack = { navigator.pop() },
+                    onOpenMemory = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
+                    onChanged = { summaryRev += 1 },
+                )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
                     onOpenNotify = { navigator.push(Route.SystemNotify) },
