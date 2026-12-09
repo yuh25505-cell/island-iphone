@@ -46,6 +46,7 @@ import com.island.phone.app.settings.system.SystemNotifyScreen
 import com.island.phone.app.settings.system.SystemSettingsScreen
 import com.island.phone.app.worldbook.WorldbookDetailScreen
 import com.island.phone.app.worldbook.WorldbookHomeScreen
+import com.island.phone.app.worldbook.WorldbookMountScreen
 import com.island.phone.core.nav.IslandNavHost
 import com.island.phone.core.nav.IslandNavigator
 import com.island.phone.core.nav.Route
@@ -145,7 +146,14 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                 is Route.WorldbookDetail -> WorldbookDetailScreen(
                     id = route.id,
                     onBack = { navigator.pop() },
-                    onJumpMount = { navigator.pop() },
+                )
+                // 挂载页是共用页面，只给各 App 里角色的设置页打开，世界书 App 里没有入口
+                is Route.WorldbookMount -> WorldbookMountScreen(
+                    scene = route.scene,
+                    ownerType = route.ownerType,
+                    ownerId = route.ownerId,
+                    onBack = { navigator.pop() },
+                    onCreate = { navigator.push(Route.WorldbookHome) },
                 )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
