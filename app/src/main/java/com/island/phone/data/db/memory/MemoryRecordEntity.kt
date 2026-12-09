@@ -50,6 +50,17 @@ data class MemoryRecordEntity(
     val relatedMemoryIds: String = "[]",
     val editedByUser: Boolean = false,
     val version: Int = 1,
+    // 以下五项是 0.1.222（数据库第 17 版）加的，存校验那一步算出来、原来没地方放的东西
+    // 当时的感受，单独放，不混进正文
+    val feeling: String? = null,
+    // 事件时间的依据：模型写的依据，或 source_time（用来源时间补的）、unknown（日期认不出）
+    val timeBasis: String = "",
+    // 模型写了一句认不出的日期（比如「某年春天」），原话留在这里，不编成具体日期
+    val rawTimeText: String? = null,
+    // 有日期的约定，等日历做好后回填提醒
+    val needsCalendarLink: Boolean = false,
+    // 约定的内容：JSON 数组 [说明, 到期日原话]，没有到期日第二项是空字符串；不是约定就是空
+    val commitmentData: String? = null,
 )
 
 // 向量单独一张表，查记忆列表时不会把向量读出来。
