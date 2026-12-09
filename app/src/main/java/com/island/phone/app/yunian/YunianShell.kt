@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -29,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -106,6 +109,34 @@ fun YunianPage(
             }
             if (trailing != null) {
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = YUNIAN_EDGE - 11.dp)) { trailing() }
+            }
+        }
+    }
+}
+
+// 右上角带圆底的「⋯」按钮，点了弹出右上角菜单
+@Composable
+fun YunianMoreButton(onClick: () -> Unit) {
+    val colors = IslandTheme.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val dot = colors.accent
+    Box(Modifier.padding(horizontal = 11.dp).height(44.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .alpha(if (pressed) 0.4f else 1f)
+                .clip(CircleShape)
+                .background(colors.fill)
+                .clickable(interactionSource = source, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(18.dp)) {
+                val radius = 1.7.dp.toPx()
+                val y = size.height * 0.5f
+                drawCircle(dot, radius, Offset(size.width * 0.16f, y))
+                drawCircle(dot, radius, Offset(size.width * 0.5f, y))
+                drawCircle(dot, radius, Offset(size.width * 0.84f, y))
             }
         }
     }
