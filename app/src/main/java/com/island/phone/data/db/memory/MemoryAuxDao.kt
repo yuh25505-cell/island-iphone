@@ -76,6 +76,13 @@ interface MemoryAuxDao {
     @Query("DELETE FROM memory_tasks WHERE id = :id")
     suspend fun deleteTask(id: Long)
 
+    // 某一种任务里处于某个状态的，按先来后到取前几条（屿年向量页的失败队列用）
+    @Query(
+        "SELECT * FROM memory_tasks WHERE taskType = :taskType AND status = :status " +
+            "ORDER BY id ASC LIMIT :limit",
+    )
+    suspend fun tasksOfTypeAndStatus(taskType: Int, status: Int, limit: Int): List<MemoryTaskEntity>
+
     // ---------- 换向量模型重建（P7-4） ----------
 
     @Query("SELECT COUNT(*) FROM memory_records WHERE status != :deleted")
@@ -104,6 +111,44 @@ interface MemoryAuxDao {
 
     @Query("DELETE FROM memory_embeddings WHERE modelId != :modelId")
     suspend fun deleteVectorsExceptModel(modelId: String)
+
+    // ---------- 屿年向量页（P8-3） ----------
+
+    // 这个归属对象（一个角色）名下没删除的记忆条数
+    @Query(
+        "SELECT COUNT(*) FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId " +
+            "AND status != :deleted",
+    )
+    suspend fun countAliveOfOwner(scope: Int, ownerId: Long, deleted: Int): Int
+
+    // 这个归属对象名下已经有这个模型、没过期向量的记忆条数
+    @Query(
+        "SELECT COUNT(*) FROM memory_records r WHERE r.ownerScope = :scope AND r.ownerId = :ownerId " +
+            "AND r.status != :deleted AND EXISTS (SELECT 1 FROM memory_embeddings e " +
+            "WHERE e.memoryId = r.id AND e.modelId = :modelId AND e.stale = 0)",
+    )
+    suspend fun countWithVectorOfOwner(scope: Int, ownerId: Long, deleted: Int, modelId: String): Int
+
+    // 这个归属对象名下没删除的记忆编号，按编号从小到大分页取
+    @Query(
+        "SELECT id FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId " +
+            "AND status != :deleted AND id > :afterId ORDER BY id ASC LIMIT :limit",
+    )
+    suspend fun aliveIdsOfOwner(scope: Int, ownerId: Long, deleted: Int, afterId: Long, limit: Int): List<Long>
+
+    // 所有没删除的记忆编号，按编号从小到大分页取
+    @Query("SELECT id FROM memory_records WHERE status != :deleted AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun aliveIds(deleted: Int, afterId: Long, limit: Int): List<Long>
+
+    // 把这个归属对象名下所有记忆的向量标成过期（重建前用，过期的不参与检索）
+    @Query(
+        "UPDATE memory_embeddings SET stale = 1 WHERE memoryId IN " +
+            "(SELECT id FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId)",
+    )
+    suspend fun markOwnerVectorsStale(scope: Int, ownerId: Long)
+
+    @Query("UPDATE memory_embeddings SET stale = 1")
+    suspend fun markAllVectorsStale()
 
     // ---------- 授权 ----------
 
