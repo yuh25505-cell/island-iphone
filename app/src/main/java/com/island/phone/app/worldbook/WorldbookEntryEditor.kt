@@ -62,6 +62,7 @@ import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookIdList
 import com.island.phone.data.db.worldbook.WorldbookInject
 import com.island.phone.data.db.worldbook.WorldbookKeywords
+import com.island.phone.data.db.worldbook.WorldbookPosition
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
 import com.island.phone.data.worldbook.WorldbookEntryDraft
@@ -76,8 +77,8 @@ private const val BODY_MAX = 30000
 private val BODY_MAX_HEIGHT = 240.dp
 
 // 条目编辑弹窗（屏幕居中的大卡片，不是底部抽屉）。entry 为空表示新建。
-// 顶上一条栏：左「取消」、中间标题、右「完成」；下面可以滚动：
-// 大标题输入、正文直接在卡片里写（可从 txt、docx 导入，正文框限高，内容多了在框里滚动）、范围和触发方式用分段控件直接切、选对象用居中选项、注入数字（数字越大越先读）、启用开关；已有条目最下面多一个红色「删除条目」。
+// 顶上一条栏：左「取消」、中间标题、右「完成」；下面可以滚动：大标题输入、正文直接在卡片里写（可从 txt、docx 导入，正文框限高，内容多了在框里滚动）、
+// 位置（最高、前、中、后四选一）、范围和触发方式用分段控件直接切、选对象用居中选项、注入数字（同一个位置里数字越大越先读）、启用开关；已有条目最下面多一个红色「删除条目」。
 // 没有条目分类，分类是给整本书分的
 @Composable
 fun WorldbookEntryEditor(
@@ -93,6 +94,7 @@ fun WorldbookEntryEditor(
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var enabled by remember { mutableStateOf(true) }
+    var slot by remember { mutableStateOf(WorldbookPosition.DEFAULT) }
     var scope by remember { mutableStateOf(WorldbookScope.GLOBAL) }
     var bindIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var trigger by remember { mutableStateOf(WorldbookTrigger.ALWAYS) }
@@ -108,6 +110,7 @@ fun WorldbookEntryEditor(
             title = entry?.title ?: ""
             body = entry?.body ?: ""
             enabled = entry?.enabled ?: true
+            slot = WorldbookPosition.clean(entry?.slot ?: WorldbookPosition.DEFAULT)
             scope = entry?.scope ?: WorldbookScope.GLOBAL
             bindIds = WorldbookIdList.parse(entry?.bindIds)
             trigger = entry?.triggerMode ?: WorldbookTrigger.ALWAYS
@@ -143,6 +146,7 @@ fun WorldbookEntryEditor(
                     triggerMode = trigger,
                     keywords = keywordText.split(',', '，', '、', '\n').map { it.trim() }.filter { it.isNotEmpty() },
                     injectOrder = WorldbookInject.clamp(injectText.toIntOrNull() ?: WorldbookInject.DEFAULT),
+                    slot = slot,
                 ),
             )
         }
@@ -267,6 +271,14 @@ fun WorldbookEntryEditor(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(colors.tertiaryBackground),
                         ) {
+                            SegmentRow(
+                                label = "位置",
+                                options = listOf("最高", "前", "中", "后"),
+                                selected = slot.coerceIn(0, 3),
+                                segmentWidth = 240.dp,
+                                onSelect = { index -> slot = index },
+                            )
+                            InsetDivider(12.dp)
                             SegmentRow(
                                 label = "范围",
                                 options = listOf("全局", "角色", "群聊"),

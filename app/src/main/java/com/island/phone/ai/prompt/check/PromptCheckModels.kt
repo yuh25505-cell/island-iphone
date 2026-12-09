@@ -31,7 +31,7 @@ enum class CheckKind {
     // 拼完以后还留着没换掉的变量
     UNEXPANDED_VARIABLE,
 
-    // 世界书挂在某个位置，但这个位置对应的条目被关掉了（或这套预设里没有）
+    // 挂着的世界书里有条目的位置在某个位置，但这个位置对应的预设条目被关掉了（或这套预设里没有）
     MOUNT_SLOT_OFF,
 }
 
@@ -47,7 +47,9 @@ class CheckIssue(
 }
 
 // 体检要看的东西：这个场景当前用的条目、共用读取的结果、拼好的结果，以及本次的场景、任务、角色和挂载。
-// characterIds 是本次允许出现的角色（私聊一个，群聊是所有成员）；mounts 传这个场景的挂载记录，不相干的会被自动忽略
+// characterIds 是本次允许出现的角色（私聊一个，群聊是所有成员）；mounts 传这个场景的挂载记录，不相干的会被自动忽略。
+// entrySlots 是挂着的世界书里、开着的条目各自所在的位置（位置是条目自己的设置）；没传（空）时，位置就看挂载记录里写的
+// （挂载记录里的位置现在统一是最高，这是老调用方式的兜底）
 class PromptCheckInput(
     val items: List<PresetItemEntity>,
     val read: ContextReadResult,
@@ -57,6 +59,7 @@ class PromptCheckInput(
     val characterIds: Set<Long>,
     val groupId: Long? = null,
     val mounts: List<WorldbookMountEntity> = emptyList(),
+    val entrySlots: List<Int> = emptyList(),
 )
 
 class PromptCheckReport(val issues: List<CheckIssue>) {

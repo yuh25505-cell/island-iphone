@@ -4,6 +4,7 @@ import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.island.phone.data.db.preset.MountOwner
 import com.island.phone.data.preset.builtinOfficialSeed
+import com.island.phone.data.worldbook.WorldbookSceneRules
 
 // 把备份里的预设和世界书挂载合并进现有数据。
 // 规则：
@@ -13,8 +14,9 @@ import com.island.phone.data.preset.builtinOfficialSeed
 //    免得和现在的官方条目重成两份；自己新增的条目（编号以 custom_ 开头或可以删除的）照常带进来。
 //    没有官方预设的场景，条目全部照常带进来。
 // 4. 现有没有的条目、没有的预设整套加进来；同一场景已经有使用中的预设时，新加的不抢「使用中」。
-// 5. 挂载按「场景、对象、位置、世界书」去重，现有的优先。备份里的世界书编号要先换成现有的新编号（worldbookIdMap，
-//    来自 BackupWorldbookMerger）；换不到的（备份里没有这本书）、指向现在已经不存在的角色或人设的挂载，都不加进来。
+// 5. 挂载按「场景、对象、世界书」去重，现有的优先；挂载不再分位置，备份里老的按位置存的挂载一律按不分位置处理，同一本书重复的自动去掉。
+//    备份里的世界书编号要先换成现有的新编号（worldbookIdMap，来自 BackupWorldbookMerger）；
+//    换不到的（备份里没有这本书）、指向现在已经不存在的角色或人设的挂载，都不加进来。
 internal object BackupPresetMerger {
 
     // 每个场景现在的官方条目编号；没有官方预设的场景记 null
@@ -37,7 +39,7 @@ internal object BackupPresetMerger {
 
     private fun mergeMounts(db: SupportSQLiteDatabase, worldbookIdMap: Map<Long, Long>) {
         db.query(
-            "SELECT scene, ownerType, ownerId, slot, worldbookId, enabled, sortNo FROM backup.worldbook_mounts",
+            "SELECT scene, ownerType, ownerId, worldbookId, enabled, sortNo FROM backup.worldbook_mounts ORDER BY sortNo, id",
         ).use { c ->
             while (c.moveToNext()) {
                 val worldbookId = worldbookIdMap[c.long("worldbookId")] ?: continue
@@ -60,7 +62,7 @@ internal object BackupPresetMerger {
                         c.str("scene"),
                         ownerType,
                         ownerId,
-                        c.int("slot"),
+                        WorldbookSceneRules.MOUNT_SLOT,
                         worldbookId,
                         c.int("enabled"),
                         c.int("sortNo"),
