@@ -24,6 +24,14 @@ interface ConversationDao {
     )
     suspend fun rows(): List<ConversationRow>
 
+    // 对话页顶部用：一个会话加对方的名字和头像
+    @Query(
+        "SELECT c.*, ch.name AS name, ch.avatarPath AS avatarPath FROM conversations c " +
+            "LEFT JOIN characters ch ON c.type = 0 AND ch.id = c.targetId " +
+            "WHERE c.id = :id",
+    )
+    suspend fun rowById(id: Long): ConversationRow?
+
     @Query("SELECT targetId FROM conversations WHERE type = :type")
     suspend fun targetIds(type: Int): List<Long>
 
@@ -32,6 +40,21 @@ interface ConversationDao {
 
     @Query("UPDATE conversations SET pinned = :pinned, pinnedAt = :now WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean, now: Long)
+
+    // 发了新消息：最后一条、预览、最后活动时间一起改
+    @Query(
+        "UPDATE conversations SET lastMessageId = :messageId, lastPreview = :preview, lastActiveAt = :at " +
+            "WHERE id = :id",
+    )
+    suspend fun updateLast(id: Long, messageId: Long, preview: String, at: Long)
+
+    // 撤回、删除、清空后只重算预览，不改最后活动时间（列表顺序不跳）
+    @Query("UPDATE conversations SET lastMessageId = :messageId, lastPreview = :preview WHERE id = :id")
+    suspend fun updatePreview(id: Long, messageId: Long, preview: String)
+
+    // 对话页可见并在最底下时清零未读；返回改了几行，0 就是本来就没有未读
+    @Query("UPDATE conversations SET unreadCount = 0 WHERE id = :id AND unreadCount > 0")
+    suspend fun clearUnread(id: Long): Int
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteConversation(id: Long)

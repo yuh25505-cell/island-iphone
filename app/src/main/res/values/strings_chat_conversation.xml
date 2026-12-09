@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_conv_today">今天 %1$s</string>
+    <string name="chat_conv_yesterday">昨天 %1$s</string>
+    <string name="chat_conv_date">%1$d月%2$d日 %3$s</string>
+    <string name="chat_conv_date_year">%1$d年%2$d月%3$d日 %4$s</string>
+    <string name="chat_conv_reply">回复</string>
+    <string name="chat_conv_copy">复制</string>
+    <string name="chat_conv_recall">撤回</string>
+    <string name="chat_conv_recalled_me">你撤回了一条消息</string>
+    <string name="chat_conv_recalled_other">%1$s撤回了一条消息</string>
+    <string name="chat_conv_clear">清空聊天</string>
+    <string name="chat_conv_clear_title">清空和%1$s的聊天记录？</string>
+    <string name="chat_conv_clear_confirm">清空</string>
+</resources>

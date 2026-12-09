@@ -16,6 +16,9 @@ object MessageKind {
     const val STICKER = 2
     const val VOICE = 3
     const val TRANSFER = 4
+
+    // 已撤回（0.1.242）：原文还留在 content 里，界面只显示一行「撤回了一条消息」
+    const val RECALLED = 5
 }
 
 @Entity(

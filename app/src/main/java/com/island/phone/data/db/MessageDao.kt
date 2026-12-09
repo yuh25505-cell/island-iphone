@@ -76,4 +76,23 @@ interface MessageDao {
             "ORDER BY createdAt ASC, id ASC LIMIT :limit",
     )
     suspend fun rangeByChar(charId: Long, fromId: Long, toId: Long, limit: Int): List<MessageEntity>
+
+    // 以下是对话页用的（P9-1b）：只按会话内序号 seq 翻页，新的在前
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY seq DESC LIMIT :limit")
+    suspend fun latestInConversation(conversationId: Long, limit: Int): List<MessageEntity>
+
+    @Query(
+        "SELECT * FROM messages WHERE conversationId = :conversationId AND seq < :beforeSeq " +
+            "ORDER BY seq DESC LIMIT :limit",
+    )
+    suspend fun olderInConversation(conversationId: Long, beforeSeq: Long, limit: Int): List<MessageEntity>
+
+    @Query("SELECT COALESCE(MAX(seq), 0) FROM messages WHERE conversationId = :conversationId")
+    suspend fun maxSeq(conversationId: Long): Long
+
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY seq DESC LIMIT 1")
+    suspend fun lastInConversation(conversationId: Long): MessageEntity?
+
+    @Query("SELECT * FROM messages WHERE id = :id")
+    suspend fun byId(id: Long): MessageEntity?
 }

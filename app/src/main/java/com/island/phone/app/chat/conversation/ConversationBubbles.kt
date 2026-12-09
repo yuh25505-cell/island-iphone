@@ -1,0 +1,214 @@
+package com.island.phone.app.chat.conversation
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.island.phone.R
+import com.island.phone.app.settings.AvatarCircle
+import com.island.phone.core.theme.IslandTheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+// 对话页的气泡零件（照苹果「信息」）：我的蓝色在右，对方浅灰在左；一串连续消息只有最后一条带尾巴和头像。
+// 气泡做成独立组件，后面查岗、一起听直接拿来用
+
+private val TAIL_WIDTH = 6.dp
+private const val AVATAR_DP = 30
+
+// 气泡形状：圆角 18 的长条，要尾巴时在下角多出一个弯钩
+class ChatBubbleShape(private val mine: Boolean, private val tail: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val d = density.density
+        val w = size.width
+        val h = size.height
+        val tw = TAIL_WIDTH.value * d
+        val radius = minOf(18f * d, h / 2f)
+        val body = Path().apply {
+            val left = if (mine) 0f else tw
+            val right = if (mine) w - tw else w
+            addRoundRect(RoundRect(left, 0f, right, h, CornerRadius(radius, radius)))
+        }
+        if (!tail || h < 24f * d) return Outline.Generic(body)
+        val edge = w - tw
+        fun x(v: Float) = if (mine) v else w - v
+        val hook = Path().apply {
+            moveTo(x(edge - 12f * d), h - 16f * d)
+            lineTo(x(edge), h - 16f * d)
+            cubicTo(x(edge), h - 8f * d, x(edge + 2f * d), h - 2f * d, x(w), h)
+            cubicTo(x(edge - 3f * d), h, x(edge - 9f * d), h - 0.5f * d, x(edge - 12f * d), h - 3f * d)
+            close()
+        }
+        val merged = Path().apply { op(body, hook, PathOperation.Union) }
+        return Outline.Generic(merged)
+    }
+}
+
+// 一条文字消息：对方的左边带头像位（只有一串的最后一条真的画头像）
+@Composable
+fun ChatMessageRow(
+    text: String,
+    mine: Boolean,
+    tail: Boolean,
+    showAvatar: Boolean,
+    topGap: Dp,
+    avatarPath: String,
+    name: String,
+    maxWidth: Dp,
+    onLongPress: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = topGap),
+        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        if (!mine) {
+            if (showAvatar) {
+                AvatarCircle(source = avatarPath, name = name, size = AVATAR_DP.dp)
+            } else {
+                Spacer(Modifier.width(AVATAR_DP.dp))
+            }
+            Spacer(Modifier.width(2.dp))
+        }
+        ChatTextBubble(text = text, mine = mine, tail = tail, maxWidth = maxWidth, onLongPress = onLongPress)
+    }
+}
+
+@Composable
+fun ChatTextBubble(text: String, mine: Boolean, tail: Boolean, maxWidth: Dp, onLongPress: () -> Unit) {
+    val colors = IslandTheme.colors
+    val background = if (mine) colors.accent else colors.gray5
+    val foreground = if (mine) Color.White else colors.label
+    val shape = remember(mine, tail) { ChatBubbleShape(mine, tail) }
+    val longPress by rememberUpdatedState(onLongPress)
+    Box(
+        Modifier
+            .widthIn(max = maxWidth)
+            .background(background, shape)
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { longPress() }) }
+            .padding(
+                start = if (mine) 12.dp else 12.dp + TAIL_WIDTH,
+                end = if (mine) 12.dp + TAIL_WIDTH else 12.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            ),
+    ) {
+        BasicText(text = text, style = TextStyle(color = foreground, fontSize = 17.sp, lineHeight = 22.sp))
+    }
+}
+
+// 居中的灰色一行：撤回提示等系统提示
+@Composable
+fun ChatSystemLine(text: String) {
+    BasicText(
+        text = text,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp),
+        style = TextStyle(color = IslandTheme.colors.secondaryLabel, fontSize = 13.sp, textAlign = TextAlign.Center),
+    )
+}
+
+// 时间分隔：今天显示「今天 14:32」，昨天「昨天 14:32」，今年更早「12月3日 14:32」，往年带年份
+@Composable
+fun ChatTimeSeparator(millis: Long) {
+    val zone = ZoneId.systemDefault()
+    val moment = Instant.ofEpochMilli(millis).atZone(zone)
+    val day = moment.toLocalDate()
+    val today = LocalDate.now(zone)
+    val hm = "%02d:%02d".format(moment.hour, moment.minute)
+    val text = when {
+        day == today -> stringResource(R.string.chat_conv_today, hm)
+        day == today.minusDays(1) -> stringResource(R.string.chat_conv_yesterday, hm)
+        day.year == today.year -> stringResource(R.string.chat_conv_date, day.monthValue, day.dayOfMonth, hm)
+        else -> stringResource(R.string.chat_conv_date_year, day.year, day.monthValue, day.dayOfMonth, hm)
+    }
+    BasicText(
+        text = text,
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
+        style = TextStyle(
+            color = IslandTheme.colors.secondaryLabel,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        ),
+    )
+}
+
+// 列表没在最底下时，右下角的圆形「回到底部」按钮
+@Composable
+fun ChatToBottomButton(visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = IslandTheme.colors
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.8f),
+        exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f),
+    ) {
+        val tint = colors.accent
+        Box(
+            Modifier
+                .size(40.dp)
+                .shadow(4.dp, CircleShape)
+                .clip(CircleShape)
+                .background(colors.secondaryBackground)
+                .border(0.5.dp, colors.separator, CircleShape)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(16.dp)) {
+                val stroke = 2.2.dp.toPx()
+                val w = size.width
+                val h = size.height
+                drawLine(tint, Offset(w * 0.15f, h * 0.35f), Offset(w * 0.5f, h * 0.7f), stroke, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.5f, h * 0.7f), Offset(w * 0.85f, h * 0.35f), stroke, StrokeCap.Round)
+            }
+        }
+    }
+}
