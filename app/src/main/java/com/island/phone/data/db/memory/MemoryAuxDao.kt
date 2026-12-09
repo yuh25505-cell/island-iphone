@@ -51,6 +51,13 @@ interface MemoryAuxDao {
     )
     suspend fun dueTasksOfType(taskType: Int, status: Int, now: Long, limit: Int): List<MemoryTaskEntity>
 
+    // 某一种任务里，内容里带指定文字的（比如阶段是「候选」的总结任务），按先来后到
+    @Query(
+        "SELECT * FROM memory_tasks WHERE taskType = :taskType AND status = :status AND payload LIKE :pattern " +
+            "ORDER BY id ASC",
+    )
+    suspend fun tasksWithPayload(taskType: Int, status: Int, pattern: String): List<MemoryTaskEntity>
+
     // 某一种任务里，排得最早的下一次重试时间；没有在等的任务就是空
     @Query(
         "SELECT MIN(nextRetryAt) FROM memory_tasks WHERE taskType = :taskType AND status = :status",

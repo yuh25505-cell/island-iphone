@@ -7,17 +7,18 @@ import com.island.phone.data.db.memory.MemoryRecordEntity
 // 人物、主题这类本身就是 JSON 数组的字段，原样当文字存，不拆开。
 object MemorySnapshot {
 
-    fun toJson(r: MemoryRecordEntity): String = buildString {
-        append('{')
+    fun toJson(r: MemoryRecordEntity): String {
+        val sb = StringBuilder()
         var first = true
         fun field(name: String, raw: String) {
-            if (!first) append(',')
+            if (!first) sb.append(',')
             first = false
-            append('"').append(name).append("\":").append(raw)
+            sb.append('"').append(name).append("\":").append(raw)
         }
         fun number(name: String, value: Any?) = field(name, value?.toString() ?: "null")
-        fun text(name: String, value: String?) = field(name, if (value == null) "null" else quote(value))
+        fun text(name: String, value: String?) = field(name, if (value == null) "null" else jsonQuote(value))
 
+        sb.append('{')
         number("id", r.id)
         number("ownerScope", r.ownerScope)
         number("ownerId", r.ownerId)
@@ -54,22 +55,25 @@ object MemorySnapshot {
         number("needsCalendarLink", r.needsCalendarLink)
         text("commitmentData", r.commitmentData)
         text("uncertainty", r.uncertainty)
-        append('}')
+        sb.append('}')
+        return sb.toString()
     }
 
-    private fun quote(s: String): String = buildString {
-        append('"')
-        s.forEach { ch ->
+    private fun jsonQuote(s: String): String {
+        val sb = StringBuilder()
+        sb.append('"')
+        for (ch in s) {
             when {
-                ch == '"' -> append("\\\"")
-                ch == '\\' -> append("\\\\")
-                ch == '\n' -> append("\\n")
-                ch == '\r' -> append("\\r")
-                ch == '\t' -> append("\\t")
-                ch < ' ' -> append("\\u%04x".format(ch.code))
-                else -> append(ch)
+                ch == '"' -> sb.append("\\\"")
+                ch == '\\' -> sb.append("\\\\")
+                ch == '\n' -> sb.append("\\n")
+                ch == '\r' -> sb.append("\\r")
+                ch == '\t' -> sb.append("\\t")
+                ch < ' ' -> sb.append("\\u").append(String.format("%04x", ch.code))
+                else -> sb.append(ch)
             }
         }
-        append('"')
+        sb.append('"')
+        return sb.toString()
     }
 }
