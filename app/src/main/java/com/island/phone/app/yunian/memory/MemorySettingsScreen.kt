@@ -37,7 +37,7 @@ import com.island.phone.ui.dialog.IosLongTextDialog
 import com.island.phone.ui.dialog.IosToast
 
 // 屿年的记忆设置页（P8-7）：大标题「记忆设置」、角色一行，下面分组：自动总结（两个数字）、记忆深度（五个数字）、
-// 向量记忆（跳到向量页）、总结补充（三种总结各一段文字）、世界书、接口、预设（后三个只是跳转）。
+// 总结补充（三种总结各一段文字），最后是向量记忆、世界书、接口、预设四个跳转。
 // 所有数字都由自己填，没填显示「未设置」，不给默认值；每个角色各存各的
 @Composable
 fun MemorySettingsScreen(
@@ -155,10 +155,10 @@ fun MemorySettingsScreen(
         )
         IosFormDialog(
             visible = dialog == 2,
-            title = "自动总结（条、分钟）",
+            title = "自动总结",
             fields = listOf(
-                FormField("多少条总结一次", maxLength = 5, number = true),
-                FormField("多久没消息就总结", maxLength = 6, number = true),
+                FormField("满几条", maxLength = 5, number = true),
+                FormField("静置分钟", maxLength = 6, number = true),
             ),
             values = listOf(
                 state.triggerCount?.toString().orEmpty(),
@@ -177,13 +177,13 @@ fun MemorySettingsScreen(
         )
         IosFormDialog(
             visible = dialog == 3,
-            title = "记忆深度（条）",
+            title = "记忆深度",
             fields = listOf(
-                FormField("每次最多注入", maxLength = 4, number = true),
-                FormField("向量一批读", maxLength = 5, number = true),
-                FormField("关键词最多看", maxLength = 5, number = true),
-                FormField("沿关联多带", maxLength = 3, number = true),
-                FormField("看前几条是否太像", maxLength = 3, number = true),
+                FormField("注入条数", maxLength = 4, number = true),
+                FormField("向量批量", maxLength = 5, number = true),
+                FormField("关键词数", maxLength = 5, number = true),
+                FormField("关联多带", maxLength = 3, number = true),
+                FormField("看前几条", maxLength = 3, number = true),
             ),
             values = listOf(
                 depth.topK?.toString().orEmpty(),
