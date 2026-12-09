@@ -74,7 +74,7 @@ fun InputBar(
     var boxWidthPx by remember { mutableStateOf(0) }
     var textWidthPx by remember { mutableStateOf(0) }
     val padPx = with(density) { 28.dp.toPx() }
-    val showExpand = value.contains('\n') || textWidthPx > boxWidthPx - padPx - 1f
+    val showExpand = value.contains('\n') || (boxWidthPx > 0 && textWidthPx > boxWidthPx - padPx - 1f)
 
     val fieldSource = remember { MutableInteractionSource() }
     val latestTap by rememberUpdatedState(onFieldTap)
