@@ -30,7 +30,8 @@ enum class ApiKind(val key: String, val label: String, val chatLike: Boolean) {
     }
 }
 
-// 向量、重排没填「单次条数」时用的默认值
+// 重排没填「单次条数」时用的默认值。向量记忆从 0.1.233 起不再用默认数字：没填就一条一条送
+// （VECTOR_DEFAULT_BATCH 留着不删，只是不再用于向量记忆的默认值）
 const val VECTOR_DEFAULT_BATCH = 16
 const val RERANK_DEFAULT_CANDIDATES = 50
 
@@ -208,8 +209,8 @@ class ApiStore(private val context: Context) {
     // 其他功能要调用接口时，从这里拿到可直接使用的配置（格式保障档位已经算成具体的一档）
     suspend fun configFor(kind: ApiKind): ApiConfig? {
         val cfg = effective(context.settingsDataStore.data.first())[kind] ?: return null
+        // 向量记忆没填「单次条数」就是 0，向量化时一条一条送；重排还是用原来的默认值
         val defaultBatch = when (kind) {
-            ApiKind.VECTOR -> VECTOR_DEFAULT_BATCH
             ApiKind.RERANK -> RERANK_DEFAULT_CANDIDATES
             else -> 0
         }
