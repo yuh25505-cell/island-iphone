@@ -17,30 +17,37 @@ import androidx.compose.ui.unit.dp
 import com.island.phone.R
 import com.island.phone.app.chat.contacts.ContactsScreen
 import com.island.phone.app.chat.me.MeScreen
+import com.island.phone.app.chat.messages.MessagesScreen
 import com.island.phone.core.theme.IslandTheme
 
-// 聊天 App：底部标签栏现在只有「联系人」「我」两个。「消息」等后面的步骤再加到最前面。
+// 聊天 App：底部标签栏三个：「消息」「联系人」「我」，从左到右。
+// 点一行会话进对话页，对话页在 P9-1b 做，所以 onOpenConversation 暂时默认什么都不做
 @Composable
 fun ChatApp(
     onNewCharacter: (isNpc: Boolean) -> Unit,
     onOpenContact: (Long) -> Unit,
     onOpenPersonas: () -> Unit,
     onNewPersona: () -> Unit,
+    onOpenConversation: (Long) -> Unit = {},
 ) {
     val colors = IslandTheme.colors
     var tab by rememberSaveable { mutableStateOf(0) }
 
     Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (tab == 0) {
-                ContactsScreen(onNewCharacter = onNewCharacter, onOpenContact = onOpenContact)
-            } else {
-                MeScreen(onOpenPersonas = onOpenPersonas, onNewPersona = onNewPersona)
+            when (tab) {
+                0 -> MessagesScreen(
+                    onNewCharacter = { onNewCharacter(false) },
+                    onOpenConversation = onOpenConversation,
+                )
+                1 -> ContactsScreen(onNewCharacter = onNewCharacter, onOpenContact = onOpenContact)
+                else -> MeScreen(onOpenPersonas = onOpenPersonas, onNewPersona = onNewPersona)
             }
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
         ChatTabBar(
             selected = tab,
+            messagesText = stringResource(R.string.chat_tab_messages),
             contactsText = stringResource(R.string.chat_tab_contacts),
             meText = stringResource(R.string.chat_tab_me),
             onSelect = { tab = it },
