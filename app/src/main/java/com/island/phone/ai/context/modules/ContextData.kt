@@ -21,6 +21,9 @@ interface ContextData {
     // 这个角色最近的 limit 条消息，旧的在前、新的在后
     suspend fun recentMessages(charId: Long, limit: Int): List<MessageEntity>
 
+    // 这个角色在一段消息编号范围里的消息（含两端），旧的在前、新的在后。记忆总结用
+    suspend fun messagesInRange(charId: Long, fromId: Long, toId: Long): List<MessageEntity> = emptyList()
+
     suspend fun lastMessage(charId: Long): MessageEntity?
 }
 
@@ -38,6 +41,9 @@ class DbContextData(private val db: IslandDatabase) : ContextData {
 
     override suspend fun recentMessages(charId: Long, limit: Int): List<MessageEntity> =
         db.messageDao().latestByChar(charId, limit).reversed()
+
+    override suspend fun messagesInRange(charId: Long, fromId: Long, toId: Long): List<MessageEntity> =
+        db.messageDao().rangeByChar(charId, fromId, toId, Int.MAX_VALUE)
 
     override suspend fun lastMessage(charId: Long): MessageEntity? =
         db.messageDao().latestByChar(charId, 1).firstOrNull()
