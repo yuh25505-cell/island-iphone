@@ -4,14 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -19,24 +22,33 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
-// 对话页底部输入栏：单行输入框加右边「回复」按钮。
+// 对话页底部输入栏：左边「＋」，中间单行输入框，右边表情按钮和「回复」按钮。
 // 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复（P9-1c 接上）。
-// 「＋」和表情按钮在功能面板、表情面板那一批加
+// 文字超过一行时输入框右边出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条
 @Composable
 fun InputBar(
     value: String,
@@ -45,53 +57,159 @@ fun InputBar(
     replyText: String,
     replyEnabled: Boolean,
     onReply: () -> Unit,
+    focusRequester: FocusRequester,
+    plusActive: Boolean,
+    emojiActive: Boolean,
+    onPlus: () -> Unit,
+    onEmoji: () -> Unit,
+    onFieldTap: () -> Unit,
+    onExpand: () -> Unit,
+    quoteAuthor: String?,
+    quoteText: String,
+    onCancelQuote: () -> Unit,
 ) {
     val colors = IslandTheme.colors
+    val density = LocalDensity.current
     val fieldShape = RoundedCornerShape(18.dp)
+    var boxWidthPx by remember { mutableStateOf(0) }
+    var textWidthPx by remember { mutableStateOf(0) }
+    val padPx = with(density) { 28.dp.toPx() }
+    val showExpand = value.contains('\n') || textWidthPx > boxWidthPx - padPx - 1f
+
+    val fieldSource = remember { MutableInteractionSource() }
+    val latestTap by rememberUpdatedState(onFieldTap)
+    LaunchedEffect(fieldSource) {
+        fieldSource.interactions.collect { if (it is PressInteraction.Release) latestTap() }
+    }
+
+    Column(Modifier.fillMaxWidth().background(colors.background)) {
+        if (quoteAuthor != null) {
+            QuoteStrip(author = quoteAuthor, text = quoteText, onCancel = onCancelQuote)
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            InputIconButton(InputGlyph.Plus, if (plusActive) colors.accent else colors.label, onPlus)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 36.dp)
+                    .clip(fieldShape)
+                    .border(0.5.dp, colors.separator, fieldShape)
+                    .onSizeChanged { boxWidthPx = it.width }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = true,
+                        textStyle = TextStyle(color = colors.label, fontSize = 17.sp),
+                        cursorBrush = SolidColor(colors.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { onSend() }, onDone = { onSend() }),
+                        interactionSource = fieldSource,
+                        onTextLayout = { layout ->
+                            textWidthPx = if (layout.lineCount > 0) layout.getLineRight(0).toInt() else 0
+                        },
+                        modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                    )
+                    if (showExpand) {
+                        Spacer(Modifier.width(8.dp))
+                        val expandSource = remember { MutableInteractionSource() }
+                        val expandPressed by expandSource.collectIsPressedAsState()
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .alpha(if (expandPressed) 0.4f else 1f)
+                                .clickable(interactionSource = expandSource, indication = null, onClick = onExpand),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            InputGlyphIcon(InputGlyph.Expand, colors.secondaryLabel, Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+            InputIconButton(InputGlyph.Smile, if (emojiActive) colors.accent else colors.label, onEmoji)
+            Spacer(Modifier.width(2.dp))
+            val source = remember { MutableInteractionSource() }
+            val pressed by source.collectIsPressedAsState()
+            Box(
+                Modifier
+                    .padding(end = 4.dp)
+                    .height(36.dp)
+                    .alpha(if (!replyEnabled) 0.35f else if (pressed) 0.6f else 1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.accent)
+                    .clickable(enabled = replyEnabled, interactionSource = source, indication = null, onClick = onReply)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = replyText,
+                    style = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InputIconButton(glyph: InputGlyph, tint: Color, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier
+            .size(42.dp)
+            .alpha(if (pressed) 0.4f else 1f)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        InputGlyphIcon(glyph, tint, Modifier.size(28.dp))
+    }
+}
+
+// 输入栏上方的引用条：左边一道色条，作者加被引用的那一句，右边一个叉取消引用
+@Composable
+private fun QuoteStrip(author: String, text: String, onCancel: () -> Unit) {
+    val colors = IslandTheme.colors
+    val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .background(colors.background)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 7.dp)
+            .clip(shape)
+            .background(colors.gray5)
+            .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 36.dp)
-                .clip(fieldShape)
-                .border(0.5.dp, colors.separator, fieldShape)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(color = colors.label, fontSize = 17.sp),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }, onDone = { onSend() }),
-                modifier = Modifier.fillMaxWidth(),
+        Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(colors.accent))
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(
+                text = author,
+                maxLines = 1,
+                style = TextStyle(color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            )
+            BasicText(
+                text = text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
             )
         }
-        Spacer(Modifier.width(8.dp))
         val source = remember { MutableInteractionSource() }
-        val pressed by source.collectIsPressedAsState()
         Box(
             Modifier
-                .height(36.dp)
-                .alpha(if (!replyEnabled) 0.35f else if (pressed) 0.6f else 1f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.accent)
-                .clickable(enabled = replyEnabled, interactionSource = source, indication = null, onClick = onReply)
-                .padding(horizontal = 14.dp),
+                .size(32.dp)
+                .clickable(interactionSource = source, indication = null, onClick = onCancel),
             contentAlignment = Alignment.Center,
         ) {
-            BasicText(
-                text = replyText,
-                style = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-            )
+            InputGlyphIcon(InputGlyph.Close, colors.secondaryLabel, Modifier.size(22.dp))
         }
     }
 }
