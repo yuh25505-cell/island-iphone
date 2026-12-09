@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.app.yunian.YUNIAN_EDGE
+import com.island.phone.app.yunian.YunianMoreButton
 import com.island.phone.app.yunian.YunianPage
 import com.island.phone.ai.memory.merge.MemoryListCodec
 import com.island.phone.core.theme.IslandTheme
@@ -60,14 +61,18 @@ import com.island.phone.data.db.memory.MemoryType
 import com.island.phone.data.settings.YunianPrefsStore
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.IosChoiceDialog
+import com.island.phone.ui.dialog.IosMenu
+import com.island.phone.ui.dialog.MenuGlyph
+import com.island.phone.ui.dialog.MenuItem
 import com.island.phone.ui.image.SourceImage
 import kotlinx.coroutines.delay
 
 // 屿年 App 的记忆总览：大标题「记忆」、角色选择条、四张统计卡、搜索框加筛选、按月份分段的时间轴。
 // 一屏里只显示一个角色的记忆，没有「全部角色」。列表每页 40 条，滑到底自动接着读。
+// 这是屿年的首页，没有返回键，靠系统自带的侧滑返回；右上角「⋯」是子页菜单。
 // 点一行进记忆详情（onOpen）
 @Composable
-fun MemoryHomeScreen(onBack: () -> Unit, onCreateCharacter: () -> Unit, onOpen: (Long) -> Unit) {
+fun MemoryHomeScreen(onCreateCharacter: () -> Unit, onOpen: (Long) -> Unit, onOpenVector: () -> Unit) {
     val context = LocalContext.current
     val colors = IslandTheme.colors
     val app = remember { context.applicationContext as IslandApplication }
@@ -77,6 +82,7 @@ fun MemoryHomeScreen(onBack: () -> Unit, onCreateCharacter: () -> Unit, onOpen: 
     }
     val listState = rememberLazyListState()
     var filterOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     // 0 没开，1 选状态，2 选类型，3 选来源
     var pick by remember { mutableStateOf(0) }
 
@@ -91,7 +97,12 @@ fun MemoryHomeScreen(onBack: () -> Unit, onCreateCharacter: () -> Unit, onOpen: 
     val timeline = remember(state.records) { buildTimeline(state.records) }
 
     Box(Modifier.fillMaxSize()) {
-        YunianPage(title = "记忆", listState = listState, onBack = onBack) {
+        YunianPage(
+            title = "记忆",
+            listState = listState,
+            onBack = null,
+            trailing = { YunianMoreButton { menuOpen = true } },
+        ) {
             item(key = "title") {
                 BasicText(
                     text = "记忆",
@@ -264,6 +275,14 @@ fun MemoryHomeScreen(onBack: () -> Unit, onCreateCharacter: () -> Unit, onOpen: 
             },
             cancelText = "取消",
             onDismiss = { pick = 0 },
+        )
+        // 右上角「⋯」菜单：子页做一个加一个（目前只有向量）
+        IosMenu(
+            visible = menuOpen,
+            items = listOf(
+                MenuItem("向量", MenuGlyph.RESET) { onOpenVector() },
+            ),
+            onDismiss = { menuOpen = false },
         )
     }
 }
