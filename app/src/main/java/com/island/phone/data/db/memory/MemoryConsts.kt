@@ -45,6 +45,9 @@ object MemoryStatus {
     const val DISPUTED = 2
     const val ARCHIVED = 3
     const val DELETED = 4
+
+    // 待确认：模型没把握、写了不确定的地方，或可信度是猜的。不当作确定事实注入（0.1.218 新增，只是新取值，表结构没变）
+    const val PENDING = 5
 }
 
 // 记忆之间的关系
