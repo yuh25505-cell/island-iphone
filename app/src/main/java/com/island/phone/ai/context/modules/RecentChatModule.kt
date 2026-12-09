@@ -12,7 +12,8 @@ import com.island.phone.data.db.SenderType
 
 // 最近聊天原文。每一条都带说话人（from），私聊也一样，模型只看 from 认人。
 // 现在聊天表里有文字、图片、表情包、语音、转账；引用、拍一拍、撤回、已读不回等聊天 App 做好后在 ChatLineWriter 里补。
-// 相遇、栖迟的历史、群聊的记录、总结用的「指定一段」范围，等各自接入时再接，现在返回写明原因的跳过块
+// 相遇、栖迟的历史、群聊的记录等各自接入时再接，现在返回写明原因的跳过块。
+// 记忆总结指定「一段消息编号范围」的读取已经接上（0.1.217）
 class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextModule {
     override val kind = ContextBlockKind.RECENT_CONTEXT
 
@@ -28,14 +29,24 @@ class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextM
         val range = request.sourceRange
         val pointsToRange = range != null && range.recentCount == null &&
             (range.startTime != null || range.endTime != null || range.startRecordId != null || range.endRecordId != null)
-        if (pointsToRange) {
-            return listOf(
-                ContextBlock.skipped(kind, SkipReason.FAILED, "指定一段范围的读取在记忆总结接入时做", source, env.now, ownerCharacterId = charId),
-            )
-        }
-        val count = (range?.recentCount ?: defaultCount).coerceIn(1, MAX_COUNT)
         val charName = env.data.character(charId)?.name ?: return listOf(skip("找不到这个角色", source, env.now, charId))
         val userName = env.data.persona(request.userPersonaId)?.name ?: return listOf(skip("没有可用的人设", source, env.now, charId))
+
+        if (range != null && pointsToRange) {
+            val from = range.startRecordId
+            val to = range.endRecordId
+            if (from == null || to == null) {
+                return listOf(
+                    ContextBlock.skipped(kind, SkipReason.FAILED, "指定一段范围要同时给出起止消息编号", source, env.now, ownerCharacterId = charId),
+                )
+            }
+            val inRange = env.data.messagesInRange(charId, from, to).mapNotNull { ChatLineWriter.line(it, charName, userName) }
+            return listOf(
+                ContextBlock.of(kind, inRange.joinToString("\n"), source, env.now, ownerCharacterId = charId),
+            )
+        }
+
+        val count = (range?.recentCount ?: defaultCount).coerceIn(1, MAX_COUNT)
         val lines = env.data.recentMessages(charId, count).mapNotNull { ChatLineWriter.line(it, charName, userName) }
         return listOf(
             ContextBlock.of(kind, lines.joinToString("\n"), source, env.now, ownerCharacterId = charId),
