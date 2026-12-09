@@ -18,6 +18,7 @@ import com.island.phone.data.character.RelationRepository
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.preset.PresetBootstrap
 import com.island.phone.data.preset.PresetRepository
+import com.island.phone.data.repo.ConversationRepository
 import com.island.phone.data.repo.MessageRepository
 import com.island.phone.data.settings.ApiKind
 import com.island.phone.data.settings.ApiStore
@@ -45,6 +46,9 @@ class IslandApplication : Application() {
 
     val database: IslandDatabase by lazy { IslandDatabase.build(this) }
     val messageRepository: MessageRepository by lazy { MessageRepository(database.messageDao()) }
+
+    // 聊天会话列表的存取（P9-1a）：读列表、发起私聊、置顶、删除
+    val conversationRepository: ConversationRepository by lazy { ConversationRepository(database) }
     val backupManager: BackupManager by lazy { BackupManager(this, database) }
     private val rawReplySaver: RawReplySaver by lazy { RawReplySaver(this) }
     val chatClient: ChatClient by lazy {
