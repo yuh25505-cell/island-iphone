@@ -84,4 +84,7 @@ object MemoryVersionReason {
     const val EDIT = 0
     const val MERGE = 1
     const val SPLIT = 2
+
+    // 后台写入时自动改动的：被新状态取代、被标成有争议（0.1.222 新增，只是新取值，表结构没变）
+    const val AUTO_UPDATE = 3
 }
