@@ -5,6 +5,7 @@ import com.island.phone.ai.context.ContextReader
 import com.island.phone.ai.context.ContextReaders
 import com.island.phone.ai.memory.embed.EmbeddingRunner
 import com.island.phone.ai.memory.embed.EmbeddingScheduler
+import com.island.phone.ai.memory.retrieve.MemoryScopeFilter
 import com.island.phone.ai.memory.summarize.MemorySummarizer
 import com.island.phone.ai.memory.write.MemoryWriter
 import com.island.phone.data.character.CharacterCleanups
@@ -98,6 +99,9 @@ class IslandApplication : Application() {
     val memoryWriter: MemoryWriter by lazy {
         MemoryWriter(database, afterCommit = { embeddingScheduler.kick() })
     }
+
+    // 记忆权限过滤（P7-1）：检索的第一层，先算出这一轮能读哪些记忆，再去搜
+    val memoryScopeFilter: MemoryScopeFilter by lazy { MemoryScopeFilter(database) }
 
     override fun onCreate() {
         super.onCreate()
