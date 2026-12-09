@@ -21,6 +21,8 @@ sealed interface Route {
     data object YunianSummary : Route
     data class YunianSummaryDetail(val id: Long) : Route
     data object YunianMemorySettings : Route
+    data object YunianDebug : Route
+    data class YunianDebugDetail(val requestId: String) : Route
     data object SystemSettings : Route
     data object SystemNotify : Route
     data object SystemRingtone : Route
