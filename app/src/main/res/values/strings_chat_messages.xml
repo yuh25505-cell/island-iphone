@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_tab_messages">消息</string>
+    <string name="chat_messages_pin">置顶</string>
+    <string name="chat_messages_unpin">取消置顶</string>
+    <string name="chat_messages_start">发起聊天</string>
+    <string name="chat_messages_pick_title">发起私聊</string>
+    <string name="chat_messages_pin_full">最多置顶 %1$d 个</string>
+    <string name="chat_messages_no_role_left">所有角色都已经有会话</string>
+    <string name="chat_messages_delete_title">删除和%1$s的会话</string>
+    <string name="chat_messages_delete_only">只删除会话</string>
+    <string name="chat_messages_delete_with_memory">同时删除这段聊天生成的记忆</string>
+    <string name="chat_messages_yesterday">昨天</string>
+    <string name="chat_messages_unknown">未知角色</string>
+</resources>
