@@ -6,6 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 
+// 一次检索在屿年「检索调试」列表里的一行：哪一次、什么时候、注入了几条、一共查到几条
+data class RecallRequestRow(
+    val requestId: String,
+    val lastAt: Long,
+    val pickedCount: Int,
+    val totalCount: Int,
+)
+
 // 阶段总结、任务队列、授权、召回回执、水位的存取
 @Dao
 interface MemoryAuxDao {
@@ -177,6 +185,15 @@ interface MemoryAuxDao {
 
     @Query("SELECT * FROM memory_recall_receipts WHERE requestId = :requestId ORDER BY rankNo ASC")
     suspend fun receiptsOf(requestId: String): List<MemoryRecallReceiptEntity>
+
+    // 屿年「检索调试」列表（P8-6）：这个归属对象（一个角色）名下的记忆被检索过的每一次，最近的在前
+    @Query(
+        "SELECT requestId, MAX(createdAt) AS lastAt, SUM(picked) AS pickedCount, COUNT(*) AS totalCount " +
+            "FROM memory_recall_receipts WHERE memoryId IN " +
+            "(SELECT id FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId) " +
+            "GROUP BY requestId ORDER BY lastAt DESC LIMIT :limit",
+    )
+    suspend fun recentRecallRequests(scope: Int, ownerId: Long, limit: Int): List<RecallRequestRow>
 
     // ---------- 水位 ----------
 
