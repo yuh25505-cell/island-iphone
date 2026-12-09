@@ -74,8 +74,10 @@ class IslandApplication : Application() {
             guard = ReplyGuard(
                 send = { config, request -> chatClient.chat(config, request) },
                 autoRetry = { prefs.autoRetry.first() },
-                onDowngrade = { config, tier ->
-                    apiStore.saveKindConfigTierNote(ApiKind.MEMORY, config, tier)
+                // 降档后成功了，把这个接口的档位记成更低的一档
+                onDowngrade = { _, tier ->
+                    val current = apiStore.kindConfigs.first()[ApiKind.MEMORY]
+                    if (current != null) apiStore.saveProbedTier(ApiKind.MEMORY, tier, current)
                 },
             ),
             apiConfig = { apiStore.configFor(ApiKind.MEMORY) },
