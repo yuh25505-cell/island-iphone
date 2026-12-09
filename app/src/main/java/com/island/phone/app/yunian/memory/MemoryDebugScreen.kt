@@ -37,7 +37,7 @@ import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.IosChoiceDialog
 
 // 屿年的检索调试页（P8-6）：大标题「检索调试」、角色一行、这个角色的记忆被检索过的每一次（最近的在前）。
-// 每行：时间、注入几条、一共查到几条；点一行进这一次的详情。只显示这个角色的
+// 每行：时间、场景（老回执没有就不显示）、注入几条、一共查到几条；点一行进这一次的详情。只显示这个角色的
 @Composable
 fun MemoryDebugScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
@@ -98,6 +98,7 @@ fun MemoryDebugScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 @Composable
 private fun RequestRow(row: RecallRequestRow, onClick: () -> Unit) {
     val colors = IslandTheme.colors
+    val scene = DebugLabels.scene(row.sceneId)
     Column(
         Modifier
             .fillMaxWidth()
@@ -115,7 +116,7 @@ private fun RequestRow(row: RecallRequestRow, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             BasicText(
-                text = "注入 ${row.pickedCount} 条 · 查到 ${row.totalCount} 条",
+                text = (if (scene.isEmpty()) "" else "$scene · ") + "注入 ${row.pickedCount} 条 · 查到 ${row.totalCount} 条",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
@@ -131,8 +132,8 @@ private fun RequestRow(row: RecallRequestRow, onClick: () -> Unit) {
     }
 }
 
-// 一次检索的详情页（P8-6）：按名次列出查到的每条记忆，分「注入了」「被挡下」两组；
-// 每行：这条记忆的一句话、第几名、得分、原因
+// 一次检索的详情页（P8-6）：先列这一次的场景和查询词（老回执没有就不显示），
+// 再按名次列出查到的每条记忆，分「注入了」「被挡下」两组；每行：这条记忆的一句话、第几名、得分、原因
 @Composable
 fun MemoryDebugDetailScreen(requestId: String, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -154,6 +155,15 @@ fun MemoryDebugDetailScreen(requestId: String, onBack: () -> Unit) {
             )
         }
         if (state.loaded) {
+            if (state.sceneName.isNotEmpty() || state.queryText.isNotEmpty()) {
+                item(key = "meta") {
+                    SumCard {
+                        if (state.sceneName.isNotEmpty()) SumValueRow("场景", state.sceneName, null)
+                        if (state.sceneName.isNotEmpty() && state.queryText.isNotEmpty()) SumLine()
+                        if (state.queryText.isNotEmpty()) QueryTextRow(state.queryText)
+                    }
+                }
+            }
             if (state.picked.isEmpty() && state.blocked.isEmpty()) {
                 item(key = "empty") { SumEmptyIcon() }
             }
@@ -166,6 +176,17 @@ fun MemoryDebugDetailScreen(requestId: String, onBack: () -> Unit) {
                 items(state.blocked, key = { "b${it.receipt.id}" }) { line -> DebugLineRow(line) }
             }
         }
+    }
+}
+
+// 查询词可能很长，所以单独做一行，名字在上、整段文字在下，不截断成一行
+@Composable
+private fun QueryTextRow(text: String) {
+    val colors = IslandTheme.colors
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp)) {
+        BasicText(text = "查询词", style = TextStyle(color = colors.label, fontSize = 16.sp))
+        Spacer(Modifier.height(4.dp))
+        BasicText(text = text, style = TextStyle(color = colors.secondaryLabel, fontSize = 15.sp))
     }
 }
 
