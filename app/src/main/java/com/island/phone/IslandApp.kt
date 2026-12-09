@@ -50,6 +50,7 @@ import com.island.phone.app.worldbook.WorldbookHomeScreen
 import com.island.phone.app.worldbook.WorldbookMountScreen
 import com.island.phone.app.yunian.memory.MemoryDetailScreen
 import com.island.phone.app.yunian.memory.MemoryHomeScreen
+import com.island.phone.app.yunian.memory.MemorySettingsScreen
 import com.island.phone.app.yunian.memory.MemorySummaryDetailScreen
 import com.island.phone.app.yunian.memory.MemorySummaryScreen
 import com.island.phone.app.yunian.memory.MemoryVectorScreen
@@ -57,6 +58,9 @@ import com.island.phone.core.nav.IslandNavHost
 import com.island.phone.core.nav.IslandNavigator
 import com.island.phone.core.nav.Route
 import com.island.phone.core.theme.ThemeMode
+import com.island.phone.data.db.preset.MountOwner
+import com.island.phone.data.db.preset.PresetScene
+import com.island.phone.data.settings.ApiKind
 
 @Composable
 fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
@@ -166,7 +170,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onBack = { navigator.pop() },
                     onCreate = { navigator.push(Route.WorldbookHome) },
                 )
-                // 屿年记忆总览是屿年的首页，没有返回键，靠系统侧滑返回；右上角「⋯」菜单进向量页和总结页。
+                // 屿年记忆总览是屿年的首页，没有返回键，靠系统侧滑返回；右上角「⋯」菜单进向量页、总结页和记忆设置页。
                 // 点一行进详情。详情里改过东西后 memoryRev 加一，总览重新读
                 Route.YunianMemory -> key(memoryRev) {
                     MemoryHomeScreen(
@@ -174,6 +178,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                         onOpen = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
                         onOpenVector = { navigator.push(Route.YunianVector) },
                         onOpenSummary = { navigator.push(Route.YunianSummary) },
+                        onOpenSettings = { navigator.push(Route.YunianMemorySettings) },
                     )
                 }
                 is Route.YunianMemoryDetail -> MemoryDetailScreen(
@@ -195,6 +200,16 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onBack = { navigator.pop() },
                     onOpenMemory = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
                     onChanged = { summaryRev += 1 },
+                )
+                // 记忆设置页：向量记忆跳向量页，世界书打开共用挂载页（记忆总结场景、通用），接口跳记忆总结接口页，预设跳预设首页
+                Route.YunianMemorySettings -> MemorySettingsScreen(
+                    onBack = { navigator.pop() },
+                    onOpenVector = { navigator.push(Route.YunianVector) },
+                    onOpenMount = {
+                        navigator.push(Route.WorldbookMount(PresetScene.MEMORY_SUMMARY, MountOwner.SCENE, 0L))
+                    },
+                    onOpenApi = { navigator.push(Route.ApiKindPage(ApiKind.MEMORY.key)) },
+                    onOpenPreset = { navigator.push(Route.PresetHome) },
                 )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
