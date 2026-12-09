@@ -6,6 +6,11 @@
     <string name="chat_conv_date_year">%1$d年%2$d月%3$d日 %4$s</string>
     <string name="chat_conv_reply">回复</string>
     <string name="chat_conv_copy">复制</string>
+    <string name="chat_conv_quote">引用</string>
+    <string name="chat_conv_quote_me">我</string>
+    <string name="chat_conv_quote_gone">原消息已删除</string>
+    <string name="chat_conv_picture">图片</string>
+    <string name="chat_conv_send">发送</string>
     <string name="chat_conv_recall">撤回</string>
     <string name="chat_conv_recalled_me">你撤回了一条消息</string>
     <string name="chat_conv_recalled_other">%1$s撤回了一条消息</string>
