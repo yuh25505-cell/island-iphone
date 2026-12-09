@@ -67,8 +67,43 @@ interface MemoryAuxDao {
     @Query("SELECT COUNT(*) FROM memory_tasks WHERE status = :status")
     suspend fun countTasks(status: Int): Int
 
+    @Query("SELECT COUNT(*) FROM memory_tasks WHERE taskType = :taskType AND status = :status")
+    suspend fun countTasksOfType(taskType: Int, status: Int): Int
+
+    @Query("DELETE FROM memory_tasks WHERE taskType = :taskType AND status IN (:statuses)")
+    suspend fun deleteTasksOfType(taskType: Int, statuses: List<Int>)
+
     @Query("DELETE FROM memory_tasks WHERE id = :id")
     suspend fun deleteTask(id: Long)
+
+    // ---------- 换向量模型重建（P7-4） ----------
+
+    @Query("SELECT COUNT(*) FROM memory_records WHERE status != :deleted")
+    suspend fun countAliveRecords(deleted: Int): Int
+
+    @Query("SELECT COUNT(DISTINCT memoryId) FROM memory_embeddings WHERE modelId = :modelId AND stale = 0")
+    suspend fun countFreshVectors(modelId: String): Int
+
+    // 还没有这个模型向量的记忆编号，按编号从小到大分页取
+    @Query(
+        "SELECT id FROM memory_records WHERE status != :deleted AND id > :afterId AND id NOT IN " +
+            "(SELECT memoryId FROM memory_embeddings WHERE modelId = :modelId AND stale = 0) " +
+            "ORDER BY id ASC LIMIT :limit",
+    )
+    suspend fun recordIdsWithoutVector(modelId: String, deleted: Int, afterId: Long, limit: Int): List<Long>
+
+    // 抽样：按一个固定的打散顺序取几条，每次抽到的一样
+    @Query(
+        "SELECT memoryId FROM memory_embeddings WHERE modelId = :modelId AND stale = 0 " +
+            "ORDER BY (memoryId * 7919) % 10007 ASC, memoryId ASC LIMIT :limit",
+    )
+    suspend fun sampleVectorMemoryIds(modelId: String, limit: Int): List<Long>
+
+    @Query("DELETE FROM memory_embeddings WHERE modelId = :modelId")
+    suspend fun deleteVectorsOfModel(modelId: String)
+
+    @Query("DELETE FROM memory_embeddings WHERE modelId != :modelId")
+    suspend fun deleteVectorsExceptModel(modelId: String)
 
     // ---------- 授权 ----------
 
