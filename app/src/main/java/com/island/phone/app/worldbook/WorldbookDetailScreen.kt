@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,9 +33,7 @@ import com.island.phone.app.settings.IosSwitch
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
-import com.island.phone.data.worldbook.WorldbookMountRepository
 import com.island.phone.data.worldbook.WorldbookTransfer
-import com.island.phone.ui.control.IosSegmented
 import com.island.phone.ui.dialog.FormField
 import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
@@ -44,26 +43,25 @@ import com.island.phone.ui.dialog.MenuGlyph
 import com.island.phone.ui.dialog.MenuItem
 import kotlinx.coroutines.launch
 
-// 一本世界书的详情页：大标题是书名，下面一张「启用」开关卡片，再下面条目、使用情况两个视图同页切换。
+// 一本世界书的详情页：大标题是书名，下面一张「启用」开关卡片，再下面是条目列表（不再有「使用情况」）。
 // 右上角「搜索」和「⋯」：点搜索，条目列表最上面出现搜索条，再点一下收起并清空；「⋯」菜单：改名、导出、删除；右下「＋」新建条目；点一条打开居中的编辑弹窗。条目没有分类。
 // 整页套世界书自己的淡灰色调（WorldbookTheme），编辑弹窗和别的弹窗也在里面
 @Composable
-fun WorldbookDetailScreen(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit) {
-    WorldbookTheme { WorldbookDetailBody(id, onBack, onJumpMount) }
+fun WorldbookDetailScreen(id: Long, onBack: () -> Unit) {
+    WorldbookTheme { WorldbookDetailBody(id, onBack) }
 }
 
 @Composable
-private fun WorldbookDetailBody(id: Long, onBack: () -> Unit, onJumpMount: () -> Unit) {
+private fun WorldbookDetailBody(id: Long, onBack: () -> Unit) {
     val context = LocalContext.current
     val app = remember { context.applicationContext as IslandApplication }
     val scope = rememberCoroutineScope()
     val transfer = remember { WorldbookTransfer(app.database) }
     val state = remember(id) {
-        WorldbookDetailState(id, app.worldbookRepository, WorldbookMountRepository(app.database), scope)
+        WorldbookDetailState(id, app.worldbookRepository, scope)
     }
     var roles by remember { mutableStateOf<List<CharacterEntity>>(emptyList()) }
     var names by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
-    var tab by rememberSaveable { mutableStateOf(0) }
     var searching by rememberSaveable { mutableStateOf(false) }
 
     var moreMenu by remember { mutableStateOf(false) }
@@ -113,10 +111,8 @@ private fun WorldbookDetailBody(id: Long, onBack: () -> Unit, onJumpMount: () ->
             onBack = onBack,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (tab == 0) {
-                        WorldbookRoundSearch {
-                            if (searching) closeSearch() else searching = true
-                        }
+                    WorldbookRoundSearch {
+                        if (searching) closeSearch() else searching = true
                     }
                     WorldbookRoundDots { moreMenu = true }
                 }
@@ -148,48 +144,26 @@ private fun WorldbookDetailBody(id: Long, onBack: () -> Unit, onJumpMount: () ->
                     },
                 )
             }
-            Box(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 12.dp)) {
-                IosSegmented(
-                    options = listOf("条目 ${state.totalEntries}", "使用情况"),
-                    selected = tab.coerceIn(0, 1),
-                    onSelect = {
-                        if (it != 0 && searching) closeSearch()
-                        tab = it
-                    },
-                )
-            }
-            if (tab == 0) {
-                EntriesView(
-                    state = state,
-                    names = names,
-                    searching = searching,
-                    onEdit = {
-                        editEntry = it
-                        editVisible = true
-                    },
-                    onNew = { newEntry() },
-                )
-            } else {
-                UsageView(
-                    state = state,
-                    names = names,
-                    onTap = { mount ->
-                        WorldbookNavHint.pending = WorldbookMountHint(mount.scene, mount.ownerType, mount.ownerId)
-                        onJumpMount()
-                    },
-                )
-            }
-        }
-
-        if (tab == 0) {
-            WorldbookFab(
-                onClick = { newEntry() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 20.dp),
+            Spacer(Modifier.height(16.dp))
+            EntriesView(
+                state = state,
+                names = names,
+                searching = searching,
+                onEdit = {
+                    editEntry = it
+                    editVisible = true
+                },
+                onNew = { newEntry() },
             )
         }
+
+        WorldbookFab(
+            onClick = { newEntry() },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 20.dp),
+        )
 
         WorldbookEntryEditor(
             visible = editVisible,
