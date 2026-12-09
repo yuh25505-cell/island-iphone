@@ -72,7 +72,12 @@ import kotlinx.coroutines.delay
 // 这是屿年的首页，没有返回键，靠系统自带的侧滑返回；右上角「⋯」是子页菜单。
 // 点一行进记忆详情（onOpen）
 @Composable
-fun MemoryHomeScreen(onCreateCharacter: () -> Unit, onOpen: (Long) -> Unit, onOpenVector: () -> Unit) {
+fun MemoryHomeScreen(
+    onCreateCharacter: () -> Unit,
+    onOpen: (Long) -> Unit,
+    onOpenVector: () -> Unit,
+    onOpenSummary: () -> Unit,
+) {
     val context = LocalContext.current
     val colors = IslandTheme.colors
     val app = remember { context.applicationContext as IslandApplication }
@@ -276,11 +281,12 @@ fun MemoryHomeScreen(onCreateCharacter: () -> Unit, onOpen: (Long) -> Unit, onOp
             cancelText = "取消",
             onDismiss = { pick = 0 },
         )
-        // 右上角「⋯」菜单：子页做一个加一个（目前只有向量）
+        // 右上角「⋯」菜单：子页做一个加一个（目前有向量、总结）
         IosMenu(
             visible = menuOpen,
             items = listOf(
                 MenuItem("向量", MenuGlyph.RESET) { onOpenVector() },
+                MenuItem("总结", MenuGlyph.COPY) { onOpenSummary() },
             ),
             onDismiss = { menuOpen = false },
         )
@@ -498,7 +504,7 @@ private fun FilterButton(active: Boolean, onClick: () -> Unit) {
     }
 }
 
-// 一行一条记忆：一句摘要、涉及的人的头像、类型·来源·时间、右边是状态标记（待确认、有争议、已被更新）
+// 一行一条记忆：一句摘要、涉及的人的头像、类型·来源·时间，右边是状态标记（待确认、有争议、已被更新）
 @Composable
 private fun TimelineRow(
     record: MemoryRecordEntity,
