@@ -36,6 +36,13 @@ abstract class MemoryDao {
         offset: Int,
     ): List<MemoryRecordEntity>
 
+    // 某个归属对象（一个角色或一个群聊）名下、处于指定状态的全部记忆。写入时拿来和新记忆比对，只在同一个归属对象里比
+    @Query(
+        "SELECT * FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId " +
+            "AND status IN (:statuses) ORDER BY id ASC",
+    )
+    abstract suspend fun recordsOfOwnerByStatus(scope: Int, ownerId: Long, statuses: List<Int>): List<MemoryRecordEntity>
+
     @Query("SELECT COUNT(*) FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId")
     abstract suspend fun countByOwner(scope: Int, ownerId: Long): Int
 

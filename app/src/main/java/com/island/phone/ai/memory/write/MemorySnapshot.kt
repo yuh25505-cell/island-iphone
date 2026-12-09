@@ -1,0 +1,75 @@
+package com.island.phone.ai.memory.write
+
+import com.island.phone.data.db.memory.MemoryRecordEntity
+
+// 一条记忆改动之前的样子，写成 JSON 文字存进 memory_versions，给以后的「撤销」用。
+// 自己拼文字，不用安卓自带的 JSON 工具，这样电脑上的测试也能直接跑。
+// 人物、主题这类本身就是 JSON 数组的字段，原样当文字存，不拆开。
+object MemorySnapshot {
+
+    fun toJson(r: MemoryRecordEntity): String = buildString {
+        append('{')
+        var first = true
+        fun field(name: String, raw: String) {
+            if (!first) append(',')
+            first = false
+            append('"').append(name).append("\":").append(raw)
+        }
+        fun number(name: String, value: Any?) = field(name, value?.toString() ?: "null")
+        fun text(name: String, value: String?) = field(name, if (value == null) "null" else quote(value))
+
+        number("id", r.id)
+        number("ownerScope", r.ownerScope)
+        number("ownerId", r.ownerId)
+        number("visibility", r.visibility)
+        text("sourceApp", r.sourceApp)
+        text("sourceType", r.sourceType)
+        number("eventTimeStart", r.eventTimeStart)
+        number("eventTimeEnd", r.eventTimeEnd)
+        number("recordedAt", r.recordedAt)
+        number("updatedAt", r.updatedAt)
+        number("timePrecision", r.timePrecision)
+        text("timezone", r.timezone)
+        text("content", r.content)
+        text("summary", r.summary)
+        text("peopleIds", r.peopleIds)
+        text("placeIds", r.placeIds)
+        text("topicTags", r.topicTags)
+        number("importance", r.importance)
+        number("confidence", r.confidence)
+        number("memoryType", r.memoryType)
+        number("status", r.status)
+        number("validFrom", r.validFrom)
+        number("validTo", r.validTo)
+        text("embeddingModelId", r.embeddingModelId)
+        number("embeddingVersion", r.embeddingVersion)
+        text("contentHash", r.contentHash)
+        number("supersedesId", r.supersedesId)
+        text("relatedMemoryIds", r.relatedMemoryIds)
+        number("editedByUser", r.editedByUser)
+        number("version", r.version)
+        text("feeling", r.feeling)
+        text("timeBasis", r.timeBasis)
+        text("rawTimeText", r.rawTimeText)
+        number("needsCalendarLink", r.needsCalendarLink)
+        text("commitmentData", r.commitmentData)
+        text("uncertainty", r.uncertainty)
+        append('}')
+    }
+
+    private fun quote(s: String): String = buildString {
+        append('"')
+        s.forEach { ch ->
+            when {
+                ch == '"' -> append("\\\"")
+                ch == '\\' -> append("\\\\")
+                ch == '\n' -> append("\\n")
+                ch == '\r' -> append("\\r")
+                ch == '\t' -> append("\\t")
+                ch < ' ' -> append("\\u%04x".format(ch.code))
+                else -> append(ch)
+            }
+        }
+        append('"')
+    }
+}
