@@ -95,9 +95,9 @@ class VectorMemoryModule(
             limits = PostLimits(config.topK, config.expandLimit, config.diversityHead),
         )
 
-        // 回执写失败不影响这一轮的回复
+        // 回执写失败不影响这一轮的回复；回执里带上这一轮的查询词和场景，检索调试页要显示
         try {
-            receipts?.write(request.requestId, env.now, result)
+            receipts?.write(request.requestId, env.now, result, queryText, request.sceneId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
