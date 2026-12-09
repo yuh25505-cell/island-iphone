@@ -69,4 +69,11 @@ interface MessageDao {
         beforeId: Long,
         limit: Int,
     ): List<MessageEntity>
+
+    // 记忆总结用：这个角色在一段消息编号范围里的消息，旧的在前、新的在后
+    @Query(
+        "SELECT * FROM messages WHERE charId = :charId AND id >= :fromId AND id <= :toId " +
+            "ORDER BY createdAt ASC, id ASC LIMIT :limit",
+    )
+    suspend fun rangeByChar(charId: Long, fromId: Long, toId: Long, limit: Int): List<MessageEntity>
 }
