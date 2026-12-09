@@ -27,8 +27,6 @@ import com.island.phone.ui.dialog.IosToast
 // 「消息」标签（参照苹果「信息」）：大标题「消息」，右上角「＋」发起私聊。
 // 置顶的会话在最上面一排圆形头像宫格里，其余的是通栏列表，左滑出「置顶」「删除」。
 // 没有返回键（这是底部标签页）。点一行进对话页（对话页在 P9-1b 做）
-private const val DUMMY_REV = 0
-
 @Composable
 fun MessagesScreen(
     onNewCharacter: () -> Unit,
