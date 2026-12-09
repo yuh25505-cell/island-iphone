@@ -3,6 +3,7 @@ package com.island.phone
 import android.app.Application
 import com.island.phone.ai.context.ContextReader
 import com.island.phone.ai.context.ContextReaders
+import com.island.phone.ai.memory.summarize.MemorySummarizer
 import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
 import com.island.phone.data.character.CharacterRepository
@@ -12,15 +13,20 @@ import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.preset.PresetBootstrap
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.MessageRepository
+import com.island.phone.data.settings.ApiKind
+import com.island.phone.data.settings.ApiStore
+import com.island.phone.data.settings.SystemPrefsStore
 import com.island.phone.data.worldbook.WorldbookRepository
 import com.island.phone.net.ChatClient
 import com.island.phone.net.RawReplySaver
+import com.island.phone.net.ReplyGuard
 import com.island.phone.service.AppForeground
 import com.island.phone.service.ReplyTaskManager
 import com.island.phone.system.backup.BackupManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class IslandApplication : Application() {
@@ -56,6 +62,25 @@ class IslandApplication : Application() {
 
     // 所有会让模型生成内容的地方，都从这里读资料（P3-2）
     val contextReader: ContextReader by lazy { ContextReaders.standard(database) }
+
+    // 记忆总结（P6-2）：按预设拼提示词、调记忆总结接口、校验，候选和失败都进任务队列
+    val memorySummarizer: MemorySummarizer by lazy {
+        val apiStore = ApiStore(this)
+        val prefs = SystemPrefsStore(this)
+        MemorySummarizer(
+            db = database,
+            presets = presetRepository,
+            reader = contextReader,
+            guard = ReplyGuard(
+                send = { config, request -> chatClient.chat(config, request) },
+                autoRetry = { prefs.autoRetry.first() },
+                onDowngrade = { config, tier ->
+                    apiStore.saveKindConfigTierNote(ApiKind.MEMORY, config, tier)
+                },
+            ),
+            apiConfig = { apiStore.configFor(ApiKind.MEMORY) },
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
