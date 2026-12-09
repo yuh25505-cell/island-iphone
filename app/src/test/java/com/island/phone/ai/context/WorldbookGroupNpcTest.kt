@@ -31,7 +31,7 @@ class WorldbookGroupNpcTest {
         override suspend fun lastMessage(charId: Long): MessageEntity? = null
     }
 
-    // 书 10 两个角色都挂（位置不同），书 11 只有角色 1 挂，书 12 只有角色 2 挂
+    // 书 10 两个角色都挂（位置不同），书 11 只有角色 1 挂，书 12 只有角色 2 挂，书 13 是 NPC 自己挂的
     private class Source(private val scene: String) : WorldbookSource {
         private fun mount(owner: Long, slot: Int, book: Long) = WorldbookMountEntity(
             scene = scene, ownerType = MountOwner.CHARACTER, ownerId = owner, slot = slot,
@@ -43,6 +43,7 @@ class WorldbookGroupNpcTest {
             mount(1, PresetWorldbookSlot.BEFORE, 11),
             mount(2, PresetWorldbookSlot.AFTER, 10),
             mount(2, PresetWorldbookSlot.BEFORE, 12),
+            mount(9, PresetWorldbookSlot.BEFORE, 13),
         )
 
         override suspend fun mounts(scene: String, ownerType: Int, ownerId: Long, slot: Int) =
@@ -92,7 +93,7 @@ class WorldbookGroupNpcTest {
     }
 
     @Test
-    fun npcWithSeveralRolesAndNonePresentReadsNothing() {
-        assertEquals(false, read(9).find(ContextBlockKind.WORLDBOOK_BEFORE)!!.isUsable)
+    fun npcWithSeveralRolesAndNonePresentReadsItsOwnBooks() {
+        assertEquals("书13", before(read(9)))
     }
 }

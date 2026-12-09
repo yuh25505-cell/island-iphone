@@ -55,7 +55,7 @@ class DbWorldbookSource(private val db: IslandDatabase) : WorldbookSource {
 // 多人场景和 NPC：
 // - 群聊、相遇多人场景没有单独的群挂载，读的是在场每个角色在这个场景里私下挂的书
 // - NPC 只绑了一个角色：一直跟随那个角色
-// - NPC 绑了多个角色：只跟随在场的那几个；一个都不在场就不跟随任何人
+// - NPC 绑了多个角色：只跟随在场的那几个；一个都不在场就读 NPC 自己单独挂的书
 // - 没绑任何角色的 NPC：和普通角色一样读自己的挂载
 // - 在场有两个及以上「读书对象」时，同一本书即使挂在不同位置也只读一次，取最靠前的位置
 class WorldbookModule(
@@ -109,7 +109,7 @@ class WorldbookModule(
             val follow = when {
                 bound.isEmpty() -> listOf(id)
                 bound.size == 1 -> bound
-                else -> bound.filter { it in present }
+                else -> bound.filter { it in present }.ifEmpty { listOf(id) }
             }
             follow.forEach { owner -> owners.getOrPut(owner) { hashSetOf(owner) }.add(id) }
         }
