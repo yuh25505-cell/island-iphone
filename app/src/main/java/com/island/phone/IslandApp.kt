@@ -50,6 +50,7 @@ import com.island.phone.app.worldbook.WorldbookHomeScreen
 import com.island.phone.app.worldbook.WorldbookMountScreen
 import com.island.phone.app.yunian.memory.MemoryDetailScreen
 import com.island.phone.app.yunian.memory.MemoryHomeScreen
+import com.island.phone.app.yunian.memory.MemoryVectorScreen
 import com.island.phone.core.nav.IslandNavHost
 import com.island.phone.core.nav.IslandNavigator
 import com.island.phone.core.nav.Route
@@ -161,12 +162,13 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onBack = { navigator.pop() },
                     onCreate = { navigator.push(Route.WorldbookHome) },
                 )
-                // 屿年记忆总览；点一行进详情。详情里改过东西后 memoryRev 加一，总览重新读
+                // 屿年记忆总览是屿年的首页，没有返回键，靠系统侧滑返回；右上角「⋯」菜单进向量页。
+                // 点一行进详情。详情里改过东西后 memoryRev 加一，总览重新读
                 Route.YunianMemory -> key(memoryRev) {
                     MemoryHomeScreen(
-                        onBack = { navigator.pop() },
                         onCreateCharacter = { navigator.push(Route.Chat) },
                         onOpen = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
+                        onOpenVector = { navigator.push(Route.YunianVector) },
                     )
                 }
                 is Route.YunianMemoryDetail -> MemoryDetailScreen(
@@ -175,6 +177,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onOpenMemory = { id -> navigator.push(Route.YunianMemoryDetail(id)) },
                     onChanged = { memoryRev += 1 },
                 )
+                Route.YunianVector -> MemoryVectorScreen(onBack = { navigator.pop() })
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
                     onOpenNotify = { navigator.push(Route.SystemNotify) },
