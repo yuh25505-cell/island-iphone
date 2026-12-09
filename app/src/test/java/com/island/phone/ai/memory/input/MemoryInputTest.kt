@@ -56,12 +56,31 @@ class MemoryInputTest {
         assertTrue(MemoryIntake.check(input(manual = "一段原文")) is MemoryIntakeResult.Accepted)
     }
 
+    // 用户没填任何规则：再多消息、再久没动静，都不自动总结
     @Test
-    fun triggerByCountOrIdle() {
-        assertFalse(MemoryTrigger.shouldSummarize(0, 0, 999_999_999))
-        assertTrue(MemoryTrigger.shouldSummarize(30, 1000, 1000))
-        assertFalse(MemoryTrigger.shouldSummarize(5, 1000, 1000 + 60_000))
-        assertTrue(MemoryTrigger.shouldSummarize(5, 1000, 1000 + MemoryTrigger.DEFAULT_IDLE_MILLIS))
+    fun noRuleMeansNeverSummarize() {
+        val rule = MemorySummaryRule()
+        assertFalse(rule.isSet)
+        assertFalse(MemoryTrigger.shouldSummarize(9999, 0, Long.MAX_VALUE / 2, rule))
+    }
+
+    @Test
+    fun triggerFollowsTheNumbersTheUserFilledIn() {
+        val byCount = MemorySummaryRule(count = 50)
+        assertFalse(MemoryTrigger.shouldSummarize(49, 0, 999_999_999, byCount))
+        assertTrue(MemoryTrigger.shouldSummarize(50, 0, 0, byCount))
+
+        val byIdle = MemorySummaryRule(idleMinutes = 10)
+        assertFalse(MemoryTrigger.shouldSummarize(3, 1000, 1000 + 9 * 60_000L, byIdle))
+        assertTrue(MemoryTrigger.shouldSummarize(3, 1000, 1000 + 10 * 60_000L, byIdle))
+        assertFalse(MemoryTrigger.shouldSummarize(0, 0, 999_999_999, byIdle))
+    }
+
+    @Test
+    fun zeroOrNegativeCountsAsNotFilled() {
+        val rule = MemorySummaryRule(count = 0, idleMinutes = -5)
+        assertFalse(rule.isSet)
+        assertFalse(MemoryTrigger.shouldSummarize(100, 0, Long.MAX_VALUE / 2, rule))
     }
 
     @Test

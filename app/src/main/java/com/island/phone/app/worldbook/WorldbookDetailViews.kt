@@ -39,7 +39,7 @@ private val ENTRY_ROW = 68.dp
 private val SIDE = 20.dp
 private val INNER = 14.dp
 
-// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签（范围、注入数字、关键词）加正文开头；没有条目分类，也没有「使用情况」。
+// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签（所在位置、范围、注入数字、关键词）加正文开头；没有条目分类，也没有「使用情况」。
 // 卡片用世界书的淡灰底（secondaryBackground）。搜索条不常驻：点右上角的搜索按钮（searching 为真）才出现在列表最上面
 
 // ---------- 条目 ----------
@@ -155,6 +155,7 @@ private fun EntryRow(
     }
     val lead = if (handle != null) 44.dp else INNER
     val preview = previewOf(entry)
+    val slotName = WorldbookSlots.label(entry.slot)
     Box(
         Modifier
             .fillMaxSize()
@@ -181,6 +182,10 @@ private fun EntryRow(
                 )
                 Spacer(Modifier.height(5.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (slotName.isNotEmpty()) {
+                        WorldbookTag("位置·$slotName", colors.green)
+                        Spacer(Modifier.width(6.dp))
+                    }
                     WorldbookTag(scopeLabel(entry, names), scopeColor)
                     Spacer(Modifier.width(6.dp))
                     WorldbookTag("注入 ${entry.injectOrder}", colors.indigo)
