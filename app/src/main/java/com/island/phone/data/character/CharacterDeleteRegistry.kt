@@ -1,6 +1,7 @@
 package com.island.phone.data.character
 
 import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.chat.ConversationType
 import com.island.phone.data.db.memory.MemoryOwnerScope
 import com.island.phone.data.db.preset.MountOwner
 import com.island.phone.data.db.worldbook.WorldbookScope
@@ -49,6 +50,17 @@ object CharacterCleanups {
         registry.register("worldbook_mounts", "TA 在各个场景里的世界书挂载，以及世界书里只给 TA 看的条目（会变成停用）") { id ->
             db.presetDao().deleteMountsOfOwner(MountOwner.CHARACTER, id)
             db.worldbookDao().unbindOwner(WorldbookScope.CHARACTER, id, System.currentTimeMillis())
+        }
+        // 和 TA 的私聊会话、会话设置、全部聊天消息（P9-1a）
+        registry.register("chat", "和 TA 的聊天会话和全部聊天消息") { id ->
+            val dao = db.conversationDao()
+            val conversationId = dao.idOf(ConversationType.PRIVATE, id)
+            if (conversationId != null) {
+                dao.deleteMessages(conversationId)
+                dao.deleteSettings(conversationId)
+                dao.deleteConversation(conversationId)
+            }
+            db.messageDao().deleteByChar(id)
         }
     }
 }
