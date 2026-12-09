@@ -6,6 +6,7 @@ import com.island.phone.ai.context.ContextReaders
 import com.island.phone.ai.memory.embed.EmbeddingRunner
 import com.island.phone.ai.memory.embed.EmbeddingScheduler
 import com.island.phone.ai.memory.summarize.MemorySummarizer
+import com.island.phone.ai.memory.write.MemoryWriter
 import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
 import com.island.phone.data.character.CharacterRepository
@@ -92,6 +93,11 @@ class IslandApplication : Application() {
         EmbeddingRunner(database, ApiStore(this), EmbeddingPrefsStore(this))
     }
     val embeddingScheduler: EmbeddingScheduler by lazy { EmbeddingScheduler(this) }
+
+    // 记忆写入（P6-6）：把任务队列里校验过的候选在一个事务里写进记忆表，写完叫醒后台向量化
+    val memoryWriter: MemoryWriter by lazy {
+        MemoryWriter(database, afterCommit = { embeddingScheduler.kick() })
+    }
 
     override fun onCreate() {
         super.onCreate()
