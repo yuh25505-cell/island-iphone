@@ -3,7 +3,6 @@ package com.island.phone.app.yunian.memory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Alignment as LayoutAlignmentUnused
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -298,12 +297,17 @@ private fun InfoCard(rows: List<Pair<String, String>>) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                BasicText(
-                    text = row.first,
-                    modifier = if (row.second.isEmpty()) Modifier.weight(1f) else Modifier,
-                    style = TextStyle(color = colors.label, fontSize = 16.sp),
-                )
-                if (row.second.isNotEmpty()) {
+                if (row.second.isEmpty()) {
+                    BasicText(
+                        text = row.first,
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(color = colors.label, fontSize = 16.sp),
+                    )
+                } else {
+                    BasicText(
+                        text = row.first,
+                        style = TextStyle(color = colors.label, fontSize = 16.sp),
+                    )
                     Spacer(Modifier.width(16.dp))
                     BasicText(
                         text = row.second,
