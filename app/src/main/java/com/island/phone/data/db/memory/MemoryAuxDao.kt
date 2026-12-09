@@ -44,6 +44,13 @@ interface MemoryAuxDao {
     )
     suspend fun dueTasks(status: Int, now: Long, limit: Int): List<MemoryTaskEntity>
 
+    // 只取某一种任务（比如只取向量化），队列里别的任务不会被误取
+    @Query(
+        "SELECT * FROM memory_tasks WHERE taskType = :taskType AND status = :status AND nextRetryAt <= :now " +
+            "ORDER BY nextRetryAt ASC, id ASC LIMIT :limit",
+    )
+    suspend fun dueTasksOfType(taskType: Int, status: Int, now: Long, limit: Int): List<MemoryTaskEntity>
+
     @Query("SELECT COUNT(*) FROM memory_tasks WHERE status = :status")
     suspend fun countTasks(status: Int): Int
 
