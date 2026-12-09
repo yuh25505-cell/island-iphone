@@ -15,6 +15,7 @@ sealed interface Route {
     data object WorldbookHome : Route
     data class WorldbookDetail(val id: Long) : Route
     data class WorldbookMount(val scene: String, val ownerType: Int, val ownerId: Long) : Route
+    data object YunianMemory : Route
     data object SystemSettings : Route
     data object SystemNotify : Route
     data object SystemRingtone : Route

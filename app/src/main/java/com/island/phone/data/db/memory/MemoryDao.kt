@@ -8,6 +8,17 @@ import androidx.room.Transaction
 import androidx.room.Update
 import com.island.phone.core.text.CjkBigramTokenizer
 
+// 屿年记忆总览用的筛选条件（P8-1）。永远带「归属对象」条件，没有不分角色的列表。
+// 4 是已删除，3 是已归档（和 MemoryStatus 一致）；总览里不显示已删除的，「向量待处理」不算已归档的
+private const val OVERVIEW_WHERE =
+    "ownerScope = :scope AND ownerId = :ownerId AND status != 4 " +
+        "AND (:status IS NULL OR status = :status) " +
+        "AND (:type IS NULL OR memoryType = :type) " +
+        "AND (:sourceApp IS NULL OR sourceApp = :sourceApp) " +
+        "AND (:since IS NULL OR recordedAt >= :since) " +
+        "AND (:noVector = 0 OR (status != 3 AND NOT EXISTS (" +
+        "SELECT 1 FROM memory_embeddings e WHERE e.memoryId = memory_records.id AND e.stale = 0)))"
+
 // 记忆正文、向量、来源、关联、全文索引、旧版本的存取。
 // 写入和删除都在同一个事务里把相关的表一起处理。
 @Dao
@@ -61,6 +72,44 @@ abstract class MemoryDao {
 
     @Query("SELECT COUNT(*) FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId")
     abstract suspend fun countByOwner(scope: Int, ownerId: Long): Int
+
+    // 屿年总览：按事件时间从新到旧分页（没有事件时间的用记录时间），只取这个归属对象的
+    @Query(
+        "SELECT * FROM memory_records WHERE " + OVERVIEW_WHERE +
+            " ORDER BY COALESCE(eventTimeStart, recordedAt) DESC, id DESC LIMIT :limit OFFSET :offset",
+    )
+    abstract suspend fun overviewPage(
+        scope: Int,
+        ownerId: Long,
+        status: Int?,
+        type: Int?,
+        sourceApp: String?,
+        since: Long?,
+        noVector: Int,
+        limit: Int,
+        offset: Int,
+    ): List<MemoryRecordEntity>
+
+    @Query("SELECT COUNT(*) FROM memory_records WHERE " + OVERVIEW_WHERE)
+    abstract suspend fun overviewCount(
+        scope: Int,
+        ownerId: Long,
+        status: Int?,
+        type: Int?,
+        sourceApp: String?,
+        since: Long?,
+        noVector: Int,
+    ): Int
+
+    // 这个归属对象名下出现过的来源（筛选用）
+    @Query(
+        "SELECT DISTINCT sourceApp FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId " +
+            "AND status != 4 ORDER BY sourceApp ASC",
+    )
+    abstract suspend fun sourceAppsOfOwner(scope: Int, ownerId: Long): List<String>
+
+    @Query("SELECT * FROM memory_records WHERE id IN (:ids)")
+    abstract suspend fun recordsByIds(ids: List<Long>): List<MemoryRecordEntity>
 
     @Query("SELECT * FROM memory_records WHERE sourceApp = :sourceApp ORDER BY id DESC LIMIT :limit")
     abstract suspend fun listBySourceApp(sourceApp: String, limit: Int): List<MemoryRecordEntity>
