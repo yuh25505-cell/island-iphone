@@ -20,7 +20,7 @@ object PendingModules {
     val worldbookMiddle = PendingModule(ContextBlockKind.WORLDBOOK_MIDDLE, WORLDBOOK)
     val worldbookAfter = PendingModule(ContextBlockKind.WORLDBOOK_AFTER, WORLDBOOK)
     val summaryMemory = PendingModule(ContextBlockKind.SUMMARY_MEMORY, "总结记忆在记忆写入做好后接上（P6）")
-    val vectorMemory = PendingModule(ContextBlockKind.VECTOR_MEMORY, "向量记忆在向量检索做好后接上（P7）")
+    val vectorMemory = PendingModule(ContextBlockKind.VECTOR_MEMORY, "向量记忆还没接上：需要调用方把 VectorMemoryModule 传进 ContextReaders.modules（P9-1 聊天接入时接）")
     val appData = PendingModule(ContextBlockKind.APP_DATA, "各 App 接入时补上自己的读取")
     val currentState = PendingModule(ContextBlockKind.CURRENT_STATE, "日历接入后读取")
     val plans = PendingModule(ContextBlockKind.PLANS_AND_REMINDERS, "日历接入后读取")
