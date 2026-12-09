@@ -43,6 +43,22 @@ abstract class MemoryDao {
     )
     abstract suspend fun recordsOfOwnerByStatus(scope: Int, ownerId: Long, statuses: List<Int>): List<MemoryRecordEntity>
 
+    // 检索用：某个归属对象名下「这一轮能读」的记忆编号，只取编号不取正文。
+    // 状态、番外小剧场、只在自己 App 里可读，都在这条查询里先挡掉（和 MemoryScopeRules 的判断一致）
+    @Query(
+        "SELECT id FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId " +
+            "AND status IN (:statuses) AND sourceType NOT IN (:bannedTypes) " +
+            "AND (visibility != :appScoped OR sourceApp = :appId) ORDER BY id ASC",
+    )
+    abstract suspend fun readableIdsOfOwner(
+        scope: Int,
+        ownerId: Long,
+        statuses: List<Int>,
+        bannedTypes: List<String>,
+        appScoped: Int,
+        appId: String,
+    ): List<Long>
+
     @Query("SELECT COUNT(*) FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId")
     abstract suspend fun countByOwner(scope: Int, ownerId: Long): Int
 
