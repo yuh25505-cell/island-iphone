@@ -128,6 +128,7 @@ object ContextReaders {
         SummarySupplementModule(settings),
     )
 
-    fun standard(db: IslandDatabase): ContextReader =
-        ContextReader(DbContextData(db), modules(worldbook = DbWorldbookSource(db)))
+    // settings：字数、总结自定义补充的来源。不传就是不读（测试用），应用里传记忆设置的存取类
+    fun standard(db: IslandDatabase, settings: SceneSettingsSource = NoSceneSettings): ContextReader =
+        ContextReader(DbContextData(db), modules(settings = settings, worldbook = DbWorldbookSource(db)))
 }
