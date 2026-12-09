@@ -3,6 +3,8 @@ package com.island.phone
 import android.app.Application
 import com.island.phone.ai.context.ContextReader
 import com.island.phone.ai.context.ContextReaders
+import com.island.phone.ai.memory.embed.DbMigrationStore
+import com.island.phone.ai.memory.embed.EmbeddingMigration
 import com.island.phone.ai.memory.embed.EmbeddingRunner
 import com.island.phone.ai.memory.embed.EmbeddingScheduler
 import com.island.phone.ai.memory.retrieve.MemoryScopeFilter
@@ -94,6 +96,16 @@ class IslandApplication : Application() {
         EmbeddingRunner(database, ApiStore(this), EmbeddingPrefsStore(this))
     }
     val embeddingScheduler: EmbeddingScheduler by lazy { EmbeddingScheduler(this) }
+
+    // 换向量模型的重建流程（P7-4），给屿年的向量页用：开始、暂停、取消、抽样对比、确认切换
+    val embeddingMigration: EmbeddingMigration by lazy {
+        EmbeddingMigration(
+            store = DbMigrationStore(database),
+            state = EmbeddingPrefsStore(this),
+            clock = { System.currentTimeMillis() },
+            wake = { embeddingScheduler.kick() },
+        )
+    }
 
     // 记忆写入（P6-6）：把任务队列里校验过的候选在一个事务里写进记忆表，写完叫醒后台向量化
     val memoryWriter: MemoryWriter by lazy {
