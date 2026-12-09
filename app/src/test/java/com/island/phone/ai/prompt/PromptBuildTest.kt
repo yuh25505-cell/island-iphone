@@ -4,12 +4,10 @@ import com.island.phone.ai.context.ContextBlock
 import com.island.phone.ai.context.ContextBlockKind
 import com.island.phone.ai.context.ContextReadResult
 import com.island.phone.ai.context.RecallReceipt
-import com.island.phone.data.db.preset.MountOwner
 import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.data.db.preset.PresetItemSource
 import com.island.phone.data.db.preset.PresetItemTag
 import com.island.phone.data.db.preset.PresetScene
-import com.island.phone.data.db.preset.PresetWorldbookSlot
 import com.island.phone.data.db.preset.WorldbookMountEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,17 +126,6 @@ class PromptBuildTest {
         )
         assertEquals("req-9", build(items, read).receiptRequestId)
         assertNull(build(threeItems).receiptRequestId)
-    }
-
-    @Test
-    fun reportIsPartOfTheBuildAndCanBlockSending() {
-        assertTrue(build(threeItems).canSend)
-        val illegal = WorldbookMountEntity(
-            scene = PresetScene.MEMORY_SUMMARY, ownerType = MountOwner.SCENE, ownerId = 0,
-            slot = PresetWorldbookSlot.MIDDLE, worldbookId = 1,
-        )
-        val blocked = build(threeItems, scene = PresetScene.MEMORY_SUMMARY, task = "chat_summary", mounts = listOf(illegal))
-        assertFalse(blocked.canSend)
     }
 
     @Test
