@@ -28,23 +28,18 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.island.phone.app.preset.PresetScenes
 import com.island.phone.app.settings.IosSwitch
-import com.island.phone.app.settings.SettingsChevron
 import com.island.phone.core.theme.IslandTheme
-import com.island.phone.data.db.preset.MountOwner
-import com.island.phone.data.db.preset.WorldbookMountEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookIdList
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.db.worldbook.WorldbookTrigger
 
 private val ENTRY_ROW = 68.dp
-private val USAGE_ROW = 64.dp
 private val SIDE = 20.dp
 private val INNER = 14.dp
 
-// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签（范围、注入数字、关键词）加正文开头；没有条目分类。使用情况是平铺列表。
+// 条目是一整列圆角卡片里的列表：第一行标题，第二行标签（范围、注入数字、关键词）加正文开头；没有条目分类，也没有「使用情况」。
 // 卡片用世界书的淡灰底（secondaryBackground）。搜索条不常驻：点右上角的搜索按钮（searching 为真）才出现在列表最上面
 
 // ---------- 条目 ----------
@@ -218,75 +213,6 @@ private fun EntryRow(
                     .height(0.5.dp)
                     .background(colors.separator),
             )
-        }
-    }
-}
-
-// ---------- 使用情况 ----------
-
-@Composable
-fun UsageView(
-    state: WorldbookDetailState,
-    names: Map<Long, String>,
-    onTap: (WorldbookMountEntity) -> Unit,
-) {
-    val colors = IslandTheme.colors
-    if (state.usage.isEmpty()) {
-        if (state.loaded) WorldbookEmptyState(buttonText = null)
-        return
-    }
-    state.usage.forEachIndexed { index, mount ->
-        val owner = when (mount.ownerType) {
-            MountOwner.SCENE -> "通用"
-            MountOwner.CHARACTER -> names[mount.ownerId] ?: "角色"
-            MountOwner.GROUP -> "群聊"
-            else -> "我的人设"
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(USAGE_ROW)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    onTap(mount)
-                },
-        ) {
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = SIDE),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    BasicText(
-                        text = "${PresetScenes.label(mount.scene)} · $owner",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(color = colors.label, fontSize = 17.sp),
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    BasicText(
-                        text = WorldbookSlots.label(mount.slot),
-                        style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                    )
-                }
-                BasicText(
-                    text = if (mount.enabled) "开" else "关",
-                    style = TextStyle(
-                        color = if (mount.enabled) colors.green else colors.secondaryLabel,
-                        fontSize = 15.sp,
-                    ),
-                )
-                Spacer(Modifier.width(8.dp))
-                SettingsChevron()
-            }
-            if (index < state.usage.lastIndex) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = SIDE)
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(colors.separator),
-                )
-            }
         }
     }
 }
