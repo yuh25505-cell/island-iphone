@@ -219,10 +219,17 @@ class DbReceiptSink(private val db: IslandDatabase) : ReceiptSink {
     }
 }
 
-// 每一轮把实际注入的记忆、以及被挡下的记忆和原因，都写进召回回执（检索调试页 P8-6 读这里）
+// 每一轮把实际注入的记忆、以及被挡下的记忆和原因，都写进召回回执（检索调试页 P8-6 读这里）。
+// queryText 是这一轮的查询词，sceneId 是这一轮的场景；不给就存空字符串
 class RecallReceiptWriter(private val sink: ReceiptSink) {
 
-    suspend fun write(requestId: String, now: Long, result: PostResult) {
+    suspend fun write(
+        requestId: String,
+        now: Long,
+        result: PostResult,
+        queryText: String = "",
+        sceneId: String = "",
+    ) {
         val rows = ArrayList<MemoryRecallReceiptEntity>()
         for (m in result.injected) {
             val why = (m.reasons + listOfNotNull(m.marker?.let { "标记：$it" })).joinToString("；")
@@ -235,6 +242,8 @@ class RecallReceiptWriter(private val sink: ReceiptSink) {
                     picked = true,
                     reason = why.ifEmpty { "被选中" },
                     createdAt = now,
+                    queryText = queryText,
+                    sceneId = sceneId,
                 ),
             )
         }
@@ -248,6 +257,8 @@ class RecallReceiptWriter(private val sink: ReceiptSink) {
                     picked = false,
                     reason = d.reason,
                     createdAt = now,
+                    queryText = queryText,
+                    sceneId = sceneId,
                 ),
             )
         }
