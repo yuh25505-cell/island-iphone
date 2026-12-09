@@ -9,13 +9,15 @@ import androidx.room.Update
 import com.island.phone.core.text.CjkBigramTokenizer
 
 // 屿年记忆总览用的筛选条件（P8-1）。永远带「归属对象」条件，没有不分角色的列表。
-// 4 是已删除，3 是已归档（和 MemoryStatus 一致）；总览里不显示已删除的，「向量待处理」不算已归档的
+// 4 是已删除，3 是已归档（和 MemoryStatus 一致）；总览里不显示已删除的，「向量待处理」不算已归档的。
+// useIds 为 1 时只在 ids 这几条里找（搜索框有字时用，先用全文索引找出编号）
 private const val OVERVIEW_WHERE =
     "ownerScope = :scope AND ownerId = :ownerId AND status != 4 " +
         "AND (:status IS NULL OR status = :status) " +
         "AND (:type IS NULL OR memoryType = :type) " +
         "AND (:sourceApp IS NULL OR sourceApp = :sourceApp) " +
         "AND (:since IS NULL OR recordedAt >= :since) " +
+        "AND (:useIds = 0 OR id IN (:ids)) " +
         "AND (:noVector = 0 OR (status != 3 AND NOT EXISTS (" +
         "SELECT 1 FROM memory_embeddings e WHERE e.memoryId = memory_records.id AND e.stale = 0)))"
 
@@ -86,6 +88,8 @@ abstract class MemoryDao {
         sourceApp: String?,
         since: Long?,
         noVector: Int,
+        useIds: Int,
+        ids: List<Long>,
         limit: Int,
         offset: Int,
     ): List<MemoryRecordEntity>
@@ -99,6 +103,8 @@ abstract class MemoryDao {
         sourceApp: String?,
         since: Long?,
         noVector: Int,
+        useIds: Int,
+        ids: List<Long>,
     ): Int
 
     // 这个归属对象名下出现过的来源（筛选用）
@@ -202,6 +208,14 @@ abstract class MemoryDao {
     // 用切好的查询语句找记忆 ID，查询语句用 CjkBigramTokenizer.matchQuery 生成
     @Query("SELECT rowid FROM memory_fts WHERE memory_fts MATCH :query LIMIT :limit")
     abstract suspend fun searchIds(query: String, limit: Int): List<Long>
+
+    // 屿年搜索框用：只在某个归属对象名下（不含已删除）找，不会搜到别的角色的记忆
+    @Query(
+        "SELECT rowid FROM memory_fts WHERE memory_fts MATCH :query AND rowid IN " +
+            "(SELECT id FROM memory_records WHERE ownerScope = :scope AND ownerId = :ownerId AND status != 4) " +
+            "LIMIT :limit",
+    )
+    abstract suspend fun searchOwnedIds(query: String, scope: Int, ownerId: Long, limit: Int): List<Long>
 
     @Query("DELETE FROM memory_fts WHERE rowid = :id")
     protected abstract suspend fun deleteFtsOf(id: Long)
