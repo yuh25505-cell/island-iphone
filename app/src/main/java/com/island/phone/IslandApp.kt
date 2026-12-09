@@ -21,6 +21,7 @@ import com.island.phone.app.chat.ChatApp
 import com.island.phone.app.chat.contacts.CharacterEditScreen
 import com.island.phone.app.chat.contacts.ContactDetailScreen
 import com.island.phone.app.chat.contacts.RelationsScreen
+import com.island.phone.app.chat.conversation.ConversationScreen
 import com.island.phone.app.chat.me.PersonaEditScreen
 import com.island.phone.app.chat.me.PersonaListScreen
 import com.island.phone.app.home.HomeScreen
@@ -257,6 +258,12 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     onOpenContact = { id -> navigator.push(Route.ContactDetail(id)) },
                     onOpenPersonas = { navigator.push(Route.PersonaList) },
                     onNewPersona = { navigator.push(Route.PersonaEdit(0L)) },
+                    onOpenConversation = { id -> navigator.push(Route.ChatConversation(id)) },
+                )
+                // 对话页（P9-1b）：从「消息」标签点一行会话进来
+                is Route.ChatConversation -> ConversationScreen(
+                    id = route.id,
+                    onBack = { navigator.pop() },
                 )
                 is Route.ContactDetail -> ContactDetailScreen(
                     id = route.id,
