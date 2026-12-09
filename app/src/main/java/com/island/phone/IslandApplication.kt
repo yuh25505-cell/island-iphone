@@ -3,6 +3,8 @@ package com.island.phone
 import android.app.Application
 import com.island.phone.ai.context.ContextReader
 import com.island.phone.ai.context.ContextReaders
+import com.island.phone.ai.memory.embed.EmbeddingRunner
+import com.island.phone.ai.memory.embed.EmbeddingScheduler
 import com.island.phone.ai.memory.summarize.MemorySummarizer
 import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
@@ -15,6 +17,7 @@ import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.MessageRepository
 import com.island.phone.data.settings.ApiKind
 import com.island.phone.data.settings.ApiStore
+import com.island.phone.data.settings.EmbeddingPrefsStore
 import com.island.phone.data.settings.SystemPrefsStore
 import com.island.phone.data.worldbook.WorldbookRepository
 import com.island.phone.net.ChatClient
@@ -84,10 +87,18 @@ class IslandApplication : Application() {
         )
     }
 
+    // 向量化（P6-5）：后台把「待向量化」的记忆送去向量接口，联网时才跑，失败不影响别的功能
+    val embeddingRunner: EmbeddingRunner by lazy {
+        EmbeddingRunner(database, ApiStore(this), EmbeddingPrefsStore(this))
+    }
+    val embeddingScheduler: EmbeddingScheduler by lazy { EmbeddingScheduler(this) }
+
     override fun onCreate() {
         super.onCreate()
         appForeground = AppForeground(this)
         // 预设表是空的就写入官方预设；旧条目名换成定稿编号。失败了下次启动再试
         appScope.launch { runCatching { PresetBootstrap(database).run() } }
+        // 启动时叫一次后台向量化，把上次没跑完的补上
+        appScope.launch { runCatching { embeddingScheduler.kick() } }
     }
 }

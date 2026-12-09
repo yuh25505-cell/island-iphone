@@ -51,6 +51,12 @@ interface MemoryAuxDao {
     )
     suspend fun dueTasksOfType(taskType: Int, status: Int, now: Long, limit: Int): List<MemoryTaskEntity>
 
+    // 某一种任务里，排得最早的下一次重试时间；没有在等的任务就是空
+    @Query(
+        "SELECT MIN(nextRetryAt) FROM memory_tasks WHERE taskType = :taskType AND status = :status",
+    )
+    suspend fun earliestRetryOfType(taskType: Int, status: Int): Long?
+
     @Query("SELECT COUNT(*) FROM memory_tasks WHERE status = :status")
     suspend fun countTasks(status: Int): Int
 
