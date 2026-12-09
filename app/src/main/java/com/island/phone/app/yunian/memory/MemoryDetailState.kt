@@ -19,8 +19,14 @@ import java.time.ZoneId
 // 详情页里「关联记忆」的一行
 class RelatedMemory(val id: Long, val text: String, val kind: String)
 
-// 屿年记忆详情页的状态（P8-2）。只读这一条记忆和它的来源、关联；改、删、撤销都交给 MemoryEditor。
-// 关联记忆只显示同一个角色名下的。onChanged 在记忆被改过、删过、撤销过之后叫一下，让总览重新读
+// 合并时可以选的另一条
+class MergeChoice(val id: Long, val text: String)
+
+// 选涉及人物时的一个选项：token 是存进记忆里的写法（char:编号、persona:编号、unknown:名字）
+class PeopleOption(val token: String, val name: String)
+
+// 屿年记忆详情页的状态（P8-2）。只读这一条记忆和它的来源、关联；改、删、撤销、合并、拆分都交给 MemoryEditor。
+// 关联记忆只显示同一个角色名下的。onChanged 在记忆被改过、删过、撤销过、合并、拆分之后叫一下，让总览重新读
 class MemoryDetailState(
     private val db: IslandDatabase,
     private val editor: MemoryEditor,
@@ -34,6 +40,8 @@ class MemoryDetailState(
         private set
     var peopleNames by mutableStateOf<List<String>>(emptyList())
         private set
+    var peopleOptions by mutableStateOf<List<PeopleOption>>(emptyList())
+        private set
     var sources by mutableStateOf<List<String>>(emptyList())
         private set
     var related by mutableStateOf<List<RelatedMemory>>(emptyList())
@@ -41,6 +49,10 @@ class MemoryDetailState(
     var canUndo by mutableStateOf(false)
         private set
     var gone by mutableStateOf(false)
+        private set
+    var mergeChoices by mutableStateOf<List<MergeChoice>>(emptyList())
+        private set
+    var mergePreview by mutableStateOf("")
         private set
     var message by mutableStateOf<String?>(null)
 
@@ -78,6 +90,63 @@ class MemoryDetailState(
         }
     }
 
+    // 点「合并」：先读出可以合并的记忆（只有同一个角色的），没有就说一声，有就通知界面打开选择弹窗
+    fun openMerge(onReady: () -> Unit) {
+        scope.launch {
+            val list = editor.mergeChoices(id, MERGE_LIST_SIZE).map {
+                MergeChoice(it.id, it.summary.ifBlank { it.content })
+            }
+            mergeChoices = list
+            if (list.isEmpty()) message = "没有可合并的记忆" else onReady()
+        }
+    }
+
+    fun previewMerge(dropId: Long, onReady: () -> Unit) {
+        scope.launch {
+            val text = editor.mergePreview(id, dropId)
+            if (text == null) {
+                message = "未完成"
+            } else {
+                mergePreview = text
+                onReady()
+            }
+        }
+    }
+
+    fun merge(dropId: Long) {
+        scope.launch {
+            val ok = editor.merge(id, dropId)
+            if (ok) onChanged()
+            message = if (ok) "已合并" else "未完成"
+            reload()
+        }
+    }
+
+    // 拆分：在用户换行的地方分成前后两段。没有换行或者某一段是空的就不拆
+    fun split(text: String) {
+        val cut = text.indexOf('\n')
+        val first = if (cut > 0) text.substring(0, cut).trim() else ""
+        val second = if (cut > 0) text.substring(cut + 1).trim() else ""
+        if (first.isEmpty() || second.isEmpty()) {
+            message = "请在要分开的地方换行"
+            return
+        }
+        scope.launch {
+            val ok = editor.split(id, first, second)
+            if (ok) onChanged()
+            message = if (ok) "已拆分" else "未完成"
+            reload()
+        }
+    }
+
+    fun rebuildVector() {
+        scope.launch {
+            val ok = editor.rebuildVector(id)
+            message = if (ok) "已加入重建" else "未完成"
+            reload()
+        }
+    }
+
     private suspend fun reload() {
         val dao = db.memoryDao()
         val r = dao.recordById(id)
@@ -88,9 +157,21 @@ class MemoryDetailState(
         }
 
         val names = HashMap<String, String>()
-        db.characterDao().all().forEach { names["char:${it.id}"] = it.name }
-        db.personaDao().all().forEach { names["persona:${it.id}"] = it.name }
-        val people = MemoryListCodec.decode(r.peopleIds).mapNotNull { token ->
+        val options = ArrayList<PeopleOption>()
+        db.characterDao().all().forEach {
+            names["char:${it.id}"] = it.name
+            options.add(PeopleOption("char:${it.id}", it.name))
+        }
+        db.personaDao().all().forEach {
+            names["persona:${it.id}"] = it.name
+            options.add(PeopleOption("persona:${it.id}", it.name))
+        }
+        val tokens = MemoryListCodec.decode(r.peopleIds)
+        tokens.filter { it.startsWith("unknown:") }.forEach { token ->
+            val name = token.removePrefix("unknown:")
+            if (name.isNotBlank()) options.add(PeopleOption(token, name))
+        }
+        val people = tokens.mapNotNull { token ->
             if (token.startsWith("unknown:")) {
                 token.removePrefix("unknown:").takeIf { it.isNotBlank() }
             } else {
@@ -120,6 +201,7 @@ class MemoryDetailState(
 
         record = r
         peopleNames = people
+        peopleOptions = options
         sources = sourceLines
         related = relatedLines
         canUndo = undoable
@@ -134,6 +216,10 @@ class MemoryDetailState(
         MemoryLinkType.SAME_PERSON -> "同一个人"
         MemoryLinkType.FULFILLS -> "兑现"
         else -> "相关"
+    }
+
+    private companion object {
+        const val MERGE_LIST_SIZE = 30
     }
 }
 
@@ -166,5 +252,6 @@ fun basisText(basis: String): String? = when (basis.trim().lowercase()) {
     "explicit" -> "原话写明"
     "inferred" -> "模型推断"
     "relative" -> "按相对时间推算"
+    "user" -> "你手动改的"
     else -> basis
 }
