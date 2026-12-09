@@ -38,6 +38,7 @@ import com.island.phone.app.settings.api.ImageGenScreen
 import com.island.phone.app.settings.system.BackgroundActivityScreen
 import com.island.phone.app.settings.system.BackupScreen
 import com.island.phone.app.settings.system.DeveloperScreen
+import com.island.phone.app.settings.system.ManualMemoryScreen
 import com.island.phone.app.settings.system.RingtoneScreen
 import com.island.phone.app.settings.system.SnapshotDetailScreen
 import com.island.phone.app.settings.system.SnapshotListScreen
@@ -173,7 +174,9 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                 Route.SystemDeveloper -> DeveloperScreen(
                     onBack = { navigator.pop() },
                     onOpenSnapshots = { navigator.push(Route.SystemSnapshots) },
+                    onOpenManualMemory = { navigator.push(Route.SystemManualMemory) },
                 )
+                Route.SystemManualMemory -> ManualMemoryScreen(onBack = { navigator.pop() })
                 Route.SystemSnapshots -> SnapshotListScreen(
                     onBack = { navigator.pop() },
                     onOpen = { id -> navigator.push(Route.SystemSnapshotDetail(id)) },
