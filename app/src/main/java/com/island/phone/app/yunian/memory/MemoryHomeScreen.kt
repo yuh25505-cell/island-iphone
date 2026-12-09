@@ -78,6 +78,7 @@ fun MemoryHomeScreen(
     onOpenVector: () -> Unit,
     onOpenSummary: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenDebug: () -> Unit,
 ) {
     val context = LocalContext.current
     val colors = IslandTheme.colors
@@ -282,13 +283,14 @@ fun MemoryHomeScreen(
             cancelText = "取消",
             onDismiss = { pick = 0 },
         )
-        // 右上角「⋯」菜单：子页做一个加一个（目前有向量、总结、记忆设置）
+        // 右上角「⋯」菜单：子页做一个加一个（目前有向量、总结、记忆设置、检索调试）
         IosMenu(
             visible = menuOpen,
             items = listOf(
                 MenuItem("向量", MenuGlyph.RESET) { onOpenVector() },
                 MenuItem("总结", MenuGlyph.COPY) { onOpenSummary() },
                 MenuItem("记忆设置", MenuGlyph.RESET) { onOpenSettings() },
+                MenuItem("检索调试", MenuGlyph.RESET) { onOpenDebug() },
             ),
             onDismiss = { menuOpen = false },
         )
