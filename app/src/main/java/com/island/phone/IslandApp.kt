@@ -48,6 +48,7 @@ import com.island.phone.app.settings.system.SystemSettingsScreen
 import com.island.phone.app.worldbook.WorldbookDetailScreen
 import com.island.phone.app.worldbook.WorldbookHomeScreen
 import com.island.phone.app.worldbook.WorldbookMountScreen
+import com.island.phone.app.yunian.memory.MemoryHomeScreen
 import com.island.phone.core.nav.IslandNavHost
 import com.island.phone.core.nav.IslandNavigator
 import com.island.phone.core.nav.Route
@@ -75,6 +76,7 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                                 "Preset" -> navigator.push(Route.PresetHome)
                                 "Chat" -> navigator.push(Route.Chat)
                                 "Lore" -> navigator.push(Route.WorldbookHome)
+                                "Year" -> navigator.push(Route.YunianMemory)
                             }
                         },
                     )
@@ -155,6 +157,12 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
                     ownerId = route.ownerId,
                     onBack = { navigator.pop() },
                     onCreate = { navigator.push(Route.WorldbookHome) },
+                )
+                // 屿年记忆总览；点一行进详情（P8-2）还没做，先不跳
+                Route.YunianMemory -> MemoryHomeScreen(
+                    onBack = { navigator.pop() },
+                    onCreateCharacter = { navigator.push(Route.Chat) },
+                    onOpen = { },
                 )
                 Route.SystemSettings -> SystemSettingsScreen(
                     onBack = { navigator.pop() },
