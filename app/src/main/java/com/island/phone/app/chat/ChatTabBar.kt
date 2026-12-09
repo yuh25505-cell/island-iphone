@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -35,13 +36,16 @@ import com.island.phone.core.theme.IslandTheme
 
 // 聊天 App 首页底部标签栏，照苹果的样子：上面一个图标，下面一行小字。
 // 选中的图标是实心加主题色，没选中的是灰色线条。
-// 以后加「消息」等标签，往 items 里加一项、再在 drawTabIcon 里加一种图标即可。
+// 以后加标签，往 ChatTabBar 里加一项、再在 drawTabIcon 里加一种图标即可。
 private const val ICON_CONTACTS = 0
 private const val ICON_ME = 1
+private const val ICON_MESSAGES = 2
 
+// 三个标签从左到右：消息(0)、联系人(1)、我(2)
 @Composable
 fun ChatTabBar(
     selected: Int,
+    messagesText: String,
     contactsText: String,
     meText: String,
     onSelect: (Int) -> Unit,
@@ -54,8 +58,9 @@ fun ChatTabBar(
             .navigationBarsPadding()
             .height(49.dp),
     ) {
-        ChatTabItem(contactsText, ICON_CONTACTS, selected == 0, Modifier.weight(1f)) { onSelect(0) }
-        ChatTabItem(meText, ICON_ME, selected == 1, Modifier.weight(1f)) { onSelect(1) }
+        ChatTabItem(messagesText, ICON_MESSAGES, selected == 0, Modifier.weight(1f)) { onSelect(0) }
+        ChatTabItem(contactsText, ICON_CONTACTS, selected == 1, Modifier.weight(1f)) { onSelect(1) }
+        ChatTabItem(meText, ICON_ME, selected == 2, Modifier.weight(1f)) { onSelect(2) }
     }
 }
 
@@ -84,11 +89,30 @@ private fun ChatTabItem(text: String, icon: Int, selected: Boolean, modifier: Mo
 }
 
 private fun DrawScope.drawTabIcon(icon: Int, selected: Boolean, tint: Color, cut: Color) {
-    if (icon == ICON_CONTACTS) drawContactsIcon(selected, tint, cut) else drawMeIcon(selected, tint, cut)
+    when (icon) {
+        ICON_CONTACTS -> drawContactsIcon(selected, tint, cut)
+        ICON_MESSAGES -> drawMessagesIcon(selected, tint)
+        else -> drawMeIcon(selected, tint, cut)
+    }
 }
 
 private fun circlePath(cx: Float, cy: Float, r: Float): Path =
     Path().apply { addOval(Rect(Offset(cx, cy), r)) }
+
+// 消息：一个带小尾巴的对话气泡，选中是实心，没选中是线条
+private fun DrawScope.drawMessagesIcon(selected: Boolean, tint: Color) {
+    val u = size.width / 28f
+    val line = Stroke(width = 1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val body = Path().apply { addOval(Rect(2.6f * u, 3.4f * u, 25.4f * u, 21.2f * u)) }
+    val tail = Path().apply {
+        moveTo(8.6f * u, 18.2f * u)
+        lineTo(5f * u, 25.4f * u)
+        lineTo(13.4f * u, 20.6f * u)
+        close()
+    }
+    val bubble = Path.combine(PathOperation.Union, body, tail)
+    if (selected) drawPath(bubble, tint) else drawPath(bubble, tint, style = line)
+}
 
 // 通讯录：两个人，前面一个后面一个，前面的人外面留一圈空隙
 private fun DrawScope.drawContactsIcon(selected: Boolean, tint: Color, cut: Color) {
