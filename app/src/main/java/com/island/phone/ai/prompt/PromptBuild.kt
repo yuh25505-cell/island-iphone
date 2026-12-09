@@ -1,9 +1,6 @@
 package com.island.phone.ai.prompt
 
 import com.island.phone.ai.context.ContextReadResult
-import com.island.phone.ai.prompt.check.PromptCheckInput
-import com.island.phone.ai.prompt.check.PromptCheckReport
-import com.island.phone.ai.prompt.check.PromptChecker
 import com.island.phone.data.db.preset.PresetItemEntity
 import com.island.phone.data.db.preset.WorldbookMountEntity
 import java.security.MessageDigest
@@ -21,11 +18,10 @@ data class PromptSegment(
     }
 }
 
-// 一次拼装的完整结果：拼好的文字、体检结果、分好的段。
+// 一次拼装的完整结果：拼好的文字、分好的段。
 // 「预览」和「真正发出去」都拿这同一个对象，不各拼一遍，所以两边永远逐字相同
 class PromptBuild(
     val prompt: OrderedPrompt,
-    val report: PromptCheckReport,
     val segments: List<PromptSegment>,
     val receiptRequestId: String?,
 ) {
@@ -33,8 +29,6 @@ class PromptBuild(
 
     // 整段文字的指纹，用来对比预览和真正发出去的是不是同一份
     val hash: String by lazy { PromptHash.sha256(text) }
-
-    val canSend: Boolean get() = report.canSend
 }
 
 object PromptHash {
@@ -44,9 +38,11 @@ object PromptHash {
     }
 }
 
-// 拼装加体检，一步做完。预览和发送都只调这里
+// 拼装一步做完。预览和发送都只调这里。
+// scene、characterIds、groupId、mounts 现在拼装本身用不到，先留着，调用的地方不用跟着改
 object PromptBuilder {
 
+    @Suppress("UNUSED_PARAMETER")
     fun build(
         items: List<PresetItemEntity>,
         read: ContextReadResult,
@@ -61,9 +57,6 @@ object PromptBuilder {
         turnInput: String = "",
     ): PromptBuild {
         val prompt = OrderedPromptAssembler.assemble(items, read, taskKey, context, family, stickers, turnInput)
-        val report = PromptChecker.check(
-            PromptCheckInput(items, read, prompt, scene, taskKey, characterIds, groupId, mounts),
-        )
         val names = items.associate { it.id to it.displayName }
         val segments = ArrayList<PromptSegment>()
         for (it in prompt.items) {
@@ -72,6 +65,6 @@ object PromptBuilder {
         if (prompt.tail.isNotEmpty()) {
             segments.add(PromptSegment(0L, PromptSegment.TAIL_CODE, "本轮原文", prompt.tail, false))
         }
-        return PromptBuild(prompt, report, segments, read.receipts.firstOrNull()?.requestId)
+        return PromptBuild(prompt, segments, read.receipts.firstOrNull()?.requestId)
     }
 }
