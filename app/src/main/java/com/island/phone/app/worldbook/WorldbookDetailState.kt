@@ -4,23 +4,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.island.phone.data.db.preset.WorldbookMountEntity
 import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookScope
 import com.island.phone.data.worldbook.WorldbookEntryDraft
-import com.island.phone.data.worldbook.WorldbookMountRepository
 import com.island.phone.data.worldbook.WorldbookRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// 一本世界书详情页的状态：条目（一整列，不分类）、使用情况。条目先读 40 条，点「显示更多」再读 40 条。
+// 一本世界书详情页的状态：条目（一整列，不分类）。条目先读 40 条，点「显示更多」再读 40 条。
 // 分类是给整本书分的，不在这里
 class WorldbookDetailState(
     val bookId: Long,
     private val repo: WorldbookRepository,
-    private val mounts: WorldbookMountRepository,
     private val scope: CoroutineScope,
 ) {
     var book by mutableStateOf<WorldbookEntity?>(null)
@@ -32,8 +29,6 @@ class WorldbookDetailState(
     var entries by mutableStateOf<List<WorldbookEntryEntity>>(emptyList())
         private set
     var totalEntries by mutableIntStateOf(0)
-        private set
-    var usage by mutableStateOf<List<WorldbookMountEntity>>(emptyList())
         private set
     var query by mutableStateOf("")
         private set
@@ -66,7 +61,6 @@ class WorldbookDetailState(
         val total = repo.entryCount(bookId)
         totalEntries = total
         entries = if (total == 0) emptyList() else repo.entriesPage(bookId, 0, shownCount)
-        usage = mounts.mountsOfBook(bookId)
         refreshSearch()
         loaded = true
     }
