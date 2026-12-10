@@ -1,6 +1,8 @@
 package com.island.phone.data.repo
 
 import androidx.room.withTransaction
+import com.island.phone.core.text.CjkBigramTokenizer
+import com.island.phone.data.db.ChatSearchEntity
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
@@ -9,7 +11,7 @@ import com.island.phone.data.db.chat.ConversationRow
 import com.island.phone.data.db.chat.ConversationType
 import java.io.File
 
-// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、撤回、删除、清空、清未读。只管存取，不碰界面，也不调模型
+// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、撤回、删除、清空、清未读、搜索。只管存取，不碰界面，也不调模型
 class ChatMessageRepository(private val db: IslandDatabase) {
 
     suspend fun header(conversationId: Long): ConversationRow? = db.conversationDao().rowById(conversationId)
@@ -57,11 +59,19 @@ class ChatMessageRepository(private val db: IslandDatabase) {
         )
         val id = db.messageDao().insert(message)
         val saved = message.copy(id = id)
+        if (kind == MessageKind.TEXT) indexMessage(saved)
         db.conversationDao().updateLast(conversationId, id, previewOf(saved, row.name), now)
         saved
     }
 
-    // 撤回我发的、两分钟内的消息；不合条件返回空
+    // 把一条文字消息切成「两个字一组」存进搜索索引
+    private suspend fun indexMessage(message: MessageEntity) {
+        val grams = CjkBigramTokenizer.tokens(message.content).distinct()
+        if (grams.isEmpty()) return
+        db.messageDao().insertGrams(grams.map { ChatSearchEntity(message.id, message.conversationId, it) })
+    }
+
+    // 撤回我发的、两分钟内的消息；不合条件返回空。撤回后不再能被搜到
     suspend fun recall(conversationId: Long, messageId: Long): MessageEntity? = db.withTransaction {
         val message = db.messageDao().byId(messageId) ?: return@withTransaction null
         val now = System.currentTimeMillis()
@@ -72,6 +82,7 @@ class ChatMessageRepository(private val db: IslandDatabase) {
         if (!allowed) return@withTransaction null
         val updated = message.copy(kind = MessageKind.RECALLED)
         db.messageDao().update(updated)
+        db.messageDao().deleteGramsOfMessage(messageId)
         refreshPreview(conversationId)
         updated
     }
@@ -81,19 +92,37 @@ class ChatMessageRepository(private val db: IslandDatabase) {
         val path = db.messageDao().byId(messageId)?.filePath
         db.withTransaction {
             db.messageDao().deleteById(messageId)
+            db.messageDao().deleteGramsOfMessage(messageId)
             refreshPreview(conversationId)
         }
         deleteFile(path)
     }
 
-    // 清空这个会话的全部消息，会话本身和设置留着；图片文件一起删
+    // 清空这个会话的全部消息，会话本身和设置留着；图片文件和搜索索引一起删
     suspend fun clear(conversationId: Long) {
         val paths = db.messageDao().filePathsInConversation(conversationId)
         db.withTransaction {
             db.conversationDao().deleteMessages(conversationId)
+            db.messageDao().deleteGramsOfConversation(conversationId)
             db.conversationDao().updatePreview(conversationId, 0L, "")
         }
         paths.forEach { deleteFile(it) }
+    }
+
+    // 搜索这个会话里的文字消息，新的在前。搜索词切成两个字一组：两组以上要每组都命中；
+    // 只有一组（一两个字、一个英文词）直接找包含它的消息
+    suspend fun search(conversationId: Long, query: String, limit: Int): List<MessageEntity> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        val grams = CjkBigramTokenizer.tokens(text).distinct()
+        if (grams.isEmpty()) return emptyList()
+        val dao = db.messageDao()
+        if (grams.size == 1) return dao.textContaining(conversationId, MessageKind.TEXT, text, limit)
+        val ids = dao.idsMatchingAll(conversationId, grams, grams.size, limit * 3)
+        if (ids.isEmpty()) return emptyList()
+        val found = dao.textByIds(ids, MessageKind.TEXT)
+        val exact = if (text.any { it.isWhitespace() }) found else found.filter { it.content.contains(text, ignoreCase = true) }
+        return exact.take(limit)
     }
 
     // 清未读，真的清掉了返回 true
