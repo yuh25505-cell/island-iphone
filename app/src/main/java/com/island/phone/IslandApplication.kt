@@ -10,6 +10,7 @@ import com.island.phone.ai.memory.embed.EmbeddingScheduler
 import com.island.phone.ai.memory.retrieve.MemoryScopeFilter
 import com.island.phone.ai.memory.summarize.MemorySummarizer
 import com.island.phone.ai.memory.write.MemoryWriter
+import com.island.phone.app.chat.conversation.reply.AutoReplyScheduler
 import com.island.phone.app.chat.conversation.reply.ChatReplyEngine
 import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
@@ -127,6 +128,16 @@ class IslandApplication : Application() {
         )
     }
 
+    // 自动回复倒计时（P9-1c）：我发了消息开始计时，到点没人点「回复」就自动让对方回复；到点时间存在会话设置里，重启后接上
+    val autoReplyScheduler: AutoReplyScheduler by lazy {
+        AutoReplyScheduler(
+            db = database,
+            scope = appScope,
+            isRunning = { id -> id in chatReplyEngine.running.value },
+            fire = { id -> chatReplyEngine.reply(id) },
+        )
+    }
+
     // 向量化（P6-5）：后台把「待向量化」的记忆送去向量接口，联网时才跑，失败不影响别的功能
     val embeddingRunner: EmbeddingRunner by lazy {
         EmbeddingRunner(database, ApiStore(this), EmbeddingPrefsStore(this))
@@ -158,5 +169,7 @@ class IslandApplication : Application() {
         appScope.launch { runCatching { PresetBootstrap(database).run() } }
         // 启动时叫一次后台向量化，把上次没跑完的补上
         appScope.launch { runCatching { embeddingScheduler.kick() } }
+        // 自动回复：把上次没走完的倒计时接上，已经过点的马上触发一次
+        appScope.launch { runCatching { autoReplyScheduler.restore() } }
     }
 }
