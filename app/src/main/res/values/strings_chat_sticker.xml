@@ -6,6 +6,8 @@
     <string name="sticker_tab_none">未分组</string>
     <string name="sticker_edit">编辑</string>
     <string name="sticker_done">完成</string>
+    <string name="sticker_select">选择</string>
+    <string name="sticker_move_count">移动（%1$d）</string>
     <string name="sticker_import_file">导入文件</string>
     <string name="sticker_paste_import">粘贴导入</string>
     <string name="sticker_import_do">导入</string>

@@ -2,6 +2,7 @@ package com.island.phone.app.chat.conversation.input
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,19 +20,28 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -41,6 +51,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.island.phone.IslandApplication
 import com.island.phone.R
 import com.island.phone.app.chat.sticker.StickerPlusMenu
@@ -49,13 +61,17 @@ import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.db.sticker.StickerGroupEntity
 import com.island.phone.data.sticker.StickerRevision
+import com.island.phone.ui.dialog.ChoiceItem
+import com.island.phone.ui.dialog.IosChoiceDialog
+import kotlinx.coroutines.launch
 
 private const val TAB_RECENT = -2L
 private const val TAB_ALL = -1L
 private const val RECENT_LIMIT = 30
 
-// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组，长按分组直接改名）加最右边的「＋」（点开下拉菜单：导入文件、粘贴导入）；
-// 中间五列宫格，每张下面显示名字，点一张直接发出去，长按一张出改名、移动分组、删除
+// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组，长按分组直接改名）、「选择」、最右边的「＋」（点开下拉菜单：导入文件、粘贴导入）；
+// 中间五列宫格，每张下面显示名字，点一张直接发出去，长按一张出改名、移动分组、删除；
+// 点「选择」进入多选：点一张选中/取消，底下「移动」一次挑分组把选中的全部挪过去
 @Composable
 fun EmojiPanel(
     onPick: (StickerEntity) -> Unit,
@@ -69,18 +85,31 @@ fun EmojiPanel(
     val context = LocalContext.current
     val app = remember { context.applicationContext as IslandApplication }
     val repo = app.stickerRepository
+    val scope = rememberCoroutineScope()
     val revision = StickerRevision.value.intValue
     var groups by remember { mutableStateOf<List<StickerGroupEntity>>(emptyList()) }
     var items by remember { mutableStateOf<List<StickerEntity>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TAB_RECENT) }
     var plusMenu by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var movePicking by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<Long>() }
     val pick by rememberUpdatedState(onPick)
     val long by rememberUpdatedState(onLongPress)
     val groupLong by rememberUpdatedState(onGroupLongPress)
+    val cellTap by rememberUpdatedState<(StickerEntity) -> Unit> { sticker ->
+        if (selecting) {
+            if (sticker.id in selected) selected.remove(sticker.id) else selected.add(sticker.id)
+        } else {
+            pick(sticker)
+        }
+    }
 
     LaunchedEffect(revision) {
         groups = repo.groups()
         items = repo.all()
+        val alive = items.map { it.id }.toSet()
+        selected.removeAll { it !in alive }
     }
 
     val active = if (tab > 0 && groups.none { it.id == tab }) TAB_ALL else tab
@@ -88,6 +117,11 @@ fun EmojiPanel(
         TAB_RECENT -> items.filter { it.lastUsedAt > 0 }.sortedByDescending { it.lastUsedAt }.take(RECENT_LIMIT)
         TAB_ALL -> items
         else -> items.filter { it.groupId == active }
+    }
+
+    fun leaveSelecting() {
+        selecting = false
+        selected.clear()
     }
 
     Box(modifier.fillMaxSize().background(colors.background)) {
@@ -106,13 +140,29 @@ fun EmojiPanel(
                 }
                 Box(
                     Modifier
+                        .height(40.dp)
+                        .alpha(if (shown.isEmpty() && !selecting) 0.4f else 1f)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            if (selecting) leaveSelecting() else if (shown.isNotEmpty()) selecting = true
+                        }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = stringResource(if (selecting) R.string.sticker_done else R.string.sticker_select),
+                        maxLines = 1,
+                        style = TextStyle(color = colors.accent, fontSize = 15.sp),
+                    )
+                }
+                Box(
+                    Modifier
                         .size(40.dp)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            plusMenu = true
+                            if (!selecting) plusMenu = true
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val tint = colors.accent
+                    val tint = if (selecting) colors.secondaryLabel.copy(alpha = 0.4f) else colors.accent
                     Canvas(Modifier.size(18.dp)) {
                         val stroke = 2.dp.toPx()
                         drawLine(tint, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), stroke, StrokeCap.Round)
@@ -143,7 +193,12 @@ fun EmojiPanel(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(5),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 12.dp),
+                        contentPadding = PaddingValues(
+                            start = 8.dp,
+                            end = 8.dp,
+                            top = 6.dp,
+                            bottom = if (selecting) 56.dp else 12.dp,
+                        ),
                     ) {
                         items(shown, key = { it.id }) { sticker ->
                             Column(
@@ -152,8 +207,8 @@ fun EmojiPanel(
                                     .padding(horizontal = 3.dp, vertical = 3.dp)
                                     .pointerInput(sticker.id) {
                                         detectTapGestures(
-                                            onTap = { pick(sticker) },
-                                            onLongPress = { long(sticker) },
+                                            onTap = { cellTap(sticker) },
+                                            onLongPress = { if (!selecting) long(sticker) },
                                         )
                                     },
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -164,6 +219,9 @@ fun EmojiPanel(
                                         targetSize = 64.dp,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                    if (selecting) {
+                                        PanelSelectDot(sticker.id in selected, Modifier.align(Alignment.TopEnd))
+                                    }
                                 }
                                 BasicText(
                                     text = sticker.name,
@@ -180,6 +238,54 @@ fun EmojiPanel(
                         }
                     }
                 }
+            }
+        }
+
+        if (selecting) {
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.background)) {
+                Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .alpha(if (selected.isEmpty()) 0.4f else 1f)
+                        .pointerInput(selected.isEmpty()) {
+                            if (selected.isNotEmpty()) detectTapGestures(onTap = { movePicking = true })
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = stringResource(R.string.sticker_move_count, selected.size),
+                        style = TextStyle(color = colors.accent, fontSize = 17.sp),
+                    )
+                }
+            }
+        }
+
+        if (movePicking) {
+            val noneText = stringResource(R.string.sticker_tab_none)
+            val close = { movePicking = false }
+            Dialog(
+                onDismissRequest = close,
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                IosChoiceDialog(
+                    visible = true,
+                    title = stringResource(R.string.sticker_move_group),
+                    items = (listOf(0L to noneText) + groups.map { it.id to it.name }).map { (gid, label) ->
+                        ChoiceItem(
+                            title = label,
+                            onClick = {
+                                val ids = selected.toList()
+                                movePicking = false
+                                leaveSelecting()
+                                scope.launch { repo.move(ids, gid) }
+                            },
+                        )
+                    },
+                    cancelText = stringResource(R.string.sticker_cancel),
+                    onDismiss = close,
+                )
             }
         }
     }
@@ -208,5 +314,34 @@ private fun PanelTab(text: String, active: Boolean, onClick: () -> Unit, onLongP
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             ),
         )
+    }
+}
+
+// 多选时缩略图右上角的圆圈：选中是蓝底白对勾，没选中是空心圈
+@Composable
+private fun PanelSelectDot(selected: Boolean, modifier: Modifier) {
+    val colors = IslandTheme.colors
+    Box(
+        modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(if (selected) colors.accent else colors.background.copy(alpha = 0.7f))
+            .border(1.5.dp, if (selected) colors.accent else colors.gray3, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Canvas(Modifier.size(10.dp)) {
+                val path = Path().apply {
+                    moveTo(size.width * 0.08f, size.height * 0.55f)
+                    lineTo(size.width * 0.4f, size.height * 0.85f)
+                    lineTo(size.width * 0.92f, size.height * 0.15f)
+                }
+                drawPath(
+                    path = path,
+                    color = Color.White,
+                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+        }
     }
 }
