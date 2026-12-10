@@ -10,9 +10,11 @@ import com.island.phone.net.HttpClients
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,9 +24,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
@@ -46,8 +51,10 @@ class StickerRepository(private val context: Context, private val db: IslandData
 
     private val client by lazy {
         HttpClients.shared.newBuilder()
-            .readTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .build()
     }
 
@@ -107,7 +114,8 @@ class StickerRepository(private val context: Context, private val db: IslandData
 
     // ---------- 表情包 ----------
 
-    // 存一张图。名字全库不重复，重名自动在后面加序号；不是图片返回空
+    // 存一张图。名字全库不重复，重名自动在后面加序号；不是图片返回空。
+    // notify 为假时不通知界面刷新（批量导入用，避免每存一张界面就重读一遍全库）；nameHint 记着每个名字上次用到的序号，不用每次从 1 试
     suspend fun addImage(
         bytes: ByteArray,
         wantedName: String,
@@ -115,6 +123,8 @@ class StickerRepository(private val context: Context, private val db: IslandData
         groupId: Long,
         sourceKey: String,
         createdAt: Long = System.currentTimeMillis(),
+        notify: Boolean = true,
+        nameHint: ConcurrentHashMap<String, Int>? = null,
     ): StickerEntity? = withContext(Dispatchers.IO) {
         val ext = StickerBytes.extension(bytes) ?: return@withContext null
         val fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext
@@ -127,9 +137,10 @@ class StickerRepository(private val context: Context, private val db: IslandData
         }
         val base = StickerNames.clean(wantedName).ifEmpty { "表情" }
         val note = StickerNames.cleanDescription(description)
-        var n = 1
-        while (n < 5000) {
-            val name = if (n == 1) base else base + n
+        var n = nameHint?.get(base) ?: 1
+        var tries = 0
+        while (tries < 5000) {
+            val name = if (n <= 1) base else base + n
             val row = StickerEntity(
                 groupId = groupId,
                 name = name,
@@ -141,10 +152,12 @@ class StickerRepository(private val context: Context, private val db: IslandData
             )
             val id = dao.insert(row)
             if (id > 0) {
-                StickerRevision.bump()
+                nameHint?.put(base, n + 1)
+                if (notify) StickerRevision.bump()
                 return@withContext row.copy(id = id)
             }
-            n++
+            n = if (n <= 1) 2 else n + 1
+            tries++
         }
         file.delete()
         null
@@ -245,7 +258,8 @@ class StickerRepository(private val context: Context, private val db: IslandData
         if (importMutable.value !is StickerImportState.Running) importMutable.value = null
     }
 
-    // fixedGroup 不为空时所有表情包都存进这个分组，为空时按每个表情包自己带的分组名建分组
+    // fixedGroup 不为空时所有表情包都存进这个分组，为空时按每个表情包自己带的分组名建分组。
+    // 先用 8 路并发跑一遍，失败的等大家都跑完后用 2 路并发再补一遍（踩到对方限速时能救回来）
     private suspend fun runImport(parsed: StickerFileParser.Parsed?, fixedGroup: Long?) {
         if (parsed == null || parsed.entries.isEmpty()) {
             importMutable.value = StickerImportState.Unreadable
@@ -274,30 +288,55 @@ class StickerRepository(private val context: Context, private val db: IslandData
             return groupLock.withLock { groupIds.getOrPut(name) { addGroup(name) } }
         }
 
-        val gate = Semaphore(6)
+        val nameHint = ConcurrentHashMap<String, Int>()
         val base = System.currentTimeMillis()
+        val retryQueue = ConcurrentLinkedQueue<Pair<Int, StickerFileParser.Entry>>()
+
+        // 下载（或直接拿内嵌图）并存一张，成功返回真
+        suspend fun handle(index: Int, entry: StickerFileParser.Entry): Boolean {
+            val bytes = entry.bytes ?: entry.url?.let { download(it) } ?: return false
+            val row = addImage(
+                bytes = bytes,
+                wantedName = entry.name,
+                description = entry.description,
+                groupId = fixedGroup ?: groupFor(entry.group),
+                sourceKey = entry.key,
+                createdAt = base + index,
+                notify = false,
+                nameHint = nameHint,
+            ) ?: return false
+            if (added.incrementAndGet() % 25 == 0) StickerRevision.bump()
+            return row.id > 0
+        }
+
         var cancelled = false
         try {
+            val gate = Semaphore(8)
             coroutineScope {
                 todo.forEachIndexed { index, entry ->
                     launch {
                         gate.withPermit {
-                            val bytes = entry.bytes ?: entry.url?.let { download(it) }
-                            if (bytes == null) {
+                            if (!handle(index, entry)) {
                                 failed.incrementAndGet()
-                            } else {
-                                val row = addImage(
-                                    bytes = bytes,
-                                    wantedName = entry.name,
-                                    description = entry.description,
-                                    groupId = fixedGroup ?: groupFor(entry.group),
-                                    sourceKey = entry.key,
-                                    createdAt = base + index,
-                                )
-                                if (row == null) failed.incrementAndGet() else added.incrementAndGet()
+                                if (entry.url != null) retryQueue.add(index to entry)
                             }
                             done.incrementAndGet()
                             publish()
+                        }
+                    }
+                }
+            }
+            if (retryQueue.isNotEmpty()) {
+                val retryGate = Semaphore(2)
+                coroutineScope {
+                    retryQueue.forEach { (index, entry) ->
+                        launch {
+                            retryGate.withPermit {
+                                if (handle(index, entry)) {
+                                    failed.decrementAndGet()
+                                    publish()
+                                }
+                            }
                         }
                     }
                 }
@@ -309,34 +348,78 @@ class StickerRepository(private val context: Context, private val db: IslandData
         importMutable.value = StickerImportState.Finished(added.get(), existed, failed.get(), cancelled)
     }
 
-    // 下载一张图，失败重试一次；取消导入时立刻中断
+    private sealed interface Fetch {
+        class Ok(val bytes: ByteArray) : Fetch
+        object Gone : Fetch
+        object Failed : Fetch
+    }
+
+    // 下载一张图。依次试：把 http 升成 https（安卓默认不让走 http）、原网址带来源页头、原网址不带来源页头（有些图床防盗链）；
+    // 下回来不是图片（比如防盗链页面）算失败、换下一种；全部失败后歇半秒再试第一种；全部是 404 就不再试
     private suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
-        repeat(2) {
-            val job = coroutineContext[Job]
-            var handle: kotlinx.coroutines.DisposableHandle? = null
-            try {
-                val call = client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build())
-                handle = job?.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
-                call.execute().use { response ->
-                    val body = response.body
-                    if (response.isSuccessful && body != null && body.contentLength() <= MAX_DOWNLOAD) {
-                        val bytes = body.bytes()
-                        if (bytes.isNotEmpty() && bytes.size <= MAX_DOWNLOAD) return@withContext bytes
-                    }
+        val origin = runCatching { url.toHttpUrl().let { it.scheme + "://" + it.host + "/" } }.getOrNull()
+        val variants = ArrayList<Pair<String, String?>>()
+        if (url.startsWith("http://", ignoreCase = true)) {
+            variants.add(("https://" + url.substring(7)) to origin?.replaceFirst("http://", "https://"))
+        }
+        variants.add(url to origin)
+        variants.add(url to null)
+        for (round in 0 until 2) {
+            var allGone = true
+            for ((index, variant) in variants.withIndex()) {
+                if (round == 1 && index > 0) break
+                ensureActive()
+                when (val result = fetch(variant.first, variant.second)) {
+                    is Fetch.Ok -> return@withContext result.bytes
+                    Fetch.Gone -> {}
+                    Fetch.Failed -> allGone = false
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // 这一次没下成，下面检查是不是被取消了，没取消就再试一次
-            } finally {
-                handle?.dispose()
             }
-            ensureActive()
+            if (allGone) return@withContext null
+            if (round == 0) delay(500)
         }
         null
     }
 
+    private suspend fun fetch(url: String, referer: String?): Fetch {
+        val job = coroutineContext[Job]
+        var handle: DisposableHandle? = null
+        return try {
+            val builder = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "image/*,*/*;q=0.8")
+            if (referer != null) builder.header("Referer", referer)
+            val call = client.newCall(builder.build())
+            handle = job?.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
+            call.execute().use { response ->
+                val body = response.body
+                when {
+                    response.code == 404 || response.code == 410 -> Fetch.Gone
+                    !response.isSuccessful || body == null -> Fetch.Failed
+                    body.contentLength() > MAX_DOWNLOAD -> Fetch.Gone
+                    else -> {
+                        val bytes = body.bytes()
+                        if (bytes.isEmpty() || bytes.size > MAX_DOWNLOAD || StickerBytes.extension(bytes) == null) {
+                            Fetch.Failed
+                        } else {
+                            Fetch.Ok(bytes)
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Fetch.Failed
+        } finally {
+            handle?.dispose()
+        }
+    }
+
     private companion object {
         const val MAX_DOWNLOAD = 15L * 1024 * 1024
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
     }
 }
