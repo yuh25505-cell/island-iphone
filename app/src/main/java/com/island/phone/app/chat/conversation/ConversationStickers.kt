@@ -2,10 +2,6 @@ package com.island.phone.app.chat.conversation
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,33 +11,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.island.phone.IslandApplication
 import com.island.phone.app.chat.ChatRevision
-import com.island.phone.app.chat.sticker.StickerAddDialog
-import com.island.phone.app.chat.sticker.StickerAddState
+import com.island.phone.app.chat.sticker.StickerGroupRenameDialog
+import com.island.phone.app.chat.sticker.StickerImportHost
 import com.island.phone.app.chat.sticker.StickerItemMenu
-import com.island.phone.app.chat.sticker.StickerManagerScreen
+import com.island.phone.app.chat.sticker.StickerPasteDialog
 import com.island.phone.data.db.sticker.StickerEntity
+import com.island.phone.data.db.sticker.StickerGroupEntity
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.sticker.StickerRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
 
-// 对话页里和表情包有关的东西（P9-1d）：点表情面板里的一张发出去、面板「＋」加图、长按菜单、左下角进管理页
+// 对话页里和表情包有关的东西（P9-1d）：点表情面板里的一张发出去、面板「＋」的导入文件和粘贴导入、长按菜单、分组改名
 class ConversationStickers internal constructor(
     private val library: StickerRepository,
     private val messages: ChatMessageRepository,
     private val scope: CoroutineScope,
-    val addState: StickerAddState,
 ) {
-    var managerOpen by mutableStateOf(false)
     var menuTarget by mutableStateOf<StickerEntity?>(null)
-    internal var pendingGroup = 0L
-    internal var launchPicker: () -> Unit = {}
+    var groupTarget by mutableStateOf<StickerGroupEntity?>(null)
+    var pasteGroup by mutableStateOf<Long?>(null)
+    internal var launchFilePicker: () -> Unit = {}
 
-    // 面板右上角「＋」：系统选图，存进当前选中的分组
-    fun add(groupId: Long) {
-        pendingGroup = groupId
-        launchPicker()
+    // 面板「＋」→ 导入文件：系统选文件，后台导入
+    fun importFile() {
+        launchFilePicker()
+    }
+
+    // 面板「＋」→ 粘贴导入：打开粘贴弹窗，存进当前选中的分组
+    fun openPaste(groupId: Long) {
+        pasteGroup = groupId
     }
 
     // 发一个表情包：复制一份进聊天图片文件夹再写消息，消息里记表情包名字；发完记一下「最近用过」
@@ -70,26 +70,22 @@ fun rememberConversationStickers(): ConversationStickers {
             library = app.stickerRepository,
             messages = app.chatMessageRepository,
             scope = scope,
-            addState = StickerAddState(context, app.stickerRepository, scope),
         )
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        holder.addState.start(uris, holder.pendingGroup)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) app.stickerRepository.startImport(uri)
     }
-    holder.launchPicker = { picker.launch("image/*") }
+    holder.launchFilePicker = { picker.launch(arrayOf("*/*")) }
     return holder
 }
 
-// 盖在对话页最上面：加图弹窗、长按菜单、管理页（从右边推进来，左右滑返回或点左上角关掉）
+// 盖在对话页最上面：长按菜单、分组改名、粘贴导入弹窗、导入进度和结果
 @Composable
 fun ConversationStickerLayer(stickers: ConversationStickers) {
-    StickerAddDialog(stickers.addState)
+    val context = LocalContext.current
+    val app = remember { context.applicationContext as IslandApplication }
     StickerItemMenu(target = stickers.menuTarget, onClose = { stickers.menuTarget = null })
-    AnimatedVisibility(
-        visible = stickers.managerOpen,
-        enter = slideInHorizontally(tween(300)) { it },
-        exit = slideOutHorizontally(tween(250)) { it },
-    ) {
-        StickerManagerScreen(onClose = { stickers.managerOpen = false })
-    }
+    StickerGroupRenameDialog(target = stickers.groupTarget, onClose = { stickers.groupTarget = null })
+    StickerPasteDialog(groupId = stickers.pasteGroup, onClose = { stickers.pasteGroup = null })
+    StickerImportHost(app.stickerRepository)
 }

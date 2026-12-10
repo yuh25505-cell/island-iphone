@@ -6,8 +6,9 @@
     <string name="sticker_tab_none">未分组</string>
     <string name="sticker_edit">编辑</string>
     <string name="sticker_done">完成</string>
-    <string name="sticker_add_images">添加图片</string>
     <string name="sticker_import_file">导入文件</string>
+    <string name="sticker_paste_import">粘贴导入</string>
+    <string name="sticker_import_do">导入</string>
     <string name="sticker_move">移动</string>
     <string name="sticker_delete">删除</string>
     <string name="sticker_rename">改名</string>
@@ -15,10 +16,8 @@
     <string name="sticker_name_label">名字</string>
     <string name="sticker_group_name_label">分组名</string>
     <string name="sticker_save">保存</string>
-    <string name="sticker_skip">跳过</string>
     <string name="sticker_cancel">取消</string>
     <string name="sticker_ok">好</string>
-    <string name="sticker_add_title">添加表情包 %1$d / %2$d</string>
     <string name="sticker_group_new">新建分组</string>
     <string name="sticker_group_rename">分组改名</string>
     <string name="sticker_group_left">左移</string>

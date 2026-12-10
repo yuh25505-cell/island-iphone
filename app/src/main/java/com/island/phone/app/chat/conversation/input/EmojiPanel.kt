@@ -6,10 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,42 +30,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.app.chat.sticker.StickerPlusMenu
 import com.island.phone.app.chat.sticker.StickerThumb
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.db.sticker.StickerGroupEntity
 import com.island.phone.data.sticker.StickerRevision
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 private const val TAB_RECENT = -2L
 private const val TAB_ALL = -1L
 private const val RECENT_LIMIT = 30
 
-// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组）加最右边的「＋」；
-// 中间五列宫格，点一张直接发出去，长按一张出改名、移动分组、删除；左下角一个设置图标进管理页
+// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组，长按分组直接改名）加最右边的「＋」（点开下拉菜单：导入文件、粘贴导入）；
+// 中间五列宫格，每张下面显示名字，点一张直接发出去，长按一张出改名、移动分组、删除
 @Composable
 fun EmojiPanel(
     onPick: (StickerEntity) -> Unit,
-    onAdd: (groupId: Long) -> Unit,
-    onManage: () -> Unit,
+    onImportFile: () -> Unit,
+    onPasteImport: (groupId: Long) -> Unit,
     modifier: Modifier = Modifier,
     onLongPress: (StickerEntity) -> Unit = {},
+    onGroupLongPress: (StickerGroupEntity) -> Unit = {},
 ) {
     val colors = IslandTheme.colors
     val context = LocalContext.current
@@ -77,8 +73,10 @@ fun EmojiPanel(
     var groups by remember { mutableStateOf<List<StickerGroupEntity>>(emptyList()) }
     var items by remember { mutableStateOf<List<StickerEntity>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TAB_RECENT) }
+    var plusMenu by remember { mutableStateOf(false) }
     val pick by rememberUpdatedState(onPick)
     val long by rememberUpdatedState(onLongPress)
+    val groupLong by rememberUpdatedState(onGroupLongPress)
 
     LaunchedEffect(revision) {
         groups = repo.groups()
@@ -97,20 +95,20 @@ fun EmojiPanel(
             Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                 LazyRow(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
                     item(key = "recent") {
-                        PanelTab(stringResource(R.string.sticker_tab_recent), active == TAB_RECENT) { tab = TAB_RECENT }
+                        PanelTab(stringResource(R.string.sticker_tab_recent), active == TAB_RECENT, { tab = TAB_RECENT })
                     }
                     item(key = "all") {
-                        PanelTab(stringResource(R.string.sticker_tab_all), active == TAB_ALL) { tab = TAB_ALL }
+                        PanelTab(stringResource(R.string.sticker_tab_all), active == TAB_ALL, { tab = TAB_ALL })
                     }
                     items(groups, key = { it.id }) { g ->
-                        PanelTab(g.name, active == g.id) { tab = g.id }
+                        PanelTab(g.name, active == g.id, { tab = g.id }, { groupLong(g) })
                     }
                 }
                 Box(
                     Modifier
                         .size(40.dp)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            onAdd(if (active > 0) active else 0L)
+                            plusMenu = true
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -119,6 +117,19 @@ fun EmojiPanel(
                         val stroke = 2.dp.toPx()
                         drawLine(tint, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), stroke, StrokeCap.Round)
                         drawLine(tint, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), stroke, StrokeCap.Round)
+                    }
+                    if (plusMenu) {
+                        StickerPlusMenu(
+                            onDismiss = { plusMenu = false },
+                            onImportFile = {
+                                plusMenu = false
+                                onImportFile()
+                            },
+                            onPasteImport = {
+                                plusMenu = false
+                                onPasteImport(if (active > 0) active else 0L)
+                            },
+                        )
                     }
                 }
             }
@@ -132,25 +143,38 @@ fun EmojiPanel(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(5),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 52.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 12.dp),
                     ) {
                         items(shown, key = { it.id }) { sticker ->
-                            Box(
+                            Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .padding(4.dp)
+                                    .padding(horizontal = 3.dp, vertical = 3.dp)
                                     .pointerInput(sticker.id) {
                                         detectTapGestures(
                                             onTap = { pick(sticker) },
                                             onLongPress = { long(sticker) },
                                         )
                                     },
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                StickerThumb(
-                                    path = remember(sticker.fileName) { repo.pathOf(sticker) },
-                                    targetSize = 64.dp,
-                                    modifier = Modifier.fillMaxSize(),
+                                Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(3.dp)) {
+                                    StickerThumb(
+                                        path = remember(sticker.fileName) { repo.pathOf(sticker) },
+                                        targetSize = 64.dp,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                BasicText(
+                                    text = sticker.name,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = TextStyle(
+                                        color = colors.secondaryLabel,
+                                        fontSize = 11.sp,
+                                        textAlign = TextAlign.Center,
+                                    ),
                                 )
                             }
                         }
@@ -158,28 +182,20 @@ fun EmojiPanel(
                 }
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 10.dp, bottom = 10.dp)
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(colors.secondaryBackground)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onManage),
-            contentAlignment = Alignment.Center,
-        ) {
-            GearGlyph(colors.secondaryLabel, Modifier.size(20.dp))
-        }
     }
 }
 
 @Composable
-private fun PanelTab(text: String, active: Boolean, onClick: () -> Unit) {
+private fun PanelTab(text: String, active: Boolean, onClick: () -> Unit, onLongPress: (() -> Unit)? = null) {
     val colors = IslandTheme.colors
+    val tap by rememberUpdatedState(onClick)
+    val long by rememberUpdatedState(onLongPress)
     Box(
         Modifier
             .height(40.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { tap() }, onLongPress = { long?.invoke() })
+            }
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -193,29 +209,4 @@ private fun PanelTab(text: String, active: Boolean, onClick: () -> Unit) {
             ),
         )
     }
-}
-
-// 设置图标：一个小圆环加八个齿
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGear(color: Color) {
-    val c = Offset(size.width / 2f, size.height / 2f)
-    val stroke = 1.8.dp.toPx()
-    drawCircle(color, radius = size.width * 0.2f, center = c, style = Stroke(width = stroke))
-    for (i in 0 until 8) {
-        val angle = i * PI / 4.0
-        val dx = cos(angle).toFloat()
-        val dy = sin(angle).toFloat()
-        drawLine(
-            color,
-            Offset(c.x + dx * size.width * 0.32f, c.y + dy * size.width * 0.32f),
-            Offset(c.x + dx * size.width * 0.46f, c.y + dy * size.width * 0.46f),
-            stroke * 1.4f,
-            StrokeCap.Round,
-        )
-    }
-    drawCircle(color, radius = size.width * 0.3f, center = c, style = Stroke(width = stroke))
-}
-
-@Composable
-private fun GearGlyph(color: Color, modifier: Modifier) {
-    Canvas(modifier) { drawGear(color) }
 }
