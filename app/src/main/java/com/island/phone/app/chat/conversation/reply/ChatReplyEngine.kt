@@ -53,6 +53,8 @@ class ChatReplyEngine(
     private val tasks: ReplyTaskManager,
     private val foreground: AppForeground,
     scope: CoroutineScope,
+    // 整批回复写进数据库后通知记忆总结去判断要不要触发（参数是角色编号）
+    private val onBatchLanded: suspend (charId: Long) -> Unit = {},
 ) {
     private val gate = ReplyGate<Long>(scope)
     val running: StateFlow<Set<Long>> = gate.running
@@ -141,7 +143,11 @@ class ChatReplyEngine(
 
         when (outcome) {
             is GuardedResult.Failed -> error(outcome.message)
-            is GuardedResult.Success -> write(conversationId, character.name, outcome.value, recent)
+            is GuardedResult.Success -> {
+                write(conversationId, character.name, outcome.value, recent)
+                // 总结出问题不能影响这次回复
+                runCatching { onBatchLanded(character.id) }
+            }
         }
     }
 
