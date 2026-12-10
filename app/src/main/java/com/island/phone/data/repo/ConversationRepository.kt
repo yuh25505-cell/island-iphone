@@ -53,7 +53,7 @@ class ConversationRepository(private val db: IslandDatabase) {
         }
     }
 
-    // 删除会话：消息、会话设置一起删，不动钱包。alsoMemory 为真时：来源只有这个会话的记忆整条删，
+    // 删除会话：消息、搜索索引、会话设置一起删，不动钱包。alsoMemory 为真时：来源只有这个会话的记忆整条删，
     // 来源有好几个的只去掉这个会话的来源
     suspend fun delete(id: Long, alsoMemory: Boolean) {
         db.withTransaction {
@@ -66,6 +66,7 @@ class ConversationRepository(private val db: IslandDatabase) {
                 }
             }
             dao.deleteMessages(id)
+            db.messageDao().deleteGramsOfConversation(id)
             dao.deleteSettings(id)
             dao.deleteConversation(id)
         }
