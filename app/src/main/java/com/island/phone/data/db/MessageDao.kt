@@ -2,6 +2,7 @@ package com.island.phone.data.db
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 
@@ -99,4 +100,31 @@ interface MessageDao {
     // 清空聊天时，把这个会话里图片消息的文件路径取出来一起删文件
     @Query("SELECT filePath FROM messages WHERE conversationId = :conversationId AND filePath IS NOT NULL")
     suspend fun filePathsInConversation(conversationId: Long): List<String>
+
+    // 以下是聊天搜索用的（P9-1b 第三批）
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGrams(grams: List<ChatSearchEntity>)
+
+    @Query("DELETE FROM chat_search_index WHERE messageId = :messageId")
+    suspend fun deleteGramsOfMessage(messageId: Long)
+
+    @Query("DELETE FROM chat_search_index WHERE conversationId = :conversationId")
+    suspend fun deleteGramsOfConversation(conversationId: Long)
+
+    // 两组以上：每一组都命中的消息编号，新的在前
+    @Query(
+        "SELECT messageId FROM chat_search_index WHERE conversationId = :conversationId AND gram IN (:grams) " +
+            "GROUP BY messageId HAVING COUNT(*) = :count ORDER BY messageId DESC LIMIT :limit",
+    )
+    suspend fun idsMatchingAll(conversationId: Long, grams: List<String>, count: Int, limit: Int): List<Long>
+
+    @Query("SELECT * FROM messages WHERE id IN (:ids) AND kind = :kind ORDER BY seq DESC")
+    suspend fun textByIds(ids: List<Long>, kind: Int): List<MessageEntity>
+
+    // 搜索词只有一组（一两个字或一个英文词）时，直接找包含它的文字消息
+    @Query(
+        "SELECT * FROM messages WHERE conversationId = :conversationId AND kind = :kind " +
+            "AND instr(lower(content), lower(:text)) > 0 ORDER BY seq DESC LIMIT :limit",
+    )
+    suspend fun textContaining(conversationId: Long, kind: Int, text: String, limit: Int): List<MessageEntity>
 }
