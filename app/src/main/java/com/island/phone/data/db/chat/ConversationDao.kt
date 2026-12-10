@@ -27,6 +27,10 @@ interface ConversationDao {
     @Query("UPDATE chat_settings SET autoReplyDueAt = :dueAt WHERE conversationId = :id")
     suspend fun setAutoReplyDueAt(id: Long, dueAt: Long?)
 
+    // 到点时抢一下：到点时间还是 :dueAt 就清掉并返回 1，已经被别的路抢先清掉了返回 0（计时器、系统闹钟、后台任务三路只会有一路真的去回复）
+    @Query("UPDATE chat_settings SET autoReplyDueAt = NULL WHERE conversationId = :id AND autoReplyDueAt = :dueAt")
+    suspend fun claimAutoReplyDue(id: Long, dueAt: Long): Int
+
     // 开着自动回复、倒计时还没走完的会话，重启软件时把倒计时接上
     @Query("SELECT * FROM chat_settings WHERE autoReply = 1 AND autoReplyDueAt IS NOT NULL")
     suspend fun pendingAutoReplies(): List<ChatSettingsEntity>

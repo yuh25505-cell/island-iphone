@@ -78,6 +78,14 @@ interface MessageDao {
     )
     suspend fun rangeByChar(charId: Long, fromId: Long, toId: Long, limit: Int): List<MessageEntity>
 
+    // 自动总结用：这个角色在水位之后还没总结的消息（文字、图片、表情、语音、转账，不含撤回和已读不回）的条数和范围
+    @Query(
+        "SELECT COUNT(*) AS count, COALESCE(MIN(id), 0) AS minId, COALESCE(MAX(id), 0) AS maxId, " +
+            "COALESCE(MIN(createdAt), 0) AS minTime, COALESCE(MAX(createdAt), 0) AS maxTime " +
+            "FROM messages WHERE charId = :charId AND id > :afterId AND kind <= 4",
+    )
+    suspend fun unsummarizedOfChar(charId: Long, afterId: Long): UnsummarizedRange
+
     // 以下是对话页用的（P9-1b）：只按会话内序号 seq 翻页，新的在前
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY seq DESC LIMIT :limit")
     suspend fun latestInConversation(conversationId: Long, limit: Int): List<MessageEntity>
@@ -128,3 +136,12 @@ interface MessageDao {
     )
     suspend fun textContaining(conversationId: Long, kind: Int, text: String, limit: Int): List<MessageEntity>
 }
+
+// 还没总结的消息：条数、最小和最大消息编号、最早和最晚的时间（没有消息时都是 0）
+data class UnsummarizedRange(
+    val count: Int,
+    val minId: Long,
+    val maxId: Long,
+    val minTime: Long,
+    val maxTime: Long,
+)
