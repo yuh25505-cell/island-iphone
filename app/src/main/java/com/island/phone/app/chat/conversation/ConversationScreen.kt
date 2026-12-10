@@ -423,12 +423,10 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                 afterSend()
                             }
                         },
-                        onAdd = { groupId -> stickers.add(groupId) },
-                        onManage = {
-                            panelState.close()
-                            stickers.managerOpen = true
-                        },
+                        onImportFile = { stickers.importFile() },
+                        onPasteImport = { groupId -> stickers.openPaste(groupId) },
                         onLongPress = { sticker -> stickers.menuTarget = sticker },
+                        onGroupLongPress = { group -> stickers.groupTarget = group },
                     )
                 },
             )
@@ -678,7 +676,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             },
         )
 
-        // 表情包：面板「＋」加图的弹窗、长按菜单、管理页（盖在最上面）
+        // 表情包：长按菜单、分组改名、粘贴导入弹窗、导入进度（盖在最上面）
         ConversationStickerLayer(stickers)
     }
 }
