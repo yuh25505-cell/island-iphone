@@ -11,7 +11,7 @@ import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
 
 // 最近聊天原文。每一条都带说话人（from），私聊也一样，模型只看 from 认人。
-// 现在聊天表里有文字、图片、表情包、语音、转账；引用、拍一拍、撤回、已读不回等聊天 App 做好后在 ChatLineWriter 里补。
+// 现在聊天表里有文字、图片、表情包、语音、转账、已读不回；引用、拍一拍、撤回等聊天 App 做好后在 ChatLineWriter 里补。
 // 相遇、栖迟的历史、群聊的记录等各自接入时再接，现在返回写明原因的跳过块。
 // 记忆总结指定「一段消息编号范围」的读取已经接上（0.1.217）
 class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextModule {
@@ -65,6 +65,9 @@ class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextM
 
 // 把一条消息写成发给模型的一行。依据《消息输出格式》第八部分
 object ChatLineWriter {
+    // 我发的图片，content 里记的是「宽x高」，不是画面描述，不发给模型
+    private val sizeText = Regex("\\d+x\\d+")
+
     fun line(m: MessageEntity, charName: String, userName: String): String? {
         val from = when (m.senderType) {
             SenderType.USER -> userName
@@ -82,7 +85,7 @@ object ChatLineWriter {
             }
             MessageKind.IMAGE -> {
                 fields.add("type" to "image")
-                if (m.content.isNotBlank()) fields.add("description" to m.content)
+                if (m.content.isNotBlank() && !sizeText.matches(m.content)) fields.add("description" to m.content)
             }
             MessageKind.STICKER -> {
                 if (m.content.isBlank()) return null
@@ -96,6 +99,10 @@ object ChatLineWriter {
             MessageKind.TRANSFER -> {
                 fields.add("type" to "transfer")
                 if (m.content.isNotBlank()) fields.add("note" to m.content)
+            }
+            MessageKind.SILENT -> {
+                fields.add("type" to "silent")
+                fields.add("thought" to text)
             }
             else -> return null
         }

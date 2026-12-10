@@ -10,6 +10,7 @@ import com.island.phone.ai.memory.embed.EmbeddingScheduler
 import com.island.phone.ai.memory.retrieve.MemoryScopeFilter
 import com.island.phone.ai.memory.summarize.MemorySummarizer
 import com.island.phone.ai.memory.write.MemoryWriter
+import com.island.phone.app.chat.conversation.reply.ChatReplyEngine
 import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
 import com.island.phone.data.character.CharacterRepository
@@ -98,6 +99,31 @@ class IslandApplication : Application() {
                 },
             ),
             apiConfig = { apiStore.configFor(ApiKind.MEMORY) },
+        )
+    }
+
+    // 聊天回复（P9-1c）：活在整个软件里，切页面不丢回复
+    val chatReplyEngine: ChatReplyEngine by lazy {
+        val apiStore = ApiStore(this)
+        val prefs = SystemPrefsStore(this)
+        ChatReplyEngine(
+            context = this,
+            db = database,
+            presets = presetRepository,
+            reader = contextReader,
+            messages = chatMessageRepository,
+            guard = ReplyGuard(
+                send = { config, request -> chatClient.chat(config, request) },
+                autoRetry = { prefs.autoRetry.first() },
+                onDowngrade = { _, tier ->
+                    val current = apiStore.kindConfigs.first()[ApiKind.CHAT]
+                    if (current != null) apiStore.saveProbedTier(ApiKind.CHAT, tier, current)
+                },
+            ),
+            apiConfig = { apiStore.configFor(ApiKind.CHAT) },
+            tasks = replyTaskManager,
+            foreground = appForeground,
+            scope = appScope,
         )
     }
 

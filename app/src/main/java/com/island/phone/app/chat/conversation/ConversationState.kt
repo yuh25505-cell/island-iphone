@@ -74,6 +74,25 @@ class ConversationState(
         }
     }
 
+    // 回复写进数据库后调用：把新的、改过的消息读进列表
+    fun refresh() {
+        scope.launch {
+            val page = runCatching { repo.latest(conversationId, PAGE_SIZE) }.getOrNull() ?: return@launch
+            page.asReversed().forEach { put(it) }
+        }
+    }
+
+    // 按序号放进列表；已经有的只更新，避免同一条出现两次
+    private fun put(message: MessageEntity) {
+        val index = items.indexOfFirst { it.id == message.id }
+        if (index >= 0) {
+            if (items[index] != message) items[index] = message
+            return
+        }
+        val position = items.indexOfFirst { it.seq < message.seq }
+        if (position >= 0) items.add(position, message) else items.add(message)
+    }
+
     // 往上翻：取比当前最旧那条更旧的一页
     fun loadMore() {
         if (!loaded || loadingMore || !hasMore) return
@@ -104,7 +123,7 @@ class ConversationState(
                 if (quoting == null) quoting = quote
                 return@launch
             }
-            items.add(0, sent)
+            put(sent)
             ChatRevision.bumpConversations()
             onSent()
         }
@@ -124,7 +143,7 @@ class ConversationState(
                     runCatching { File(imported.path).delete() }
                     return@forEachIndexed
                 }
-                items.add(0, sent)
+                put(sent)
                 any = true
             }
             if (any) {

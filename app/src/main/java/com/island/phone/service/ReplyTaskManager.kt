@@ -60,6 +60,20 @@ class ReplyTaskManager(
         job.start()
     }
 
+    // 让别处自己管理的任务也享受后台保活：执行期间算一个正在进行的回复
+    suspend fun <T> keepAlive(taskId: String, block: suspend () -> T): T {
+        val self = currentCoroutineContext()[Job] ?: return block()
+        jobs[taskId] = self
+        _activeCount.value = jobs.size
+        startKeepAlive()
+        try {
+            return block()
+        } finally {
+            jobs.remove(taskId, self)
+            _activeCount.value = jobs.size
+        }
+    }
+
     fun cancel(taskId: String) {
         jobs[taskId]?.cancel()
     }

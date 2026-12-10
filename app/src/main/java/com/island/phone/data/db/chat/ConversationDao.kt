@@ -56,6 +56,10 @@ interface ConversationDao {
     @Query("UPDATE conversations SET unreadCount = 0 WHERE id = :id AND unreadCount > 0")
     suspend fun clearUnread(id: Long): Int
 
+    // 回复到了而对话页不可见时加未读
+    @Query("UPDATE conversations SET unreadCount = unreadCount + :count WHERE id = :id")
+    suspend fun addUnread(id: Long, count: Int)
+
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteConversation(id: Long)
 

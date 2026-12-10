@@ -29,14 +29,19 @@ class ChatMessageRepository(private val db: IslandDatabase) {
 
     // 我发一段文字：一个事务里写消息、改会话预览和时间。只存，不请求模型。quotedId 是引用的那条消息，0 表示没引用
     suspend fun sendText(conversationId: Long, text: String, quotedId: Long = 0L): MessageEntity? =
-        insertMine(conversationId, MessageKind.TEXT, text, null, quotedId)
+        insert(conversationId, SenderType.USER, MessageKind.TEXT, text, null, quotedId)
 
     // 我发一张图片：filePath 是已经存好的图片文件，content 记「宽x高」，界面按它先占好位置
     suspend fun sendImage(conversationId: Long, filePath: String, sizeText: String): MessageEntity? =
-        insertMine(conversationId, MessageKind.IMAGE, sizeText, filePath, 0L)
+        insert(conversationId, SenderType.USER, MessageKind.IMAGE, sizeText, filePath, 0L)
 
-    private suspend fun insertMine(
+    // 角色回复的一条（P9-1c）
+    suspend fun insertReply(conversationId: Long, kind: Int, content: String, quotedId: Long = 0L): MessageEntity? =
+        insert(conversationId, SenderType.CHAR, kind, content, null, quotedId)
+
+    private suspend fun insert(
         conversationId: Long,
+        senderType: Int,
         kind: Int,
         content: String,
         filePath: String?,
@@ -48,7 +53,7 @@ class ChatMessageRepository(private val db: IslandDatabase) {
         val message = MessageEntity(
             charId = if (conversation.type == ConversationType.PRIVATE) conversation.targetId else 0L,
             sessionId = conversationId,
-            senderType = SenderType.USER,
+            senderType = senderType,
             kind = kind,
             content = content,
             filePath = filePath,
@@ -80,11 +85,23 @@ class ChatMessageRepository(private val db: IslandDatabase) {
             message.kind != MessageKind.RECALLED &&
             now - message.createdAt <= RECALL_WINDOW_MS
         if (!allowed) return@withTransaction null
+        markRecalled(message)
+    }
+
+    // 角色撤回自己最近发的那一条（P9-1c）
+    suspend fun recallLatestFromChar(conversationId: Long): MessageEntity? = db.withTransaction {
+        val message = db.messageDao().latestInConversation(conversationId, 20).firstOrNull {
+            it.senderType == SenderType.CHAR && it.kind != MessageKind.RECALLED && it.kind != MessageKind.SILENT
+        } ?: return@withTransaction null
+        markRecalled(message)
+    }
+
+    private suspend fun markRecalled(message: MessageEntity): MessageEntity {
         val updated = message.copy(kind = MessageKind.RECALLED)
         db.messageDao().update(updated)
-        db.messageDao().deleteGramsOfMessage(messageId)
-        refreshPreview(conversationId)
-        updated
+        db.messageDao().deleteGramsOfMessage(message.id)
+        refreshPreview(message.conversationId)
+        return updated
     }
 
     // 只删本地这一条；图片消息连图片文件一起删
@@ -155,6 +172,7 @@ class ChatMessageRepository(private val db: IslandDatabase) {
             MessageKind.TRANSFER -> "[转账]"
             MessageKind.RECALLED ->
                 if (message.senderType == SenderType.USER) "你撤回了一条消息" else "${otherName.orEmpty()}撤回了一条消息"
+            MessageKind.SILENT -> "已读不回"
             else -> message.content.replace('\n', ' ').take(80)
         }
 

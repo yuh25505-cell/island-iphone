@@ -19,6 +19,9 @@ object MessageKind {
 
     // 已撤回（0.1.242）：原文还留在 content 里，界面只显示一行「撤回了一条消息」
     const val RECALLED = 5
+
+    // 已读不回（0.1.247）：content 里是 TA 的内心活动，界面只显示一行「已读不回」
+    const val SILENT = 6
 }
 
 @Entity(

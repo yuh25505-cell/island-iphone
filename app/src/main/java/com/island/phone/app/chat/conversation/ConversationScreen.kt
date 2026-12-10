@@ -27,7 +27,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +65,7 @@ import com.island.phone.app.chat.conversation.input.LongTextEditor
 import com.island.phone.app.chat.conversation.input.rememberInputPanelState
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.core.theme.IslandTheme
+import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
 import com.island.phone.data.repo.ChatMessageRepository
@@ -75,7 +78,7 @@ import kotlinx.coroutines.launch
 
 // 对话页（P9-1b，照苹果「信息」）：顶部左边返回，中间小头像加名字，右边「⋯」；
 // 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏加「＋」面板、表情面板。
-// 这一页不调用模型：回车只是把文字存进去
+// 回车只是把文字存进去；「回复」按钮才让对方生成回复（P9-1c）
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -83,6 +86,12 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val app = remember { context.applicationContext as IslandApplication }
     val scope = rememberCoroutineScope()
     val state = remember(id) { ConversationState(app.chatMessageRepository, scope, id) }
+    val engine = app.chatReplyEngine
+    val running by engine.running.collectAsState()
+    val failures by engine.failures.collectAsState()
+    val notices by engine.notices.collectAsState()
+    val revision by engine.revision.collectAsState()
+    val replying = id in running
     val listState = rememberLazyListState()
     val colors = IslandTheme.colors
     val clipboard = LocalClipboardManager.current
@@ -107,15 +116,34 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val maxImage = (screenWidth * 0.6f).dp
     var editorVisible by remember { mutableStateOf(false) }
     var searchVisible by remember { mutableStateOf(false) }
+    var noticeText by remember { mutableStateOf("") }
 
     LaunchedEffect(id) { state.start() }
+    DisposableEffect(id) {
+        engine.visibleId = id
+        onDispose { if (engine.visibleId == id) engine.visibleId = 0L }
+    }
+    LaunchedEffect(revision, state.loaded) { if (state.loaded) state.refresh() }
+    LaunchedEffect(notices[id]) { notices[id]?.let { noticeText = it } }
+
+    // 本来就在最底下时，来了新消息跟着滚下去
+    val newestId = state.items.firstOrNull()?.id
+    LaunchedEffect(newestId) {
+        if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+    }
 
     fun scrollToBottom() {
         scope.launch { listState.animateScrollToItem(0) }
     }
 
+    // 我又发了新消息：旧的「重试」清掉
+    fun afterSend() {
+        engine.clearFailure(id)
+        scrollToBottom()
+    }
+
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        state.sendImages(context, uris) { scrollToBottom() }
+        state.sendImages(context, uris) { afterSend() }
     }
     val functionItems = remember(pictureText) {
         listOf(
@@ -153,6 +181,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         ) {
             ConversationNavBar(
                 name = name,
+                subtitle = if (replying) stringResource(R.string.chat_conv_typing) else null,
                 avatarPath = avatarPath,
                 onBack = onBack,
                 onMore = { state.openMenu() },
@@ -187,9 +216,9 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                         val showTime = if (older == null) !state.hasMore else m.createdAt - older.createdAt >= gap
                         val newerShowsTime = newer != null && newer.createdAt - m.createdAt >= gap
                         val runEnd = newer == null || newer.senderType != m.senderType ||
-                            newer.kind == MessageKind.RECALLED || newerShowsTime
+                            isSystemLine(newer) || newerShowsTime
                         val runStart = showTime || older == null || older.senderType != m.senderType ||
-                            older.kind == MessageKind.RECALLED
+                            isSystemLine(older)
                         Column(Modifier.fillMaxWidth()) {
                             if (showTime) ChatTimeSeparator(m.createdAt)
                             if (m.kind == MessageKind.RECALLED) {
@@ -200,6 +229,8 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                         stringResource(R.string.chat_conv_recalled_other, name)
                                     },
                                 )
+                            } else if (m.kind == MessageKind.SILENT) {
+                                ChatSystemLine(stringResource(R.string.chat_conv_silent, name))
                             } else {
                                 val mine = m.senderType == SenderType.USER
                                 val flash = state.flashId == m.id
@@ -210,7 +241,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                     avatarPath = avatarPath,
                                     name = name,
                                 ) {
-                                    if (m.kind == MessageKind.IMAGE) {
+                                    if (m.kind == MessageKind.IMAGE && m.filePath != null) {
                                         ChatImageBubble(
                                             path = m.filePath,
                                             sizeText = m.content,
@@ -231,7 +262,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                             )
                                         }
                                         ChatTextBubble(
-                                            text = m.content,
+                                            text = bubbleText(m),
                                             mine = mine,
                                             tail = runEnd,
                                             maxWidth = maxBubble,
@@ -260,17 +291,20 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                     onClick = { scrollToBottom() },
                 )
             }
+            if (id in failures && !replying) {
+                ChatRetryRow(text = stringResource(R.string.chat_conv_retry), onClick = { engine.reply(id) })
+            }
             val quoting = state.quoting
             InputBar(
                 value = state.input,
                 onValueChange = { state.input = it },
                 onSend = {
-                    state.send { scrollToBottom() }
+                    state.send { afterSend() }
                     if (panelState.panelOpen) panelState.close()
                 },
-                replyText = stringResource(R.string.chat_conv_reply),
-                replyEnabled = false,
-                onReply = {},
+                replyText = stringResource(if (replying) R.string.chat_conv_stop else R.string.chat_conv_reply),
+                replyEnabled = state.loaded,
+                onReply = { if (replying) engine.stop(id) else engine.reply(id) },
                 focusRequester = focusRequester,
                 plusActive = panelState.panel == InputPanel.Function,
                 emojiActive = panelState.panel == InputPanel.Emoji,
@@ -372,9 +406,23 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             title = stringResource(R.string.chat_conv_clear_title, name),
             cancelText = cancelText,
             confirmText = stringResource(R.string.chat_conv_clear_confirm),
-            onConfirm = { state.confirmClear() },
+            onConfirm = {
+                engine.stop(id)
+                engine.clearFailure(id)
+                state.confirmClear()
+            },
             onDismiss = { state.cancelClear() },
             destructive = true,
+        )
+
+        // 回复前缺设置（接口、人设等）时的提示
+        IosConfirmDialog(
+            visible = notices[id] != null,
+            title = noticeText,
+            cancelText = cancelText,
+            confirmText = stringResource(R.string.chat_conv_ok),
+            onConfirm = { engine.dismissNotice(id) },
+            onDismiss = { engine.dismissNotice(id) },
         )
 
         // 长文全屏编辑：盖在整个对话页上面
@@ -386,7 +434,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             onSend = { text ->
                 state.input = text
                 editorVisible = false
-                state.send { scrollToBottom() }
+                state.send { afterSend() }
             },
             onCancel = { text ->
                 state.input = text
@@ -416,9 +464,44 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     }
 }
 
+// 居中一行的系统提示（撤回、已读不回），气泡的连续分组在这里断开
+private fun isSystemLine(m: MessageEntity): Boolean =
+    m.kind == MessageKind.RECALLED || m.kind == MessageKind.SILENT
+
+// 专门的气泡还没做的类型，先用带方括号的文字显示
+private fun bubbleText(m: MessageEntity): String = when (m.kind) {
+    MessageKind.IMAGE -> "[图片] ${m.content}"
+    MessageKind.STICKER -> "[表情] ${m.content}"
+    MessageKind.VOICE -> "[语音] ${m.content}"
+    else -> m.content
+}
+
+// 回复失败时，最后一条消息下面居中的「重试」
+@Composable
+private fun ChatRetryRow(text: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BasicText(
+            text = text,
+            modifier = Modifier
+                .alpha(if (pressed) 0.4f else 1f)
+                .clickable(interactionSource = source, indication = null, onClick = onClick)
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            style = TextStyle(color = IslandTheme.colors.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+        )
+    }
+}
+
 // 对话页自己的导航栏：左返回，中间小头像加名字（点了和「⋯」一样），右「⋯」，底下一条细线
 @Composable
-private fun ConversationNavBar(name: String, avatarPath: String, onBack: () -> Unit, onMore: () -> Unit) {
+private fun ConversationNavBar(
+    name: String,
+    subtitle: String?,
+    avatarPath: String,
+    onBack: () -> Unit,
+    onMore: () -> Unit,
+) {
     val colors = IslandTheme.colors
     Box(Modifier.fillMaxWidth().height(52.dp).background(colors.background)) {
         IosNavBackArrow(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
@@ -430,13 +513,22 @@ private fun ConversationNavBar(name: String, avatarPath: String, onBack: () -> U
         ) {
             AvatarCircle(source = avatarPath, name = name, size = 30.dp)
             Spacer(Modifier.width(8.dp))
-            BasicText(
-                text = name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 180.dp),
-                style = TextStyle(color = colors.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-            )
+            Column {
+                BasicText(
+                    text = name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 180.dp),
+                    style = TextStyle(color = colors.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                )
+                if (subtitle != null) {
+                    BasicText(
+                        text = subtitle,
+                        maxLines = 1,
+                        style = TextStyle(color = colors.secondaryLabel, fontSize = 11.sp),
+                    )
+                }
+            }
         }
         ConversationMoreButton(modifier = Modifier.align(Alignment.CenterEnd), onClick = onMore)
         Box(

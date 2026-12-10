@@ -96,7 +96,14 @@ class ReplyGuard(
     ): Attempt<T> {
         val text = StringBuilder()
         try {
-            send(config, request).collect { if (it is ChatEvent.Delta) text.append(it.text) }
+            send(config, request).collect {
+                when (it) {
+                    is ChatEvent.Delta -> text.append(it.text)
+                    // 网络层从头重来时，之前收到的半截要清掉，不然会重复
+                    is ChatEvent.Retrying -> text.setLength(0)
+                    is ChatEvent.Done -> Unit
+                }
+            }
         } catch (e: ApiException) {
             val message = e.message.orEmpty()
             return if (e.kind == ApiErrorKind.EMPTY) Attempt.Bad(FailReason.EMPTY, message) else Attempt.Broken(message)

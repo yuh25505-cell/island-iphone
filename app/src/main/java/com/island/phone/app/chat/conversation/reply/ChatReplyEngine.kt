@@ -1,0 +1,220 @@
+package com.island.phone.app.chat.conversation.reply
+
+import android.content.Context
+import com.island.phone.ai.context.ContextReadRequest
+import com.island.phone.ai.context.ContextReader
+import com.island.phone.ai.context.ContextScenes
+import com.island.phone.ai.parse.ChatArrayParser
+import com.island.phone.ai.parse.ChatContext
+import com.island.phone.ai.parse.ChatScene
+import com.island.phone.ai.parse.HistoryLine
+import com.island.phone.ai.parse.SilentRead
+import com.island.phone.ai.prompt.OrderedPromptAssembler
+import com.island.phone.ai.prompt.PromptContext
+import com.island.phone.app.chat.ChatRevision
+import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.MessageEntity
+import com.island.phone.data.db.MessageKind
+import com.island.phone.data.db.SenderType
+import com.island.phone.data.db.chat.ConversationType
+import com.island.phone.data.db.preset.PresetScene
+import com.island.phone.data.preset.PresetRepository
+import com.island.phone.data.repo.ChatMessageRepository
+import com.island.phone.net.ApiConfig
+import com.island.phone.net.ChatMessage
+import com.island.phone.net.ChatRequest
+import com.island.phone.net.ChatRole
+import com.island.phone.net.GuardedResult
+import com.island.phone.net.OutputStructures
+import com.island.phone.net.ReplyGuard
+import com.island.phone.service.AppForeground
+import com.island.phone.service.ReplyNotifier
+import com.island.phone.service.ReplyTaskManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import com.island.phone.ai.parse.ChatMessage as ParsedMessage
+
+// P9-1c 回复整条链路：读资料 → 按聊天预设拼提示词 → 请求 → 解析 → 一条条写进数据库。
+// 活在整个软件里，切页面、切后台都继续；界面只看数据库和这里的状态
+class ChatReplyEngine(
+    private val context: Context,
+    private val db: IslandDatabase,
+    private val presets: PresetRepository,
+    private val reader: ContextReader,
+    private val messages: ChatMessageRepository,
+    private val guard: ReplyGuard,
+    private val apiConfig: suspend () -> ApiConfig?,
+    private val tasks: ReplyTaskManager,
+    private val foreground: AppForeground,
+    scope: CoroutineScope,
+) {
+    private val gate = ReplyGate<Long>(scope)
+    val running: StateFlow<Set<Long>> = gate.running
+    val failures: StateFlow<Map<Long, String>> = gate.failures
+
+    // 需要用户去设置的问题（没填接口、没有人设等），弹窗告诉用户
+    private val _notices = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val notices: StateFlow<Map<Long, String>> = _notices.asStateFlow()
+
+    // 每写进一条消息加一，对话页看到变化就去数据库读新的
+    private val _revision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    // 正打开着的对话页的会话编号，0 表示没有
+    @Volatile
+    var visibleId = 0L
+
+    fun reply(conversationId: Long) {
+        dismissNotice(conversationId)
+        gate.start(conversationId) {
+            tasks.keepAlive(taskId(conversationId)) { generate(conversationId) }
+        }
+    }
+
+    fun stop(conversationId: Long) = gate.stop(conversationId)
+
+    fun clearFailure(conversationId: Long) = gate.clearFailure(conversationId)
+
+    fun dismissNotice(conversationId: Long) {
+        _notices.update { it - conversationId }
+    }
+
+    private fun taskId(conversationId: Long) = "chat:$conversationId"
+
+    private fun visible(conversationId: Long) = visibleId == conversationId && foreground.isForeground
+
+    private fun stopWith(conversationId: Long, text: String): Nothing {
+        _notices.update { it + (conversationId to text) }
+        error(text)
+    }
+
+    private suspend fun generate(conversationId: Long) {
+        val row = messages.header(conversationId) ?: return
+        if (row.conversation.type != ConversationType.PRIVATE) stopWith(conversationId, "群聊还没做好")
+        val config = apiConfig()
+        if (config == null || config.baseUrl.isBlank() || config.model.isBlank()) {
+            stopWith(conversationId, "还没有设置聊天接口")
+        }
+        val character = db.characterDao().byId(row.conversation.targetId)
+            ?: stopWith(conversationId, "找不到这个角色")
+        val persona = db.personaDao().current() ?: stopWith(conversationId, "还没有设置我的人设")
+        val bundle = presets.presetFor(PresetScene.CHAT) ?: stopWith(conversationId, "还没有聊天预设")
+
+        val read = reader.read(
+            ContextReadRequest(
+                appId = "chat",
+                sceneId = ContextScenes.CHAT,
+                taskType = TASK,
+                characterId = character.id,
+                userPersonaId = persona.id,
+                presetId = bundle.profile.id,
+                includeRecentContext = true,
+            ),
+        )
+        val prompt = OrderedPromptAssembler.assemble(
+            items = bundle.items,
+            result = read,
+            taskKey = TASK,
+            context = PromptContext(charName = character.name, userName = persona.name),
+        )
+        if (prompt.items.isEmpty()) stopWith(conversationId, "聊天预设里没有打开的条目")
+
+        val recent = messages.latest(conversationId, CHECK_WINDOW).asReversed()
+        val history = recent.filter { it.kind == MessageKind.TEXT }.map {
+            HistoryLine(if (it.senderType == SenderType.USER) persona.name else character.name, it.content)
+        }
+        val parseContext = ChatContext.single(ChatScene.PRIVATE, character.name, persona.name, history)
+
+        val outcome = guard.generate(
+            config,
+            ChatRequest(
+                messages = listOf(ChatMessage(ChatRole.USER, prompt.text)),
+                structure = OutputStructures.CHAT_MESSAGES,
+            ),
+        ) { raw -> ChatArrayParser.parse(raw, parseContext) }
+
+        when (outcome) {
+            is GuardedResult.Failed -> error(outcome.message)
+            is GuardedResult.Success -> write(conversationId, character.name, outcome.value, recent)
+        }
+    }
+
+    private suspend fun write(
+        conversationId: Long,
+        name: String,
+        replies: List<ParsedMessage>,
+        recent: List<MessageEntity>,
+    ) {
+        var unread = 0
+        var preview = ""
+        try {
+            for (reply in replies) {
+                if (reply is ParsedMessage.Recall) {
+                    messages.recallLatestFromChar(conversationId)
+                    changed()
+                    continue
+                }
+                val content = contentOf(reply) ?: continue
+                // 看着对话页时按字数停一下，像在打字；不在页面上就一次写完
+                if (reply !is SilentRead && visible(conversationId)) {
+                    delay((content.second.length * 40L).coerceIn(600L, 2500L))
+                }
+                val quotedId = if (reply is ParsedMessage.Quote) {
+                    recent.lastOrNull { it.kind == MessageKind.TEXT && it.content.contains(reply.quote) }?.id ?: 0L
+                } else {
+                    0L
+                }
+                val saved = messages.insertReply(conversationId, content.first, content.second, quotedId) ?: return
+                if (reply !is SilentRead) {
+                    preview = ChatMessageRepository.previewOf(saved, name)
+                    if (!visible(conversationId)) unread++
+                }
+                changed()
+            }
+        } finally {
+            if (unread > 0) {
+                db.conversationDao().addUnread(conversationId, unread)
+                changed()
+                if (!visible(conversationId)) {
+                    ReplyNotifier.notifyDone(context, taskId(conversationId), name, preview)
+                }
+            }
+        }
+    }
+
+    private suspend fun changed() {
+        _revision.update { it + 1 }
+        withContext(Dispatchers.Main) { ChatRevision.bumpConversations() }
+    }
+
+    // 每种回复存成什么。转账、位置等专门的气泡要到 P9-1f，现在先存成带方括号的文字
+    private fun contentOf(reply: ParsedMessage): Pair<Int, String>? = when (reply) {
+        is ParsedMessage.Text -> MessageKind.TEXT to reply.text
+        is ParsedMessage.Quote -> MessageKind.TEXT to reply.text
+        is ParsedMessage.Image -> MessageKind.IMAGE to reply.description
+        is ParsedMessage.Emoji -> MessageKind.STICKER to reply.name
+        is ParsedMessage.Voice -> MessageKind.VOICE to reply.text
+        is ParsedMessage.Transfer -> MessageKind.TEXT to "[转账] ${reply.amount} ${reply.note}".trim()
+        is ParsedMessage.Location -> MessageKind.TEXT to "[位置] ${reply.name} ${reply.address}".trim()
+        is ParsedMessage.Call -> MessageKind.TEXT to if (reply.video) "[视频通话]" else "[语音通话]"
+        is ParsedMessage.Pat -> MessageKind.TEXT to "[拍一拍] ${reply.from} 拍了拍 ${reply.target}"
+        is ParsedMessage.Music -> MessageKind.TEXT to "[歌曲] ${reply.title} ${reply.artist} ${reply.note}".trim()
+        is ParsedMessage.Delivery ->
+            MessageKind.TEXT to "[外卖] ${reply.shop} ${reply.items.joinToString("、")} ${reply.note}".trim()
+        is SilentRead -> MessageKind.SILENT to reply.thought
+        is ParsedMessage.TransferReply, is ParsedMessage.Recall -> null
+    }
+
+    private companion object {
+        const val TASK = "chat"
+
+        // 核对引用原话时往回看的条数
+        const val CHECK_WINDOW = 60
+    }
+}
