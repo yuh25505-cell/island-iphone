@@ -63,22 +63,28 @@ import com.island.phone.app.chat.conversation.input.InputPanel
 import com.island.phone.app.chat.conversation.input.InputPanelHost
 import com.island.phone.app.chat.conversation.input.LongTextEditor
 import com.island.phone.app.chat.conversation.input.rememberInputPanelState
+import com.island.phone.app.chat.conversation.reply.AutoReplyRule
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
+import com.island.phone.data.db.chat.ChatSettingsEntity
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.ui.control.IosNavBackArrow
 import com.island.phone.ui.control.IosNavEdge
 import com.island.phone.ui.dialog.ChoiceItem
+import com.island.phone.ui.dialog.FormField
 import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosConfirmDialog
+import com.island.phone.ui.dialog.IosFormDialog
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // 对话页（P9-1b，照苹果「信息」）：顶部左边返回，中间小头像加名字，右边「⋯」；
 // 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏加「＋」面板、表情面板。
-// 回车只是把文字存进去；「回复」按钮才让对方生成回复（P9-1c）
+// 回车只是把文字存进去；「回复」按钮才让对方生成回复（P9-1c）。
+// 自动回复（P9-1c）：开关和等待时间暂时放在右上角「⋯」里，等 P9-1j 做私聊设置页时搬过去
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -87,10 +93,13 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val state = remember(id) { ConversationState(app.chatMessageRepository, scope, id) }
     val engine = app.chatReplyEngine
+    val scheduler = app.autoReplyScheduler
     val running by engine.running.collectAsState()
     val failures by engine.failures.collectAsState()
     val notices by engine.notices.collectAsState()
     val revision by engine.revision.collectAsState()
+    val countdowns by scheduler.countdowns.collectAsState()
+    val countdown = countdowns[id]
     val replying = id in running
     val listState = rememberLazyListState()
     val colors = IslandTheme.colors
@@ -118,13 +127,48 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     var searchVisible by remember { mutableStateOf(false) }
     var noticeText by remember { mutableStateOf("") }
 
+    // 自动回复的设置和各个弹窗
+    var chatSettings by remember(id) { mutableStateOf<ChatSettingsEntity?>(null) }
+    var autoMenu by remember { mutableStateOf(false) }
+    var unitMenu by remember { mutableStateOf(false) }
+    var timeForm by remember { mutableStateOf(false) }
+    var autoNoticeVisible by remember { mutableStateOf(false) }
+    var countdownMenu by remember { mutableStateOf(false) }
+    var autoUnit by remember { mutableStateOf(AutoReplyRule.Unit.SECONDS) }
+    var autoEnableAfter by remember { mutableStateOf(false) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val autoSeconds = chatSettings?.autoReplySeconds
+    val autoOn = chatSettings?.autoReply == true && autoSeconds != null
+    val waitLabel = when {
+        autoSeconds == null -> stringResource(R.string.chat_auto_wait_none)
+        autoSeconds % 60 == 0 -> stringResource(R.string.chat_auto_minutes, autoSeconds / 60)
+        else -> stringResource(R.string.chat_auto_seconds, autoSeconds)
+    }
+    val ringFraction = countdown?.let { ((it.dueAt - now).toFloat() / it.totalMs.toFloat()).coerceIn(0f, 1f) }
+
     LaunchedEffect(id) { state.start() }
+    LaunchedEffect(id) { chatSettings = runCatching { scheduler.settings(id) }.getOrNull() }
     DisposableEffect(id) {
         engine.visibleId = id
-        onDispose { if (engine.visibleId == id) engine.visibleId = 0L }
+        onDispose {
+            if (engine.visibleId == id) engine.visibleId = 0L
+            scheduler.setDraft(id, "")
+        }
     }
     LaunchedEffect(revision, state.loaded) { if (state.loaded) state.refresh() }
     LaunchedEffect(notices[id]) { notices[id]?.let { noticeText = it } }
+
+    // 输入框里有没发出的字时，自动回复的倒计时暂停，发出或清空后从头重新计
+    LaunchedEffect(state.input) { scheduler.setDraft(id, state.input) }
+
+    // 有倒计时时每 50 毫秒刷新一次，细环才会慢慢变短
+    LaunchedEffect(countdown?.dueAt) {
+        while (countdown != null) {
+            now = System.currentTimeMillis()
+            delay(50)
+        }
+    }
+    LaunchedEffect(countdown == null) { if (countdown == null) countdownMenu = false }
 
     // 本来就在最底下时，来了新消息跟着滚下去
     val newestId = state.items.firstOrNull()?.id
@@ -136,10 +180,18 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         scope.launch { listState.animateScrollToItem(0) }
     }
 
-    // 我又发了新消息：旧的「重试」清掉
+    // 我又发了新消息：旧的「重试」清掉，自动回复的倒计时从头开始
     fun afterSend() {
         engine.clearFailure(id)
+        scheduler.onUserSent(id)
         scrollToBottom()
+    }
+
+    fun applyAuto(enabled: Boolean, seconds: Int?) {
+        scope.launch {
+            runCatching { scheduler.apply(id, enabled, seconds) }
+            chatSettings = runCatching { scheduler.settings(id) }.getOrNull()
+        }
     }
 
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
@@ -292,7 +344,13 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 )
             }
             if (id in failures && !replying) {
-                ChatRetryRow(text = stringResource(R.string.chat_conv_retry), onClick = { engine.reply(id) })
+                ChatRetryRow(
+                    text = stringResource(R.string.chat_conv_retry),
+                    onClick = {
+                        scheduler.cancel(id)
+                        engine.reply(id)
+                    },
+                )
             }
             val quoting = state.quoting
             InputBar(
@@ -304,7 +362,10 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 },
                 replyText = stringResource(if (replying) R.string.chat_conv_stop else R.string.chat_conv_reply),
                 replyEnabled = state.loaded,
-                onReply = { if (replying) engine.stop(id) else engine.reply(id) },
+                onReply = {
+                    scheduler.cancel(id)
+                    if (replying) engine.stop(id) else engine.reply(id)
+                },
                 focusRequester = focusRequester,
                 plusActive = panelState.panel == InputPanel.Function,
                 emojiActive = panelState.panel == InputPanel.Emoji,
@@ -339,6 +400,8 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 quoteAuthor = quoting?.let { if (it.senderType == SenderType.USER) quoteMe else name },
                 quoteText = quoting?.let { ChatMessageRepository.quoteLine(it) }.orEmpty(),
                 onCancelQuote = { state.cancelQuote() },
+                countdown = ringFraction,
+                onReplyLongPress = if (countdown != null) ({ countdownMenu = true }) else null,
             )
             InputPanelHost(state = panelState, functionItems = functionItems)
         }
@@ -382,7 +445,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             onDismiss = { state.closeAction() },
         )
 
-        // 右上角「⋯」：搜索聊天记录、清空聊天
+        // 右上角「⋯」：搜索聊天记录、自动回复、清空聊天
         IosChoiceDialog(
             visible = state.menuVisible,
             title = name,
@@ -394,6 +457,13 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                         panelState.close()
                         keyboard?.hide()
                         searchVisible = true
+                    },
+                ),
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_title),
+                    onClick = {
+                        state.closeMenu()
+                        autoMenu = true
                     },
                 ),
                 ChoiceItem(title = stringResource(R.string.chat_conv_clear), onClick = { state.askClear() }),
@@ -409,10 +479,128 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             onConfirm = {
                 engine.stop(id)
                 engine.clearFailure(id)
+                scheduler.cancel(id)
                 state.confirmClear()
             },
             onDismiss = { state.cancelClear() },
             destructive = true,
+        )
+
+        // 自动回复：开启、关闭、等待时间。没填时间时开启不了，先让填时间
+        IosChoiceDialog(
+            visible = autoMenu,
+            title = stringResource(R.string.chat_auto_title),
+            items = listOf(
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_on),
+                    selected = autoOn,
+                    onClick = {
+                        autoMenu = false
+                        if (autoSeconds == null) {
+                            autoEnableAfter = true
+                            unitMenu = true
+                        } else {
+                            applyAuto(true, autoSeconds)
+                        }
+                    },
+                ),
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_off),
+                    selected = !autoOn,
+                    onClick = {
+                        autoMenu = false
+                        applyAuto(false, autoSeconds)
+                    },
+                ),
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_wait, waitLabel),
+                    onClick = {
+                        autoMenu = false
+                        autoEnableAfter = false
+                        unitMenu = true
+                    },
+                ),
+            ),
+            cancelText = cancelText,
+            onDismiss = { autoMenu = false },
+        )
+        IosChoiceDialog(
+            visible = unitMenu,
+            title = stringResource(R.string.chat_auto_wait, waitLabel),
+            items = listOf(
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_unit_seconds),
+                    onClick = {
+                        autoUnit = AutoReplyRule.Unit.SECONDS
+                        unitMenu = false
+                        timeForm = true
+                    },
+                ),
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_unit_minutes),
+                    onClick = {
+                        autoUnit = AutoReplyRule.Unit.MINUTES
+                        unitMenu = false
+                        timeForm = true
+                    },
+                ),
+            ),
+            cancelText = cancelText,
+            onDismiss = { unitMenu = false },
+        )
+        val timeFormFields = remember(R.string.chat_auto_field) { listOf(FormField(label = "", number = true, maxLength = 4)) }
+        IosFormDialog(
+            visible = timeForm,
+            title = stringResource(
+                if (autoUnit == AutoReplyRule.Unit.SECONDS) R.string.chat_auto_ask_seconds else R.string.chat_auto_ask_minutes,
+            ),
+            fields = listOf(FormField(label = stringResource(R.string.chat_auto_field), number = true, maxLength = 4)),
+            values = listOf(""),
+            saveText = stringResource(R.string.chat_auto_save),
+            cancelText = cancelText,
+            onSave = { values ->
+                timeForm = false
+                val seconds = AutoReplyRule.toSeconds(values.firstOrNull().orEmpty(), autoUnit)
+                if (seconds == null) {
+                    autoNoticeVisible = true
+                } else {
+                    applyAuto(autoEnableAfter || autoOn, seconds.toInt())
+                }
+            },
+            onDismiss = { timeForm = false },
+        )
+        IosConfirmDialog(
+            visible = autoNoticeVisible,
+            title = stringResource(R.string.chat_auto_invalid),
+            cancelText = cancelText,
+            confirmText = stringResource(R.string.chat_conv_ok),
+            onConfirm = { autoNoticeVisible = false },
+            onDismiss = { autoNoticeVisible = false },
+        )
+
+        // 自动回复倒计时中长按「回复」：立即回复、取消这次倒计时
+        IosChoiceDialog(
+            visible = countdownMenu && countdown != null,
+            title = stringResource(R.string.chat_auto_title),
+            items = listOf(
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_now),
+                    onClick = {
+                        countdownMenu = false
+                        scheduler.cancel(id)
+                        engine.reply(id)
+                    },
+                ),
+                ChoiceItem(
+                    title = stringResource(R.string.chat_auto_cancel_count),
+                    onClick = {
+                        countdownMenu = false
+                        scheduler.cancel(id)
+                    },
+                ),
+            ),
+            cancelText = cancelText,
+            onDismiss = { countdownMenu = false },
         )
 
         // 回复前缺设置（接口、人设等）时的提示
