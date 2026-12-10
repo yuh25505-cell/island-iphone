@@ -14,7 +14,7 @@ import java.util.zip.ZipInputStream
 
 // 读表情包文件，支持两种：
 // 1. json：{ library:{name}, emojis:[{name, description, url / imageData / originalUrl}] }，图片可以是内嵌的 data 图，也可以是网址
-// 2. docx：一行一个「名字：网址」，没有网址的短行当分组标题
+// 2. docx：一行一个「名字：网址」，一行里也可以连着好几个「名字：网址」；没有网址的短行当分组标题
 object StickerFileParser {
     class Entry(
         val name: String,
@@ -75,8 +75,10 @@ object StickerFileParser {
     }
 
     private val TOKEN = Regex("<w:t(?:\\s[^>]*)?>(.*?)</w:t>|<w:br\\s*/?>|<w:tab\\s*/?>", RegexOption.DOT_MATCHES_ALL)
-    private val URL = Regex("https?://[^\\s<>\"'，。）)]+")
-    private val SEPARATORS = charArrayOf('：', ':', '；', ';', '、', '，', ',', ' ')
+
+    // 网址只认英文字符，碰到中文、全角标点、不换行空格就断开；同一行里紧跟着的下一个网址另算一条
+    private val URL = Regex("https?://(?:(?!https?://)[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%])+")
+    private val SEPARATORS = charArrayOf('：', ':', '；', ';', '、', '，', ',', ' ', '\u00A0', '\u3000')
 
     // 单独拿出来，不依赖安卓，方便写测试
     fun parseDocxXml(xml: String, fallbackTitle: String): Parsed? {
@@ -99,10 +101,14 @@ object StickerFileParser {
                     }
                     continue
                 }
-                val name = StickerNames.clean(t.substring(0, urls[0].range.first).trim().trimEnd(*SEPARATORS))
-                urls.forEachIndexed { i, m ->
-                    val url = m.value.trimEnd('.', ',', ')')
-                    entries.add(Entry(if (i == 0) name else "", "", group, url, null, url))
+                // 每个网址前面、上一个网址后面的那段字就是它的名字
+                var start = 0
+                for (m in urls) {
+                    val before = t.substring(start, m.range.first).trim().trim(*SEPARATORS).trim()
+                    val name = StickerNames.clean(before)
+                    val url = m.value.trimEnd('.', ',', ')', ';', '!', '?', '\'')
+                    entries.add(Entry(name, "", group, url, null, url))
+                    start = m.range.last + 1
                 }
             }
         }
