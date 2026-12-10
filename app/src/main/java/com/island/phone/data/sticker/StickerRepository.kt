@@ -35,7 +35,7 @@ sealed interface StickerImportState {
     object Unreadable : StickerImportState
 }
 
-// 表情包库的存取（P9-1d）：分组、表情包的增删改移、导入文件（docx / json）、发进聊天时复制一份。只管存取，不碰界面。
+// 表情包库的存取（P9-1d）：分组、表情包的增删改移、导入文件（docx / json）、粘贴导入（一行一个「名字：网址」）、发进聊天时复制一份。只管存取，不碰界面。
 // 图片原样存进软件图片文件夹的 stickers 里（跟着备份走，动图不被破坏）；数据库只记文件名
 class StickerRepository(private val context: Context, private val db: IslandDatabase) {
     private val dao get() = db.stickerDao()
@@ -202,12 +202,39 @@ class StickerRepository(private val context: Context, private val db: IslandData
         }
     }
 
-    // ---------- 导入文件 ----------
+    // ---------- 导入 ----------
 
+    // 导入文件（docx / json / txt）：分组按文件里写的来
     fun startImport(uri: Uri) {
         if (importMutable.value is StickerImportState.Running) return
         importMutable.value = StickerImportState.Running("", 0, 0, 0)
-        importJob = importScope.launch { runImport(uri) }
+        importJob = importScope.launch {
+            val parsed = try {
+                StickerFileParser.parse(context, uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            runImport(parsed, null)
+        }
+    }
+
+    // 粘贴导入：一行一个「名字：网址」，全部存进指定分组（0 是未分组）
+    fun startPasteImport(text: String, groupId: Long) {
+        if (text.isBlank()) return
+        if (importMutable.value is StickerImportState.Running) return
+        importMutable.value = StickerImportState.Running("", 0, 0, 0)
+        importJob = importScope.launch {
+            val parsed = try {
+                StickerFileParser.parseTextLines(text, "")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            runImport(parsed, groupId)
+        }
     }
 
     fun cancelImport() {
@@ -218,14 +245,8 @@ class StickerRepository(private val context: Context, private val db: IslandData
         if (importMutable.value !is StickerImportState.Running) importMutable.value = null
     }
 
-    private suspend fun runImport(uri: Uri) {
-        val parsed = try {
-            StickerFileParser.parse(context, uri)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
+    // fixedGroup 不为空时所有表情包都存进这个分组，为空时按每个表情包自己带的分组名建分组
+    private suspend fun runImport(parsed: StickerFileParser.Parsed?, fixedGroup: Long?) {
         if (parsed == null || parsed.entries.isEmpty()) {
             importMutable.value = StickerImportState.Unreadable
             return
@@ -269,14 +290,14 @@ class StickerRepository(private val context: Context, private val db: IslandData
                                     bytes = bytes,
                                     wantedName = entry.name,
                                     description = entry.description,
-                                    groupId = groupFor(entry.group),
+                                    groupId = fixedGroup ?: groupFor(entry.group),
                                     sourceKey = entry.key,
                                     createdAt = base + index,
                                 )
                                 if (row == null) failed.incrementAndGet() else added.incrementAndGet()
                             }
-                            publish()
                             done.incrementAndGet()
+                            publish()
                         }
                     }
                 }
