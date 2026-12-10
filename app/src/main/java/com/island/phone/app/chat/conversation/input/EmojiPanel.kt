@@ -3,6 +3,7 @@ package com.island.phone.app.chat.conversation.input
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -57,13 +60,14 @@ private const val TAB_ALL = -1L
 private const val RECENT_LIMIT = 30
 
 // 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组）加最右边的「＋」；
-// 中间五列宫格，点一张直接发出去；左下角一个设置图标进管理页
+// 中间五列宫格，点一张直接发出去，长按一张出改名、移动分组、删除；左下角一个设置图标进管理页
 @Composable
 fun EmojiPanel(
     onPick: (StickerEntity) -> Unit,
     onAdd: (groupId: Long) -> Unit,
     onManage: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongPress: (StickerEntity) -> Unit = {},
 ) {
     val colors = IslandTheme.colors
     val context = LocalContext.current
@@ -73,6 +77,8 @@ fun EmojiPanel(
     var groups by remember { mutableStateOf<List<StickerGroupEntity>>(emptyList()) }
     var items by remember { mutableStateOf<List<StickerEntity>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf(TAB_RECENT) }
+    val pick by rememberUpdatedState(onPick)
+    val long by rememberUpdatedState(onLongPress)
 
     LaunchedEffect(revision) {
         groups = repo.groups()
@@ -134,10 +140,12 @@ fun EmojiPanel(
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
                                     .padding(4.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) { onPick(sticker) },
+                                    .pointerInput(sticker.id) {
+                                        detectTapGestures(
+                                            onTap = { pick(sticker) },
+                                            onLongPress = { long(sticker) },
+                                        )
+                                    },
                             ) {
                                 StickerThumb(
                                     path = remember(sticker.fileName) { repo.pathOf(sticker) },

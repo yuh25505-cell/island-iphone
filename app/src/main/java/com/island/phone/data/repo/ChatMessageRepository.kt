@@ -11,7 +11,7 @@ import com.island.phone.data.db.chat.ConversationRow
 import com.island.phone.data.db.chat.ConversationType
 import java.io.File
 
-// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、撤回、删除、清空、清未读、搜索。只管存取，不碰界面，也不调模型
+// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、发表情包、撤回、删除、清空、清未读、搜索。只管存取，不碰界面，也不调模型
 class ChatMessageRepository(private val db: IslandDatabase) {
 
     suspend fun header(conversationId: Long): ConversationRow? = db.conversationDao().rowById(conversationId)
@@ -34,6 +34,10 @@ class ChatMessageRepository(private val db: IslandDatabase) {
     // 我发一张图片：filePath 是已经存好的图片文件，content 记「宽x高」，界面按它先占好位置
     suspend fun sendImage(conversationId: Long, filePath: String, sizeText: String): MessageEntity? =
         insert(conversationId, SenderType.USER, MessageKind.IMAGE, sizeText, filePath, 0L)
+
+    // 我发一个表情包（P9-1d）：filePath 是复制进聊天图片文件夹的那一份，content 记表情包名字（发给模型时用）
+    suspend fun sendSticker(conversationId: Long, name: String, filePath: String): MessageEntity? =
+        insert(conversationId, SenderType.USER, MessageKind.STICKER, name, filePath, 0L)
 
     // 角色回复的一条（P9-1c）
     suspend fun insertReply(conversationId: Long, kind: Int, content: String, quotedId: Long = 0L): MessageEntity? =
@@ -104,7 +108,7 @@ class ChatMessageRepository(private val db: IslandDatabase) {
         return updated
     }
 
-    // 只删本地这一条；图片消息连图片文件一起删
+    // 只删本地这一条；图片、表情包消息连复制的那份文件一起删
     suspend fun delete(conversationId: Long, messageId: Long) {
         val path = db.messageDao().byId(messageId)?.filePath
         db.withTransaction {

@@ -32,6 +32,7 @@ import com.island.phone.data.settings.EmbeddingPrefsStore
 import com.island.phone.data.settings.MemorySettingsStore
 import com.island.phone.data.settings.MemorySummaryPrefsStore
 import com.island.phone.data.settings.SystemPrefsStore
+import com.island.phone.data.sticker.StickerRepository
 import com.island.phone.data.worldbook.WorldbookRepository
 import com.island.phone.net.ChatClient
 import com.island.phone.net.RawReplySaver
@@ -59,6 +60,9 @@ class IslandApplication : Application() {
 
     // 对话页的存取（P9-1b）：翻页、发文字、撤回、删除、清空、清未读
     val chatMessageRepository: ChatMessageRepository by lazy { ChatMessageRepository(database) }
+
+    // 表情包库（P9-1d）：分组和表情包的增删改移、导入 docx / json 文件、发进聊天时复制一份
+    val stickerRepository: StickerRepository by lazy { StickerRepository(this, database) }
     val backupManager: BackupManager by lazy { BackupManager(this, database) }
     private val rawReplySaver: RawReplySaver by lazy { RawReplySaver(this) }
     val chatClient: ChatClient by lazy {
