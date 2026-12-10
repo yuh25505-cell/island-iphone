@@ -97,6 +97,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val quoteMe = stringResource(R.string.chat_conv_quote_me)
     val quoteGone = stringResource(R.string.chat_conv_quote_gone)
     val pictureText = stringResource(R.string.chat_conv_picture)
+    val searchText = stringResource(R.string.chat_conv_search)
     val recallText = stringResource(R.string.chat_conv_recall)
     val recalledMe = stringResource(R.string.chat_conv_recalled_me)
     val name = state.header?.name ?: unknown
@@ -105,6 +106,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val maxBubble = (screenWidth * 0.72f).dp
     val maxImage = (screenWidth * 0.6f).dp
     var editorVisible by remember { mutableStateOf(false) }
+    var searchVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) { state.start() }
 
@@ -346,11 +348,22 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             onDismiss = { state.closeAction() },
         )
 
-        // 右上角「⋯」：清空聊天（搜索聊天记录在搜索那一批加）
+        // 右上角「⋯」：搜索聊天记录、清空聊天
         IosChoiceDialog(
             visible = state.menuVisible,
             title = name,
-            items = listOf(ChoiceItem(title = stringResource(R.string.chat_conv_clear), onClick = { state.askClear() })),
+            items = listOf(
+                ChoiceItem(
+                    title = searchText,
+                    onClick = {
+                        state.closeMenu()
+                        panelState.close()
+                        keyboard?.hide()
+                        searchVisible = true
+                    },
+                ),
+                ChoiceItem(title = stringResource(R.string.chat_conv_clear), onClick = { state.askClear() }),
+            ),
             cancelText = cancelText,
             onDismiss = { state.closeMenu() },
         )
@@ -378,6 +391,26 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             onCancel = { text ->
                 state.input = text
                 editorVisible = false
+            },
+        )
+
+        // 搜索聊天记录：点一条结果回到对话页，跳到那条消息并闪一下
+        ConversationSearchOverlay(
+            visible = searchVisible,
+            conversationId = id,
+            name = name,
+            avatarPath = avatarPath,
+            repo = app.chatMessageRepository,
+            onClose = { searchVisible = false },
+            onPick = { messageId ->
+                searchVisible = false
+                scope.launch {
+                    val position = state.locate(messageId)
+                    if (position >= 0) {
+                        listState.scrollToItem(position)
+                        state.flash(messageId)
+                    }
+                }
             },
         )
     }
