@@ -20,7 +20,7 @@ import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
 import kotlinx.coroutines.launch
 
-// 表情面板里长按一张表情包（P9-1d）：居中弹窗三项：改名、移动分组、删除
+// 表情面板里长按一张表情包（P9-1d）：居中弹窗：改名、移动分组、删除；识图开着且这张还没有画面内容时多一项「重新识别」
 @Composable
 fun StickerItemMenu(target: StickerEntity?, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -31,10 +31,13 @@ fun StickerItemMenu(target: StickerEntity?, onClose: () -> Unit) {
     var moveTarget by remember { mutableStateOf<StickerEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<StickerEntity?>(null) }
     var groups by remember { mutableStateOf<List<StickerGroupEntity>>(emptyList()) }
+    var canRecognize by remember { mutableStateOf(false) }
     val cancelText = stringResource(R.string.sticker_cancel)
     val noneText = stringResource(R.string.sticker_tab_none)
+    val recognizeText = stringResource(R.string.sticker_recognize)
 
     LaunchedEffect(moveTarget) { if (moveTarget != null) groups = repo.groups() }
+    LaunchedEffect(target) { if (target != null) canRecognize = repo.canRecognize() }
 
     IosChoiceDialog(
         visible = target != null,
@@ -42,7 +45,7 @@ fun StickerItemMenu(target: StickerEntity?, onClose: () -> Unit) {
         items = if (target == null) {
             emptyList()
         } else {
-            listOf(
+            listOfNotNull(
                 ChoiceItem(
                     title = stringResource(R.string.sticker_rename),
                     onClick = {
@@ -57,6 +60,17 @@ fun StickerItemMenu(target: StickerEntity?, onClose: () -> Unit) {
                         onClose()
                     },
                 ),
+                if (canRecognize && target.description.isEmpty()) {
+                    ChoiceItem(
+                        title = recognizeText,
+                        onClick = {
+                            repo.recognizeLater(target)
+                            onClose()
+                        },
+                    )
+                } else {
+                    null
+                },
                 ChoiceItem(
                     title = stringResource(R.string.sticker_delete),
                     onClick = {

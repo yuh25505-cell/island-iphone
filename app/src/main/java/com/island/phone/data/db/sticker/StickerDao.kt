@@ -47,6 +47,9 @@ interface StickerDao {
     @Query("UPDATE OR IGNORE stickers SET name = :name WHERE id = :id")
     suspend fun rename(id: Long, name: String): Int
 
+    @Query("UPDATE stickers SET description = :text WHERE id = :id")
+    suspend fun setDescription(id: Long, text: String)
+
     @Query("UPDATE stickers SET groupId = :groupId WHERE id IN (:ids)")
     suspend fun move(ids: List<Long>, groupId: Long)
 

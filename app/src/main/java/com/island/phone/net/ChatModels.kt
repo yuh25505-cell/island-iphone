@@ -4,7 +4,10 @@ enum class ApiFormat { OPENAI, CLAUDE, GEMINI }
 
 enum class ChatRole { SYSTEM, USER, ASSISTANT }
 
-data class ChatMessage(val role: ChatRole, val text: String)
+// 跟着一条消息发给模型的图片（识图用），base64 不带前缀
+class ChatImage(val mime: String, val base64: String)
+
+data class ChatMessage(val role: ChatRole, val text: String, val images: List<ChatImage> = emptyList())
 
 data class ChatRequest(
     val messages: List<ChatMessage>,

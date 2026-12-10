@@ -30,11 +30,12 @@ internal class GeminiAdapter : ApiAdapter {
         val contents = JSONArray()
         request.messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
             val role = if (message.role == ChatRole.USER) "user" else "model"
-            contents.put(
-                JSONObject()
-                    .put("role", role)
-                    .put("parts", JSONArray().put(JSONObject().put("text", message.text))),
-            )
+            val parts = JSONArray().put(JSONObject().put("text", message.text))
+            message.images.forEach {
+                val inline = JSONObject().put("mimeType", it.mime).put("data", it.base64)
+                parts.put(JSONObject().put("inlineData", inline))
+            }
+            contents.put(JSONObject().put("role", role).put("parts", parts))
         }
 
         val body = JSONObject().put("contents", contents)

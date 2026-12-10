@@ -6,6 +6,7 @@ import com.island.phone.net.ApiErrorKind
 import com.island.phone.net.ApiException
 import com.island.phone.net.ApiFormat
 import com.island.phone.net.ChatEvent
+import com.island.phone.net.ChatImage
 import com.island.phone.net.ChatRequest
 import com.island.phone.net.ChatRole
 import com.island.phone.net.FormatTier
@@ -21,25 +22,28 @@ import org.json.JSONObject
 
 internal class ClaudeAdapter : ApiAdapter {
 
+    private class Turn(val role: String, val text: StringBuilder, val images: MutableList<ChatImage>)
+
     override fun buildRequest(config: ApiConfig, request: ChatRequest, stream: Boolean): Request {
         val systemText = (listOfNotNull(request.system) +
             request.messages.filter { it.role == ChatRole.SYSTEM }.map { it.text })
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
 
-        val merged = mutableListOf<Pair<String, StringBuilder>>()
+        val merged = mutableListOf<Turn>()
         request.messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
             val role = if (message.role == ChatRole.USER) "user" else "assistant"
             val last = merged.lastOrNull()
-            if (last != null && last.first == role) {
-                last.second.append("\n\n").append(message.text)
+            if (last != null && last.role == role) {
+                last.text.append("\n\n").append(message.text)
+                last.images.addAll(message.images)
             } else {
-                merged.add(role to StringBuilder(message.text))
+                merged.add(Turn(role, StringBuilder(message.text), message.images.toMutableList()))
             }
         }
         val messages = JSONArray()
-        merged.forEach { (role, text) ->
-            messages.put(JSONObject().put("role", role).put("content", text.toString()))
+        merged.forEach { turn ->
+            messages.put(JSONObject().put("role", turn.role).put("content", contentOf(turn)))
         }
 
         val body = JSONObject()
@@ -69,6 +73,18 @@ internal class ClaudeAdapter : ApiAdapter {
         )
         headers.putAll(config.extraHeaders)
         return buildPost(completeChatUrl(ApiFormat.CLAUDE, config.baseUrl), body, headers)
+    }
+
+    // 没带图就是一段文字；带图时图片在前、文字在后
+    private fun contentOf(turn: Turn): Any {
+        if (turn.images.isEmpty()) return turn.text.toString()
+        val parts = JSONArray()
+        turn.images.forEach {
+            val source = JSONObject().put("type", "base64").put("media_type", it.mime).put("data", it.base64)
+            parts.put(JSONObject().put("type", "image").put("source", source))
+        }
+        parts.put(JSONObject().put("type", "text").put("text", turn.text.toString()))
+        return parts
     }
 
     override fun parseChunk(eventName: String?, data: String): List<ChatEvent> {

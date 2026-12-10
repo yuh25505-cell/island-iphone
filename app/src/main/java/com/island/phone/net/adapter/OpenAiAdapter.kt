@@ -4,6 +4,7 @@ import com.island.phone.net.ApiAdapter
 import com.island.phone.net.ApiConfig
 import com.island.phone.net.ApiFormat
 import com.island.phone.net.ChatEvent
+import com.island.phone.net.ChatMessage
 import com.island.phone.net.ChatRequest
 import com.island.phone.net.FormatTier
 import com.island.phone.net.activeTier
@@ -25,7 +26,7 @@ internal class OpenAiAdapter : ApiAdapter {
             messages.put(JSONObject().put("role", "system").put("content", it))
         }
         request.messages.forEach {
-            messages.put(JSONObject().put("role", roleName(it.role)).put("content", it.text))
+            messages.put(JSONObject().put("role", roleName(it.role)).put("content", contentOf(it)))
         }
         val body = JSONObject()
             .put("model", config.model)
@@ -51,6 +52,17 @@ internal class OpenAiAdapter : ApiAdapter {
         )
         headers.putAll(config.extraHeaders)
         return buildPost(completeChatUrl(ApiFormat.OPENAI, config.baseUrl), body, headers)
+    }
+
+    // 没带图就是一段文字；带图时换成「文字 + 图片」的数组
+    private fun contentOf(message: ChatMessage): Any {
+        if (message.images.isEmpty()) return message.text
+        val parts = JSONArray().put(JSONObject().put("type", "text").put("text", message.text))
+        message.images.forEach {
+            val url = JSONObject().put("url", "data:${it.mime};base64,${it.base64}")
+            parts.put(JSONObject().put("type", "image_url").put("image_url", url))
+        }
+        return parts
     }
 
     override fun parseChunk(eventName: String?, data: String): List<ChatEvent> {

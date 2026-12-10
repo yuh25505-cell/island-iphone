@@ -2,6 +2,7 @@ package com.island.phone.data.sticker
 
 import android.content.Context
 import android.net.Uri
+import com.island.phone.ai.vision.VisionRecognizer
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.db.sticker.StickerGroupEntity
@@ -40,7 +41,7 @@ sealed interface StickerImportState {
     object Unreadable : StickerImportState
 }
 
-// 表情包库的存取（P9-1d）：分组、表情包的增删改移、导入文件（docx / json）、粘贴导入（一行一个「名字：网址」）、发进聊天时复制一份。只管存取，不碰界面。
+// 表情包库的存取（P9-1d）：分组、表情包的增删改移、导入文件（docx / json）、粘贴导入（一行一个「名字：网址」）、发进聊天时复制一份、识图。只管存取，不碰界面。
 // 图片原样存进软件图片文件夹的 stickers 里（跟着备份走，动图不被破坏）；数据库只记文件名
 class StickerRepository(private val context: Context, private val db: IslandDatabase) {
     private val dao get() = db.stickerDao()
@@ -48,6 +49,7 @@ class StickerRepository(private val context: Context, private val db: IslandData
     private var importJob: Job? = null
     private val importMutable = MutableStateFlow<StickerImportState?>(null)
     val importState: StateFlow<StickerImportState?> = importMutable
+    private val recognizer by lazy { VisionRecognizer(context) }
 
     private val client by lazy {
         HttpClients.shared.newBuilder()
@@ -69,6 +71,46 @@ class StickerRepository(private val context: Context, private val db: IslandData
     // 给模型看的清单（P9-1f 接入）：识图没开每行只有名字，开了每行是「名字｜画面内容」
     suspend fun manifest(withDescription: Boolean): List<String> = dao.all().map {
         if (withDescription && it.description.isNotEmpty()) "${it.name}｜${it.description}" else it.name
+    }
+
+    // ---------- 识图 ----------
+
+    // 识图接口配好了才算开着
+    suspend fun canRecognize(): Boolean = recognizer.config() != null
+
+    // 长按「重新识别」用：退出面板也继续跑
+    fun recognizeLater(sticker: StickerEntity) {
+        importScope.launch {
+            if (describe(sticker)) StickerRevision.bump()
+        }
+    }
+
+    private suspend fun describe(sticker: StickerEntity): Boolean {
+        val text = StickerNames.cleanDescription(recognizer.sticker(pathOf(sticker), sticker.name))
+        if (text.isEmpty()) return false
+        dao.setDescription(sticker.id, text)
+        return true
+    }
+
+    // 导入完在后台一张张识别，识图没开就什么都不做；失败的留空
+    private fun recognizeAfterImport(rows: List<StickerEntity>) {
+        val pending = rows.filter { it.description.isEmpty() }
+        if (pending.isEmpty()) return
+        importScope.launch {
+            if (!canRecognize()) return@launch
+            val gate = Semaphore(2)
+            val count = AtomicInteger(0)
+            coroutineScope {
+                pending.forEach { sticker ->
+                    launch {
+                        gate.withPermit {
+                            if (describe(sticker) && count.incrementAndGet() % 10 == 0) StickerRevision.bump()
+                        }
+                    }
+                }
+            }
+            StickerRevision.bump()
+        }
     }
 
     // ---------- 分组 ----------
@@ -276,6 +318,7 @@ class StickerRepository(private val context: Context, private val db: IslandData
         val done = AtomicInteger(0)
         val failed = AtomicInteger(0)
         val added = AtomicInteger(0)
+        val addedRows = ConcurrentLinkedQueue<StickerEntity>()
         fun publish() {
             importMutable.value = StickerImportState.Running(parsed.title, done.get(), total, failed.get())
         }
@@ -305,6 +348,7 @@ class StickerRepository(private val context: Context, private val db: IslandData
                 notify = false,
                 nameHint = nameHint,
             ) ?: return false
+            addedRows.add(row)
             if (added.incrementAndGet() % 25 == 0) StickerRevision.bump()
             return row.id > 0
         }
@@ -346,6 +390,7 @@ class StickerRepository(private val context: Context, private val db: IslandData
         }
         StickerRevision.bump()
         importMutable.value = StickerImportState.Finished(added.get(), existed, failed.get(), cancelled)
+        if (!cancelled) recognizeAfterImport(addedRows.toList())
     }
 
     private sealed interface Fetch {

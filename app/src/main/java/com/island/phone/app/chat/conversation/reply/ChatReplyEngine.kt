@@ -4,6 +4,7 @@ import android.content.Context
 import com.island.phone.ai.context.ContextReadRequest
 import com.island.phone.ai.context.ContextReader
 import com.island.phone.ai.context.ContextScenes
+import com.island.phone.ai.context.modules.RecentChatModule
 import com.island.phone.ai.parse.ChatArrayParser
 import com.island.phone.ai.parse.ChatContext
 import com.island.phone.ai.parse.ChatScene
@@ -11,6 +12,7 @@ import com.island.phone.ai.parse.HistoryLine
 import com.island.phone.ai.parse.SilentRead
 import com.island.phone.ai.prompt.OrderedPromptAssembler
 import com.island.phone.ai.prompt.PromptContext
+import com.island.phone.ai.vision.VisionRecognizer
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.MessageEntity
@@ -59,6 +61,7 @@ class ChatReplyEngine(
     private val gate = ReplyGate<Long>(scope)
     val running: StateFlow<Set<Long>> = gate.running
     val failures: StateFlow<Map<Long, String>> = gate.failures
+    private val vision by lazy { VisionRecognizer(context) }
 
     // 需要用户去设置的问题（没填接口、没有人设等），弹窗告诉用户
     private val _notices = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -108,6 +111,9 @@ class ChatReplyEngine(
         val persona = db.personaDao().current() ?: stopWith(conversationId, "还没有设置我的人设")
         val bundle = presets.presetFor(PresetScene.CHAT) ?: stopWith(conversationId, "还没有聊天预设")
 
+        // 我发的照片还没识别过的，先识别好再读聊天记录
+        describePhotos(conversationId)
+
         val read = reader.read(
             ContextReadRequest(
                 appId = "chat",
@@ -147,6 +153,25 @@ class ChatReplyEngine(
                 write(conversationId, character.name, outcome.value, recent)
                 // 总结出问题不能影响这次回复
                 runCatching { onBatchLanded(character.id) }
+            }
+        }
+    }
+
+    // 只看会带进聊天记录的最近几条；识别成功后把描述接在「宽x高」后面，以后不重复识别
+    private suspend fun describePhotos(conversationId: Long) {
+        if (vision.config() == null) return
+        val pending = messages.latest(conversationId, RecentChatModule.DEFAULT_COUNT).filter {
+            it.senderType == SenderType.USER && it.kind == MessageKind.IMAGE && PHOTO_SIZE.matches(it.content)
+        }
+        for (photo in pending.asReversed()) {
+            val path = photo.filePath ?: continue
+            val description = vision.photo(path)
+            if (description.isEmpty()) continue
+            // 重新读一遍，识别途中撤回或删掉的不动
+            val now = db.messageDao().byId(photo.id) ?: continue
+            if (now.kind == MessageKind.IMAGE) {
+                db.messageDao().update(now.copy(content = now.content + "x" + description))
+                changed()
             }
         }
     }
@@ -222,5 +247,8 @@ class ChatReplyEngine(
 
         // 核对引用原话时往回看的条数
         const val CHECK_WINDOW = 60
+
+        // 还没识别过的照片，content 只有「宽x高」
+        val PHOTO_SIZE = Regex("\\d+x\\d+")
     }
 }

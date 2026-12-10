@@ -65,8 +65,8 @@ class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextM
 
 // 把一条消息写成发给模型的一行。依据《消息输出格式》第八部分
 object ChatLineWriter {
-    // 我发的图片，content 里记的是「宽x高」，不是画面描述，不发给模型
-    private val sizeText = Regex("\\d+x\\d+")
+    // 我发的图片，content 里记的是「宽x高」，识图之后是「宽x高x画面描述」；只把画面描述发给模型
+    private val sizeText = Regex("\\d+x\\d+(?:x(.*))?", RegexOption.DOT_MATCHES_ALL)
 
     fun line(m: MessageEntity, charName: String, userName: String): String? {
         val from = when (m.senderType) {
@@ -85,7 +85,9 @@ object ChatLineWriter {
             }
             MessageKind.IMAGE -> {
                 fields.add("type" to "image")
-                if (m.content.isNotBlank() && !sizeText.matches(m.content)) fields.add("description" to m.content)
+                val size = sizeText.matchEntire(m.content)
+                val description = if (size == null) m.content else size.groupValues[1]
+                if (description.isNotBlank()) fields.add("description" to description)
             }
             MessageKind.STICKER -> {
                 if (m.content.isBlank()) return null
