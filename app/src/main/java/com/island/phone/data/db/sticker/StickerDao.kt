@@ -1,0 +1,61 @@
+package com.island.phone.data.db.sticker
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+
+@Dao
+interface StickerDao {
+    @Query("SELECT * FROM sticker_groups ORDER BY sortOrder, id")
+    suspend fun groups(): List<StickerGroupEntity>
+
+    // 名字已存在时返回 -1
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertGroup(group: StickerGroupEntity): Long
+
+    @Query("SELECT id FROM sticker_groups WHERE name = :name")
+    suspend fun groupIdByName(name: String): Long?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM sticker_groups")
+    suspend fun maxGroupOrder(): Int
+
+    // 改名撞了别的分组的名字时什么都不改，返回 0
+    @Query("UPDATE OR IGNORE sticker_groups SET name = :name WHERE id = :id")
+    suspend fun renameGroup(id: Long, name: String): Int
+
+    @Query("UPDATE sticker_groups SET sortOrder = :order WHERE id = :id")
+    suspend fun setGroupOrder(id: Long, order: Int)
+
+    @Query("DELETE FROM sticker_groups WHERE id = :id")
+    suspend fun deleteGroup(id: Long)
+
+    @Query("UPDATE stickers SET groupId = 0 WHERE groupId = :id")
+    suspend fun ungroup(id: Long)
+
+    @Query("SELECT * FROM stickers ORDER BY createdAt, id")
+    suspend fun all(): List<StickerEntity>
+
+    @Query("SELECT sourceKey FROM stickers WHERE sourceKey != ''")
+    suspend fun sourceKeys(): List<String>
+
+    // 名字已存在时返回 -1
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(sticker: StickerEntity): Long
+
+    // 改名撞了别的表情包的名字时什么都不改，返回 0
+    @Query("UPDATE OR IGNORE stickers SET name = :name WHERE id = :id")
+    suspend fun rename(id: Long, name: String): Int
+
+    @Query("UPDATE stickers SET groupId = :groupId WHERE id IN (:ids)")
+    suspend fun move(ids: List<Long>, groupId: Long)
+
+    @Query("SELECT fileName FROM stickers WHERE id IN (:ids)")
+    suspend fun fileNames(ids: List<Long>): List<String>
+
+    @Query("DELETE FROM stickers WHERE id IN (:ids)")
+    suspend fun delete(ids: List<Long>)
+
+    @Query("UPDATE stickers SET lastUsedAt = :time WHERE id = :id")
+    suspend fun touch(id: Long, time: Long)
+}
