@@ -23,6 +23,7 @@ class AutoReplyScheduler(
     private val isRunning: (Long) -> Boolean,
     private val fire: (Long) -> Unit,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val wakeup: AutoReplyWakeup? = null,
 ) {
     private val lock = Any()
 
@@ -84,6 +85,7 @@ class AutoReplyScheduler(
             for (settings in pending) {
                 val seconds = settings.autoReplySeconds ?: continue
                 val due = settings.autoReplyDueAt ?: continue
+                wakeup?.schedule(settings.conversationId, due)
                 synchronized(lock) {
                     armed[settings.conversationId] = seconds * 1000L
                     startLocked(settings.conversationId, due, seconds * 1000L)
@@ -136,9 +138,33 @@ class AutoReplyScheduler(
             }
         }
         if (!current) return
+        wakeup?.cancel(id)
+        claimAndFire(id, due)
+    }
+
+    // 系统闹钟或后台兜底任务到点时调用：把数据库里已经到点的倒计时都处理掉。
+    // 软件还活着时计时器可能已经先处理了，这里靠 claimAutoReplyDue 抢，抢不到就是别人已经回复过
+    suspend fun fireDue() {
+        val now = clock()
+        val pending = runCatching { dao.pendingAutoReplies() }.getOrDefault(emptyList())
+        for (settings in pending) {
+            val due = settings.autoReplyDueAt ?: continue
+            if (now < due) continue
+            val id = settings.conversationId
+            synchronized(lock) {
+                armed.remove(id)
+                jobs.remove(id)?.cancel()
+                removeCountdownLocked(id)
+            }
+            claimAndFire(id, due)
+        }
+    }
+
+    private suspend fun claimAndFire(id: Long, due: Long) {
+        val claimed = runCatching { dao.claimAutoReplyDue(id, due) }.getOrDefault(0) > 0
+        if (!claimed) return
         val settings = runCatching { dao.settingsOf(id) }.getOrNull()
         val exists = runCatching { dao.rowById(id) != null }.getOrDefault(false)
-        runCatching { dao.setAutoReplyDueAt(id, null) }
         val fireNow = AutoReplyRule.shouldFire(
             enabled = settings?.autoReply == true,
             dueAt = due,
@@ -150,6 +176,7 @@ class AutoReplyScheduler(
     }
 
     private fun saveDue(id: Long, due: Long?) {
+        if (due != null) wakeup?.schedule(id, due) else wakeup?.cancel(id)
         scope.launch { runCatching { dao.setAutoReplyDueAt(id, due) } }
     }
 }
