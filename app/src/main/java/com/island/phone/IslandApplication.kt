@@ -11,13 +11,16 @@ import com.island.phone.ai.memory.retrieve.MemoryScopeFilter
 import com.island.phone.ai.memory.summarize.MemorySummarizer
 import com.island.phone.ai.memory.write.MemoryWriter
 import com.island.phone.app.chat.conversation.reply.AutoReplyScheduler
+import com.island.phone.app.chat.conversation.reply.ChatMemoryTrigger
 import com.island.phone.app.chat.conversation.reply.ChatReplyEngine
+import com.island.phone.app.chat.conversation.reply.SystemAutoReplyWakeup
 import com.island.phone.data.character.CharacterCleanups
 import com.island.phone.data.character.CharacterDeleteRegistry
 import com.island.phone.data.character.CharacterRepository
 import com.island.phone.data.character.PersonaRepository
 import com.island.phone.data.character.RelationRepository
 import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.memory.MemoryOwnerScope
 import com.island.phone.data.preset.PresetBootstrap
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.ChatMessageRepository
@@ -27,6 +30,7 @@ import com.island.phone.data.settings.ApiKind
 import com.island.phone.data.settings.ApiStore
 import com.island.phone.data.settings.EmbeddingPrefsStore
 import com.island.phone.data.settings.MemorySettingsStore
+import com.island.phone.data.settings.MemorySummaryPrefsStore
 import com.island.phone.data.settings.SystemPrefsStore
 import com.island.phone.data.worldbook.WorldbookRepository
 import com.island.phone.net.ChatClient
@@ -125,6 +129,18 @@ class IslandApplication : Application() {
             tasks = replyTaskManager,
             foreground = appForeground,
             scope = appScope,
+            onBatchLanded = { charId -> chatMemoryTrigger.afterBatch(charId) },
+        )
+    }
+
+    // 整批回复落库后判断要不要自动总结进记忆（P9-1c 第 11 步）：条数、时间都取自屿年记忆设置里用户填的数字
+    val chatMemoryTrigger: ChatMemoryTrigger by lazy {
+        val prefs = MemorySummaryPrefsStore(this)
+        ChatMemoryTrigger(
+            db = database,
+            rule = { charId -> prefs.get(MemoryOwnerScope.CHARACTER, charId) },
+            summarize = { input -> memorySummarizer.summarize(input) },
+            write = { taskId -> memoryWriter.write(taskId) },
         )
     }
 
@@ -135,6 +151,7 @@ class IslandApplication : Application() {
             scope = appScope,
             isRunning = { id -> id in chatReplyEngine.running.value },
             fire = { id -> chatReplyEngine.reply(id) },
+            wakeup = SystemAutoReplyWakeup(this),
         )
     }
 
