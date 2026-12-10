@@ -3,6 +3,7 @@ package com.island.phone.app.chat.conversation.input
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,10 +33,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -47,7 +56,8 @@ import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
 // 对话页底部输入栏：左边「＋」，中间单行输入框，右边表情按钮和「回复」按钮。
-// 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复（P9-1c 接上）。
+// 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复。
+// 自动回复在倒计时时，「回复」按钮四周有一圈慢慢变短的细环（countdown 是剩余比例），长按按钮出选项。
 // 文字超过一行时输入框右边出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条
 @Composable
 fun InputBar(
@@ -67,6 +77,8 @@ fun InputBar(
     quoteAuthor: String?,
     quoteText: String,
     onCancelQuote: () -> Unit,
+    countdown: Float? = null,
+    onReplyLongPress: (() -> Unit)? = null,
 ) {
     val colors = IslandTheme.colors
     val density = LocalDensity.current
@@ -126,7 +138,7 @@ fun InputBar(
                             Modifier
                                 .size(24.dp)
                                 .alpha(if (expandPressed) 0.4f else 1f)
-                                .clickable(interactionSource = expandSource, indication = null, onClick = onExpand),
+                                .clickable(interactionSource = expandSource, indication = null, onClick = expandClick(onExpand)),
                             contentAlignment = Alignment.Center,
                         ) {
                             InputGlyphIcon(InputGlyph.Expand, colors.secondaryLabel, Modifier.size(20.dp))
@@ -136,16 +148,31 @@ fun InputBar(
             }
             InputIconButton(InputGlyph.Smile, if (emojiActive) colors.accent else colors.label, onEmoji)
             Spacer(Modifier.width(2.dp))
-            val source = remember { MutableInteractionSource() }
-            val pressed by source.collectIsPressedAsState()
+            var replyPressed by remember { mutableStateOf(false) }
+            val latestReply by rememberUpdatedState(onReply)
+            val latestLongPress by rememberUpdatedState(onReplyLongPress)
             Box(
                 Modifier
-                    .padding(end = 4.dp)
+                    .padding(end = 1.dp)
+                    .countdownRing(countdown, colors.accent)
+                    .padding(3.dp)
                     .height(36.dp)
-                    .alpha(if (!replyEnabled) 0.35f else if (pressed) 0.6f else 1f)
+                    .alpha(if (!replyEnabled) 0.35f else if (replyPressed) 0.6f else 1f)
                     .clip(RoundedCornerShape(18.dp))
                     .background(colors.accent)
-                    .clickable(enabled = replyEnabled, interactionSource = source, indication = null, onClick = onReply)
+                    .pointerInput(replyEnabled) {
+                        if (replyEnabled) {
+                            detectTapGestures(
+                                onPress = {
+                                    replyPressed = true
+                                    tryAwaitRelease()
+                                    replyPressed = false
+                                },
+                                onLongPress = { latestLongPress?.invoke() },
+                                onTap = { latestReply() },
+                            )
+                        }
+                    }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -157,6 +184,30 @@ fun InputBar(
         }
     }
 }
+
+private fun expandClick(action: () -> Unit): () -> Unit = action
+
+// 「回复」按钮四周的细环：fraction 从 1 慢慢变到 0，没在倒计时（null）就不画
+private fun Modifier.countdownRing(fraction: Float?, color: Color): Modifier =
+    if (fraction == null) {
+        this
+    } else {
+        drawBehind {
+            val stroke = 2.dp.toPx()
+            val inset = stroke / 2f
+            val radius = (size.height - stroke) / 2f
+            val path = Path().apply {
+                addRoundRect(
+                    RoundRect(inset, inset, size.width - inset, size.height - inset, CornerRadius(radius, radius)),
+                )
+            }
+            val measure = PathMeasure()
+            measure.setPath(path, false)
+            val part = Path()
+            measure.getSegment(0f, measure.length * fraction.coerceIn(0f, 1f), part, true)
+            drawPath(part, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
+        }
+    }
 
 @Composable
 private fun InputIconButton(glyph: InputGlyph, tint: Color, onClick: () -> Unit) {
