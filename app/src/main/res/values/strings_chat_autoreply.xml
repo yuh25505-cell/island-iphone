@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_auto_title">自动回复</string>
+    <string name="chat_auto_on">开启</string>
+    <string name="chat_auto_off">关闭</string>
+    <string name="chat_auto_wait">等待时间：%1$s</string>
+    <string name="chat_auto_wait_none">未设置</string>
+    <string name="chat_auto_seconds">%1$d秒</string>
+    <string name="chat_auto_minutes">%1$d分钟</string>
+    <string name="chat_auto_unit_seconds">按秒填</string>
+    <string name="chat_auto_unit_minutes">按分钟填</string>
+    <string name="chat_auto_ask_seconds">等待多少秒</string>
+    <string name="chat_auto_ask_minutes">等待多少分钟</string>
+    <string name="chat_auto_field">时间</string>
+    <string name="chat_auto_invalid">请填 5 秒到 60 分钟之间的数字</string>
+    <string name="chat_auto_save">确定</string>
+    <string name="chat_auto_now">立即回复</string>
+    <string name="chat_auto_cancel_count">取消这次倒计时</string>
+</resources>

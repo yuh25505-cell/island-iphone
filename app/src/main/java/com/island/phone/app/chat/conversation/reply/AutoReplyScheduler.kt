@@ -1,0 +1,155 @@
+package com.island.phone.app.chat.conversation.reply
+
+import com.island.phone.data.db.IslandDatabase
+import com.island.phone.data.db.chat.ChatSettingsEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// 一个会话正在走的倒计时：到点时间，和这一轮一共要等多久（界面画细环用）
+class AutoReplyCountdown(val dueAt: Long, val totalMs: Long)
+
+// P9-1c 自动回复倒计时：谁发了消息就开始计时，到点没人点过「回复」就自动让对方回复。
+// 规则（输入框有字就暂停、到点要不要触发）在 AutoReplyRule 里，这里负责计时、存到点时间、重启后接上。
+// 到点时间存在会话设置里，所以杀掉软件重新打开，倒计时还在，已经过点的立即触发一次
+class AutoReplyScheduler(
+    private val db: IslandDatabase,
+    private val scope: CoroutineScope,
+    private val isRunning: (Long) -> Boolean,
+    private val fire: (Long) -> Unit,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+) {
+    private val lock = Any()
+
+    // 想要计时的会话 → 要等多少毫秒
+    private val armed = HashMap<Long, Long>()
+    private val drafts = HashMap<Long, String>()
+    private val jobs = HashMap<Long, Job>()
+
+    private val _countdowns = MutableStateFlow<Map<Long, AutoReplyCountdown>>(emptyMap())
+    val countdowns: StateFlow<Map<Long, AutoReplyCountdown>> = _countdowns.asStateFlow()
+
+    private val dao get() = db.conversationDao()
+
+    suspend fun settings(id: Long): ChatSettingsEntity? = dao.settingsOf(id)
+
+    // 改开关和等待秒数。没填秒数时开关一定是关的
+    suspend fun apply(id: Long, enabled: Boolean, seconds: Int?) {
+        dao.insertSettings(ChatSettingsEntity(conversationId = id))
+        dao.updateAutoReply(id, enabled && seconds != null, seconds)
+        cancel(id)
+    }
+
+    // 我发出了一条消息：从头开始计时（开关关着或没填时间就不计）
+    fun onUserSent(id: Long) {
+        scope.launch {
+            val settings = runCatching { dao.settingsOf(id) }.getOrNull() ?: return@launch
+            val seconds = settings.autoReplySeconds
+            if (!settings.autoReply || seconds == null) return@launch
+            synchronized(lock) {
+                armed[id] = seconds * 1000L
+                restartLocked(id)
+            }
+        }
+    }
+
+    // 输入框里的字变了：有字就暂停，清空或发出后从头重新计
+    fun setDraft(id: Long, text: String) {
+        synchronized(lock) {
+            val wasEmpty = drafts[id].isNullOrEmpty()
+            if (text.isEmpty()) drafts.remove(id) else drafts[id] = text
+            if (wasEmpty != text.isEmpty() && armed.containsKey(id)) restartLocked(id)
+        }
+    }
+
+    // 我点了「回复」、取消倒计时、关了开关、清空聊天：这一轮不再计时
+    fun cancel(id: Long) {
+        synchronized(lock) {
+            armed.remove(id)
+            jobs.remove(id)?.cancel()
+            removeCountdownLocked(id)
+        }
+        saveDue(id, null)
+    }
+
+    // 软件启动时调用：把上次没走完的倒计时接上，已经过点的马上触发
+    fun restore() {
+        scope.launch {
+            val pending = runCatching { dao.pendingAutoReplies() }.getOrDefault(emptyList())
+            for (settings in pending) {
+                val seconds = settings.autoReplySeconds ?: continue
+                val due = settings.autoReplyDueAt ?: continue
+                synchronized(lock) {
+                    armed[settings.conversationId] = seconds * 1000L
+                    startLocked(settings.conversationId, due, seconds * 1000L)
+                }
+            }
+        }
+    }
+
+    private fun restartLocked(id: Long) {
+        jobs.remove(id)?.cancel()
+        val wait = armed[id]
+        if (wait == null) {
+            removeCountdownLocked(id)
+            saveDue(id, null)
+            return
+        }
+        val due = AutoReplyRule.nextDueAt(true, wait / 1000, drafts[id].orEmpty(), clock())
+        if (due == null) {
+            removeCountdownLocked(id)
+            saveDue(id, null)
+            return
+        }
+        startLocked(id, due, wait)
+        saveDue(id, due)
+    }
+
+    private fun startLocked(id: Long, due: Long, total: Long) {
+        jobs.remove(id)?.cancel()
+        _countdowns.update { it + (id to AutoReplyCountdown(due, total)) }
+        jobs[id] = scope.launch {
+            val remain = due - clock()
+            if (remain > 0) delay(remain)
+            onDue(id, due)
+        }
+    }
+
+    private fun removeCountdownLocked(id: Long) {
+        _countdowns.update { it - id }
+    }
+
+    private suspend fun onDue(id: Long, due: Long) {
+        val current = synchronized(lock) {
+            if (_countdowns.value[id]?.dueAt != due) {
+                false
+            } else {
+                armed.remove(id)
+                jobs.remove(id)
+                removeCountdownLocked(id)
+                true
+            }
+        }
+        if (!current) return
+        val settings = runCatching { dao.settingsOf(id) }.getOrNull()
+        val exists = runCatching { dao.rowById(id) != null }.getOrDefault(false)
+        runCatching { dao.setAutoReplyDueAt(id, null) }
+        val fireNow = AutoReplyRule.shouldFire(
+            enabled = settings?.autoReply == true,
+            dueAt = due,
+            now = clock(),
+            replyRunning = isRunning(id),
+            conversationExists = exists,
+        )
+        if (fireNow) fire(id)
+    }
+
+    private fun saveDue(id: Long, due: Long?) {
+        scope.launch { runCatching { dao.setAutoReplyDueAt(id, due) } }
+    }
+}

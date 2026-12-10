@@ -14,6 +14,23 @@ interface ConversationDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSettings(settings: ChatSettingsEntity)
 
+    @Query("SELECT * FROM chat_settings WHERE conversationId = :id")
+    suspend fun settingsOf(id: Long): ChatSettingsEntity?
+
+    // 改自动回复的开关和等待秒数，同时清掉旧的到点时间
+    @Query(
+        "UPDATE chat_settings SET autoReply = :enabled, autoReplySeconds = :seconds, autoReplyDueAt = NULL " +
+            "WHERE conversationId = :id",
+    )
+    suspend fun updateAutoReply(id: Long, enabled: Boolean, seconds: Int?)
+
+    @Query("UPDATE chat_settings SET autoReplyDueAt = :dueAt WHERE conversationId = :id")
+    suspend fun setAutoReplyDueAt(id: Long, dueAt: Long?)
+
+    // 开着自动回复、倒计时还没走完的会话，重启软件时把倒计时接上
+    @Query("SELECT * FROM chat_settings WHERE autoReply = 1 AND autoReplyDueAt IS NOT NULL")
+    suspend fun pendingAutoReplies(): List<ChatSettingsEntity>
+
     @Query("SELECT id FROM conversations WHERE type = :type AND targetId = :targetId")
     suspend fun idOf(type: Int, targetId: Long): Long?
 
