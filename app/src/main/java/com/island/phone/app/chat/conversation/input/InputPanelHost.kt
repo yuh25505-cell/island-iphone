@@ -29,9 +29,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 // 输入栏最下面的区域：高度 = max(键盘高度, 面板高度, 导航条高度)，所以键盘和面板互相切换时输入栏不跳。
 // 面板内容贴着屏幕底部固定不动，高度变化时像幕布一样从下往上露出来。
+// 表情面板的内容由调用的人传进来（emoji），因为选中、添加、管理都要回到对话页去处理
 @OptIn(FlowPreview::class)
 @Composable
-fun InputPanelHost(state: InputPanelState, functionItems: List<FunctionItem>) {
+fun InputPanelHost(
+    state: InputPanelState,
+    functionItems: List<FunctionItem>,
+    emoji: @Composable () -> Unit,
+) {
     val density = LocalDensity.current
     val colors = IslandTheme.colors
     val navPx = WindowInsets.navigationBars.getBottom(density)
@@ -75,7 +80,7 @@ fun InputPanelHost(state: InputPanelState, functionItems: List<FunctionItem>) {
                     .fillMaxWidth()
                     .height(with(density) { contentPx.toDp() }),
             ) {
-                if (shown == InputPanel.Emoji) EmojiPanel() else FunctionPanel(functionItems)
+                if (shown == InputPanel.Emoji) emoji() else FunctionPanel(functionItems)
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
             }
         }
