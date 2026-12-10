@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.app.chat.conversation.input.EmojiPanel
 import com.island.phone.app.chat.conversation.input.FunctionItem
 import com.island.phone.app.chat.conversation.input.InputBar
 import com.island.phone.app.chat.conversation.input.InputGlyph
@@ -84,7 +85,8 @@ import kotlinx.coroutines.launch
 // 对话页（P9-1b，照苹果「信息」）：顶部左边返回，中间小头像加名字，右边「⋯」；
 // 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏加「＋」面板、表情面板。
 // 回车只是把文字存进去；「回复」按钮才让对方生成回复（P9-1c）。
-// 自动回复（P9-1c）：开关和等待时间暂时放在右上角「⋯」里，等 P9-1j 做私聊设置页时搬过去
+// 自动回复（P9-1c）：开关和等待时间暂时放在右上角「⋯」里，等 P9-1j 做私聊设置页时搬过去。
+// 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -106,6 +108,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val panelState = rememberInputPanelState()
+    val stickers = rememberConversationStickers()
     val focusRequester = remember { FocusRequester() }
     val unknown = stringResource(R.string.chat_messages_unknown)
     val cancelText = stringResource(R.string.chat_cancel)
@@ -301,6 +304,12 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                             flash = flash,
                                             onLongPress = { state.openAction(m) },
                                         )
+                                    } else if (m.kind == MessageKind.STICKER && m.filePath != null) {
+                                        ChatStickerBubble(
+                                            path = m.filePath,
+                                            flash = flash,
+                                            onLongPress = { state.openAction(m) },
+                                        )
                                     } else {
                                         val quotedId = m.quotedId
                                         if (quotedId != 0L) {
@@ -403,7 +412,26 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 countdown = ringFraction,
                 onReplyLongPress = if (countdown != null) ({ countdownMenu = true }) else null,
             )
-            InputPanelHost(state = panelState, functionItems = functionItems)
+            InputPanelHost(
+                state = panelState,
+                functionItems = functionItems,
+                emoji = {
+                    EmojiPanel(
+                        onPick = { sticker ->
+                            stickers.send(id, sticker) {
+                                state.refresh()
+                                afterSend()
+                            }
+                        },
+                        onAdd = { groupId -> stickers.add(groupId) },
+                        onManage = {
+                            panelState.close()
+                            stickers.managerOpen = true
+                        },
+                        onLongPress = { sticker -> stickers.menuTarget = sticker },
+                    )
+                },
+            )
         }
 
         // 长按一条消息：复制（文字）、引用、撤回（我发的、两分钟内）、删除（只删本地）
@@ -649,6 +677,9 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 }
             },
         )
+
+        // 表情包：面板「＋」加图的弹窗、长按菜单、管理页（盖在最上面）
+        ConversationStickerLayer(stickers)
     }
 }
 
@@ -656,7 +687,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
 private fun isSystemLine(m: MessageEntity): Boolean =
     m.kind == MessageKind.RECALLED || m.kind == MessageKind.SILENT
 
-// 专门的气泡还没做的类型，先用带方括号的文字显示
+// 专门的气泡还没做的类型，先用带方括号的文字显示（角色发的表情包要等 P9-1f 按名字找图）
 private fun bubbleText(m: MessageEntity): String = when (m.kind) {
     MessageKind.IMAGE -> "[图片] ${m.content}"
     MessageKind.STICKER -> "[表情] ${m.content}"
