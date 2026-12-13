@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,7 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -55,7 +54,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.R
@@ -94,8 +92,8 @@ fun InputBar(
     val focusManager = LocalFocusManager.current
     val imeInsets = WindowInsets.ime
     val fieldShape = RoundedCornerShape(20.dp)
-    var fieldWidthPx by remember { mutableStateOf(0) }
-    var shiftPx by remember { mutableStateOf(0) }
+    // 换行后最长的那一行有多宽（像素）；0 表示只有一行，不需要居中
+    var widestPx by remember { mutableStateOf(0) }
 
     val fieldSource = remember { MutableInteractionSource() }
     val latestTap by rememberUpdatedState(onFieldTap)
@@ -149,15 +147,18 @@ fun InputBar(
                                 for (i in 0 until layout.lineCount) {
                                     widest = maxOf(widest, layout.getLineRight(i) - layout.getLineLeft(i))
                                 }
-                                shiftPx = ((fieldWidthPx - widest) / 2f).toInt().coerceAtLeast(0)
+                                widestPx = widest.toInt()
                             } else {
-                                shiftPx = 0
+                                widestPx = 0
                             }
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .onSizeChanged { fieldWidthPx = it.width }
-                            .offset { IntOffset(shiftPx, 0) }
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val shift = if (widestPx > 0) ((placeable.width - widestPx) / 2).coerceAtLeast(0) else 0
+                                layout(placeable.width, placeable.height) { placeable.place(shift, 0) }
+                            }
                             .focusRequester(focusRequester),
                     )
                     if (empty) {
