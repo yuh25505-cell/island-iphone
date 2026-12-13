@@ -11,7 +11,7 @@ import com.island.phone.data.db.chat.ConversationRow
 import com.island.phone.data.db.chat.ConversationType
 import java.io.File
 
-// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、发表情包、撤回、删除、清空、清未读、搜索。只管存取，不碰界面，也不调模型
+// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、发表情包、发转账、撤回、删除、清空、清未读、搜索。只管存取，不碰界面，也不调模型
 class ChatMessageRepository(private val db: IslandDatabase) {
 
     suspend fun header(conversationId: Long): ConversationRow? = db.conversationDao().rowById(conversationId)
@@ -39,9 +39,39 @@ class ChatMessageRepository(private val db: IslandDatabase) {
     suspend fun sendSticker(conversationId: Long, name: String, filePath: String): MessageEntity? =
         insert(conversationId, SenderType.USER, MessageKind.STICKER, name, filePath, 0L)
 
+    // 我发一笔转账（P9-1e）：金额按「分」，一开始是「待收款」。钱包那边的记账由 ChatTransferRepository 管
+    suspend fun sendTransfer(conversationId: Long, cents: Long, note: String): MessageEntity? =
+        insert(
+            conversationId,
+            SenderType.USER,
+            MessageKind.TRANSFER,
+            TransferContent(cents, TransferStatus.PENDING, note).encode(),
+            null,
+            0L,
+        )
+
     // 角色回复的一条（P9-1c）
     suspend fun insertReply(conversationId: Long, kind: Int, content: String, quotedId: Long = 0L): MessageEntity? =
         insert(conversationId, SenderType.CHAR, kind, content, null, quotedId)
+
+    // 把一笔还没处理的转账改成已收款或已退回；已经处理过、不是转账的返回空（保证同一笔只处理一次）
+    suspend fun settleTransfer(messageId: Long, status: Int): MessageEntity? = db.withTransaction {
+        val message = db.messageDao().byId(messageId) ?: return@withTransaction null
+        if (message.kind != MessageKind.TRANSFER) return@withTransaction null
+        val content = TransferContent.parse(message.content) ?: return@withTransaction null
+        if (content.status != TransferStatus.PENDING) return@withTransaction null
+        val updated = message.copy(content = content.copy(status = status).encode())
+        db.messageDao().update(updated)
+        updated
+    }
+
+    // 这个会话里最近一笔还没处理的转账，senderType 是发转账的人；没有返回空
+    suspend fun latestPendingTransfer(conversationId: Long, senderType: Int): MessageEntity? =
+        db.messageDao().latestInConversation(conversationId, PENDING_TRANSFER_WINDOW).firstOrNull {
+            it.kind == MessageKind.TRANSFER &&
+                it.senderType == senderType &&
+                TransferContent.parse(it.content)?.status == TransferStatus.PENDING
+        }
 
     private suspend fun insert(
         conversationId: Long,
@@ -80,22 +110,26 @@ class ChatMessageRepository(private val db: IslandDatabase) {
         db.messageDao().insertGrams(grams.map { ChatSearchEntity(message.id, message.conversationId, it) })
     }
 
-    // 撤回我发的、两分钟内的消息；不合条件返回空。撤回后不再能被搜到
+    // 撤回我发的、两分钟内的消息；不合条件返回空。撤回后不再能被搜到。转账涉及钱，不能撤回
     suspend fun recall(conversationId: Long, messageId: Long): MessageEntity? = db.withTransaction {
         val message = db.messageDao().byId(messageId) ?: return@withTransaction null
         val now = System.currentTimeMillis()
         val allowed = message.conversationId == conversationId &&
             message.senderType == SenderType.USER &&
             message.kind != MessageKind.RECALLED &&
+            message.kind != MessageKind.TRANSFER &&
             now - message.createdAt <= RECALL_WINDOW_MS
         if (!allowed) return@withTransaction null
         markRecalled(message)
     }
 
-    // 角色撤回自己最近发的那一条（P9-1c）
+    // 角色撤回自己最近发的那一条（P9-1c）。转账不撤回
     suspend fun recallLatestFromChar(conversationId: Long): MessageEntity? = db.withTransaction {
         val message = db.messageDao().latestInConversation(conversationId, 20).firstOrNull {
-            it.senderType == SenderType.CHAR && it.kind != MessageKind.RECALLED && it.kind != MessageKind.SILENT
+            it.senderType == SenderType.CHAR &&
+                it.kind != MessageKind.RECALLED &&
+                it.kind != MessageKind.SILENT &&
+                it.kind != MessageKind.TRANSFER
         } ?: return@withTransaction null
         markRecalled(message)
     }
@@ -166,6 +200,9 @@ class ChatMessageRepository(private val db: IslandDatabase) {
 
     companion object {
         const val RECALL_WINDOW_MS = 2 * 60 * 1000L
+
+        // 找「最近一笔还没处理的转账」时往回看的条数
+        private const val PENDING_TRANSFER_WINDOW = 60
 
         // 会话列表里那一句预览，写消息时就算好存进会话行
         fun previewOf(message: MessageEntity, otherName: String?): String = when (message.kind) {
