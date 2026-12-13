@@ -26,6 +26,7 @@ private val bgFreqKey = stringPreferencesKey("bg_active_freq")
 private val saveRawRepliesKey = booleanPreferencesKey("save_raw_replies")
 private val autoRetryKey = booleanPreferencesKey("auto_retry")
 private val savePromptSnapshotsKey = booleanPreferencesKey("save_prompt_snapshots")
+private val keepAliveKey = booleanPreferencesKey("keep_alive_silent")
 
 // 系统设置里的开关。和其他设置存在同一个文件里，跟着备份走
 class SystemPrefsStore(private val context: Context) {
@@ -43,6 +44,9 @@ class SystemPrefsStore(private val context: Context) {
 
     // 开发者：每次请求把实际发出去的内容存下来（只留最近一批）。默认关
     val savePromptSnapshots: Flow<Boolean> = context.settingsDataStore.data.map { it[savePromptSnapshotsKey] ?: false }
+
+    // 静音保活：循环播放 30 秒完全静音的音频，让软件挂后台更不容易被杀。默认开
+    val keepAlive: Flow<Boolean> = context.settingsDataStore.data.map { it[keepAliveKey] ?: true }
 
     suspend fun setNotifyDone(on: Boolean) {
         context.settingsDataStore.edit { it[notifyDoneKey] = on }
@@ -66,6 +70,10 @@ class SystemPrefsStore(private val context: Context) {
 
     suspend fun setSavePromptSnapshots(on: Boolean) {
         context.settingsDataStore.edit { it[savePromptSnapshotsKey] = on }
+    }
+
+    suspend fun setKeepAlive(on: Boolean) {
+        context.settingsDataStore.edit { it[keepAliveKey] = on }
     }
 
     companion object {

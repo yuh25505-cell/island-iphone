@@ -4,7 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 
-class AppForeground(application: Application) : Application.ActivityLifecycleCallbacks {
+class AppForeground(private val application: Application) : Application.ActivityLifecycleCallbacks {
 
     @Volatile
     private var startedCount = 0
@@ -17,6 +17,8 @@ class AppForeground(application: Application) : Application.ActivityLifecycleCal
 
     override fun onActivityStarted(activity: Activity) {
         startedCount++
+        // 打开软件时按设置启动静音保活（已经在跑就什么都不会变）
+        KeepAliveService.sync(application)
     }
 
     override fun onActivityStopped(activity: Activity) {

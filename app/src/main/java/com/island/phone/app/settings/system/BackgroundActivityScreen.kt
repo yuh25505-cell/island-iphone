@@ -25,6 +25,7 @@ import com.island.phone.app.settings.SettingsRow
 import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.data.settings.BgFreq
 import com.island.phone.data.settings.SystemPrefsStore
+import com.island.phone.service.KeepAliveService
 import com.island.phone.ui.dialog.IosActionSheet
 import com.island.phone.ui.dialog.SheetAction
 import kotlinx.coroutines.launch
@@ -36,6 +37,7 @@ fun BackgroundActivityScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val enabled by store.bgActive.collectAsState(initial = false)
     val freq by store.bgFreq.collectAsState(initial = BgFreq.MID)
+    val keepAlive by store.keepAlive.collectAsState(initial = true)
     var freqSheet by remember { mutableStateOf(false) }
     val tick = rememberResumeTick()
     val ignoring = remember(tick) {
@@ -57,6 +59,15 @@ fun BackgroundActivityScreen(onBack: () -> Unit) {
                         divider = false,
                         onClick = { freqSheet = true },
                     )
+                }
+            }
+            SettingsGap()
+            SettingsGroup {
+                SettingsSwitchRow(title = "静音保活", checked = keepAlive, divider = false) { v ->
+                    scope.launch {
+                        store.setKeepAlive(v)
+                        KeepAliveService.sync(context)
+                    }
                 }
             }
             SettingsGap()

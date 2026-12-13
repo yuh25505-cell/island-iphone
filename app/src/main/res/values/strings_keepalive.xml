@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keepalive_channel">静音保活</string>
+    <string name="keepalive_text">保活运行中</string>
+</resources>
