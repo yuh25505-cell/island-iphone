@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,7 +66,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.R
-import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.core.theme.IslandTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,11 +73,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 对话页的气泡零件（照苹果「信息」）：我的蓝色在右，对方浅灰在左；一串连续消息只有最后一条带尾巴和头像。
+// 对话页的气泡零件（照苹果「信息」）：我的绿色在右，对方浅灰在左，两边都不显示头像；一串连续消息只有最后一条带尾巴。
 // 气泡做成独立组件，后面查岗、一起听直接拿来用
 
 private val TAIL_WIDTH = 6.dp
-private const val AVATAR_DP = 30
+
+// 我发的气泡颜色：苹果「信息」的绿
+private val MINE_BUBBLE = Color(0xFF34C759)
 
 // 气泡形状：圆角 18 的长条，要尾巴时在下角多出一个弯钩
 class ChatBubbleShape(private val mine: Boolean, private val tail: Boolean) : Shape {
@@ -112,7 +112,7 @@ class ChatBubbleShape(private val mine: Boolean, private val tail: Boolean) : Sh
 // 气泡里引用块显示的内容：作者加被引用的那一句
 class ChatQuoteView(val author: String, val text: String)
 
-// 一行消息：对方的左边带头像位（只有一串的最后一条真的画头像），气泡内容由调用的人传进来
+// 一行消息：靠左或靠右，不画头像，气泡内容由调用的人传进来
 @Composable
 fun ChatMessageRow(
     mine: Boolean,
@@ -123,18 +123,10 @@ fun ChatMessageRow(
     bubble: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = topGap),
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = topGap),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (!mine) {
-            if (showAvatar) {
-                AvatarCircle(source = avatarPath, name = name, size = AVATAR_DP.dp)
-            } else {
-                Spacer(Modifier.width(AVATAR_DP.dp))
-            }
-            Spacer(Modifier.width(2.dp))
-        }
         bubble()
     }
 }
@@ -152,7 +144,7 @@ fun ChatTextBubble(
 ) {
     val colors = IslandTheme.colors
     val density = LocalDensity.current
-    val background = if (mine) colors.accent else colors.gray5
+    val background = if (mine) MINE_BUBBLE else colors.gray5
     val foreground = if (mine) Color.White else colors.label
     val shape = remember(mine, tail) { ChatBubbleShape(mine, tail) }
     val longPress by rememberUpdatedState(onLongPress)
@@ -175,8 +167,8 @@ fun ChatTextBubble(
                 )
             }
             .padding(
-                start = if (mine) 12.dp else 12.dp + TAIL_WIDTH,
-                end = if (mine) 12.dp + TAIL_WIDTH else 12.dp,
+                start = if (mine) 14.dp else 14.dp + TAIL_WIDTH,
+                end = if (mine) 14.dp + TAIL_WIDTH else 14.dp,
                 top = 8.dp,
                 bottom = 8.dp,
             ),
@@ -218,7 +210,7 @@ fun ChatTextBubble(
 }
 
 // 图片消息：圆角图片，先按存好的「宽 x 高」把位置占好再加载，滚动不抖；没加载出来时显示灰底
-private val IMAGE_SHAPE = RoundedCornerShape(16.dp)
+private val IMAGE_SHAPE = RoundedCornerShape(18.dp)
 
 @Composable
 fun ChatImageBubble(
