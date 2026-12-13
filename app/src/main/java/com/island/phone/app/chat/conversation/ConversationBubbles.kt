@@ -10,10 +10,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +38,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.R
 import com.island.phone.core.theme.IslandTheme
+import com.island.phone.ui.glass.liquidGlass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -312,7 +313,7 @@ fun ChatTimeSeparator(millis: Long) {
     )
 }
 
-// 列表没在最底下时，右下角的圆形「回到底部」按钮
+// 列表没在最底下时，右下角的圆形「回到底部」按钮：液态玻璃（和顶栏、输入栏一样，能透出后面的消息），按下变淡
 @Composable
 fun ChatToBottomButton(visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = IslandTheme.colors
@@ -323,14 +324,14 @@ fun ChatToBottomButton(visible: Boolean, modifier: Modifier, onClick: () -> Unit
         exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f),
     ) {
         val tint = colors.accent
+        val source = remember { MutableInteractionSource() }
+        val pressed by source.collectIsPressedAsState()
         Box(
             Modifier
-                .size(40.dp)
-                .shadow(4.dp, CircleShape)
-                .clip(CircleShape)
-                .background(colors.secondaryBackground)
-                .border(0.5.dp, colors.separator, CircleShape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+                .size(44.dp)
+                .alpha(if (pressed) 0.4f else 1f)
+                .liquidGlass(CircleShape)
+                .clickable(interactionSource = source, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(16.dp)) {
