@@ -1,13 +1,15 @@
 package com.island.phone.net
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
@@ -93,7 +95,15 @@ class ChatClient(
         }
 
         val call = client.newCall(httpRequest)
-        val handle = currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
+        // 旁边守着的小协程：一收到“取消”就立刻掐断网络请求。
+        // 以前是等整个任务彻底结束才掐，可网络读取卡住时任务结束不了，停止就要等很久
+        val watcher = CoroutineScope(currentCoroutineContext()).launch {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
+            }
+        }
         try {
             val response = try {
                 call.execute()
@@ -133,7 +143,7 @@ class ChatClient(
                 if (!finished) emit(ChatEvent.Done(null))
             }
         } finally {
-            handle?.dispose()
+            watcher.cancel()
         }
     }.flowOn(Dispatchers.IO)
 

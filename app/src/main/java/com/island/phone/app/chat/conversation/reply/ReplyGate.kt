@@ -44,10 +44,12 @@ class ReplyGate<K : Any>(private val scope: CoroutineScope) {
         return true
     }
 
-    /** “停止”按钮。 */
+    /** “停止”按钮：界面上立刻变回“回复”，后台那一路随后掐断，不用等它自己收尾。 */
     @Synchronized
     fun stop(id: K) {
-        jobs[id]?.cancel()
+        val job = jobs.remove(id) ?: return
+        _running.update { it - id }
+        job.cancel()
     }
 
     /** 我又发了新消息时调用，旧的失败记录清掉。 */
