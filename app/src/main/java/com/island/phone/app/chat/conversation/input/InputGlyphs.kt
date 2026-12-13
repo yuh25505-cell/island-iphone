@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 // 输入栏和面板用到的几个线条图标，自己画，不依赖图标库
-enum class InputGlyph { Plus, Smile, Expand, Picture, Close }
+enum class InputGlyph { Plus, Smile, Expand, Picture, Close, Transfer }
 
 @Composable
 fun InputGlyphIcon(glyph: InputGlyph, tint: Color, modifier: Modifier = Modifier) {
@@ -78,6 +78,15 @@ fun InputGlyphIcon(glyph: InputGlyph, tint: Color, modifier: Modifier = Modifier
             InputGlyph.Close -> {
                 drawLine(tint, Offset(w * 0.28f, h * 0.28f), Offset(w * 0.72f, h * 0.72f), line, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.72f, h * 0.28f), Offset(w * 0.28f, h * 0.72f), line, StrokeCap.Round)
+            }
+            // 转账：上面一条向右的箭头，下面一条向左的箭头
+            InputGlyph.Transfer -> {
+                drawLine(tint, Offset(w * 0.2f, h * 0.36f), Offset(w * 0.8f, h * 0.36f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.8f, h * 0.36f), Offset(w * 0.64f, h * 0.2f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.8f, h * 0.36f), Offset(w * 0.64f, h * 0.52f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.8f, h * 0.66f), Offset(w * 0.2f, h * 0.66f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.2f, h * 0.66f), Offset(w * 0.36f, h * 0.5f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.2f, h * 0.66f), Offset(w * 0.36f, h * 0.82f), line, StrokeCap.Round)
             }
         }
     }
