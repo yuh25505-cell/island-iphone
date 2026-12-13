@@ -27,6 +27,8 @@ enum class NotifyTestResult { SENT, NO_PERMISSION, CHANNEL_OFF }
 
 object ReplyNotifier {
     const val RUNNING_ID = 1001
+    const val EXTRA_CHAT_ID = "island.open_chat_id"
+    private const val CHAT_TASK_PREFIX = "chat:"
     private const val TEST_ID = 1002
     private const val CHANNEL_RUNNING = "reply_running"
 
@@ -114,7 +116,7 @@ object ReplyNotifier {
             while (list.size > MAX_LINES) list.removeAt(0)
             ArrayList(list)
         }
-        postMessages(context, id, title, lines)
+        postMessages(context, taskId, title, lines)
     }
 
     // 是不是真的会弹通知：设置里开着、系统放行了（给调用的人决定要不要按条稍等一下）
@@ -200,13 +202,15 @@ object ReplyNotifier {
     }
 
     @SuppressLint("MissingPermission")
-    private fun postMessages(context: Context, id: Int, title: String, lines: List<Line>) {
+    private fun postMessages(context: Context, taskId: String, title: String, lines: List<Line>) {
         ensureChannels(context)
         if (!enabled(context)) return
+        val id = taskId.hashCode()
         val tone = doneTone(context)
         val notification = buildMessages(
             context,
             if (tone != null) CHANNEL_DONE_CUSTOM else CHANNEL_DONE,
+            taskId,
             title,
             lines,
         )
@@ -217,7 +221,13 @@ object ReplyNotifier {
         if (tone != null) RingtonePlayer.notifyTone(context, tone)
     }
 
-    private fun buildMessages(context: Context, channelId: String, title: String, lines: List<Line>): Notification {
+    private fun buildMessages(
+        context: Context,
+        channelId: String,
+        taskId: String,
+        title: String,
+        lines: List<Line>,
+    ): Notification {
         val me = Person.Builder().setName(context.getString(R.string.app_name)).build()
         val sender = Person.Builder().setName(title).build()
         val style = NotificationCompat.MessagingStyle(me)
@@ -232,7 +242,7 @@ object ReplyNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(last.time)
             .setAutoCancel(true)
-            .setContentIntent(openAppIntent(context))
+            .setContentIntent(openAppIntent(context, taskId))
             .build()
     }
 
@@ -255,13 +265,20 @@ object ReplyNotifier {
         return RingtoneFiles.fileOf(context, picked.fileName).takeIf { it.exists() }
     }
 
-    private fun openAppIntent(context: Context): PendingIntent {
+    // 带会话任务编号时，点通知直接进那个对话；每个会话用自己的请求号，互相不覆盖
+    private fun openAppIntent(context: Context, taskId: String = ""): PendingIntent {
+        val chatId = if (taskId.startsWith(CHAT_TASK_PREFIX)) {
+            taskId.removePrefix(CHAT_TASK_PREFIX).toLongOrNull()
+        } else {
+            null
+        }
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (chatId != null) putExtra(EXTRA_CHAT_ID, chatId)
         }
         return PendingIntent.getActivity(
             context,
-            0,
+            if (chatId != null) taskId.hashCode() else 0,
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )

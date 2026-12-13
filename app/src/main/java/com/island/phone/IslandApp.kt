@@ -3,6 +3,7 @@ package com.island.phone
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +67,12 @@ import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.settings.ApiKind
 
 @Composable
-fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
+fun IslandApp(
+    mode: ThemeMode,
+    onModeChange: (ThemeMode) -> Unit,
+    openChatId: Long = 0L,
+    onChatOpened: () -> Unit = {},
+) {
     val navigator = remember { IslandNavigator(Route.Home) }
     var booting by rememberSaveable { mutableStateOf(true) }
     var locked by rememberSaveable { mutableStateOf(true) }
@@ -76,6 +82,14 @@ fun IslandApp(mode: ThemeMode, onModeChange: (ThemeMode) -> Unit) {
     var memoryRev by remember { mutableStateOf(0) }
     // 屿年里有总结被改过、恢复过、删过后加一，总结列表按新数字重新读一遍
     var summaryRev by remember { mutableStateOf(0) }
+    // 点消息通知进来：跳过开机和锁屏，直接到那个人的聊天页
+    LaunchedEffect(openChatId) {
+        if (openChatId <= 0L) return@LaunchedEffect
+        booting = false
+        locked = false
+        navigator.openConversation(openChatId)
+        onChatOpened()
+    }
     AppearanceProvider {
     Box(Modifier.fillMaxSize()) {
         IslandNavHost(navigator) { route ->
