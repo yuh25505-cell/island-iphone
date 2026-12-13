@@ -1,6 +1,7 @@
 package com.island.phone.app.chat.conversation.reply
 
 import android.content.Context
+import android.os.SystemClock
 import com.island.phone.IslandApplication
 import com.island.phone.ai.context.ContextReadRequest
 import com.island.phone.ai.context.ContextReader
@@ -36,14 +37,17 @@ import com.island.phone.net.ReplyGuard
 import com.island.phone.service.AppForeground
 import com.island.phone.service.BannerHandoff
 import com.island.phone.service.ReplyNotifier
+import com.island.phone.service.ReplyTrace
 import com.island.phone.service.ReplyTaskManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.island.phone.ai.parse.ChatMessage as ParsedMessage
 
@@ -89,7 +93,7 @@ class ChatReplyEngine(
     fun reply(conversationId: Long) {
         dismissNotice(conversationId)
         gate.start(conversationId) {
-            tasks.keepAlive(taskId(conversationId)) { generate(conversationId) }
+            tasks.keepAlive(taskId(conversationId)) { traced(conversationId) { generate(conversationId) } }
         }
     }
 
@@ -102,6 +106,34 @@ class ChatReplyEngine(
     }
 
     private fun taskId(conversationId: Long) = "chat:$conversationId"
+
+    private fun trace(text: String) = ReplyTrace.log(context, text)
+
+    // 回复全程记录：开始、结束，以及每秒一次的心跳，发现一秒的等待实际过了好几秒就记下来（说明软件被系统冻住了）
+    private suspend fun traced(conversationId: Long, block: suspend () -> Unit) = coroutineScope {
+        val began = SystemClock.elapsedRealtime()
+        trace("开始回复 会话=$conversationId 在前台=${foreground.isForeground}")
+        val beat = launch {
+            var last = SystemClock.elapsedRealtime()
+            while (true) {
+                delay(1000)
+                val now = SystemClock.elapsedRealtime()
+                if (now - last > 3000) {
+                    trace("被冻住 1秒的等待实际过了${(now - last) / 1000}秒 在前台=${foreground.isForeground}")
+                }
+                last = now
+            }
+        }
+        try {
+            block()
+            trace("回复结束 共${(SystemClock.elapsedRealtime() - began) / 1000}秒")
+        } catch (e: Exception) {
+            trace("回复中断 ${e.javaClass.simpleName} ${e.message.orEmpty().take(80)}")
+            throw e
+        } finally {
+            beat.cancel()
+        }
+    }
 
     private fun visible(conversationId: Long) = visibleId == conversationId && foreground.isForeground
 
@@ -160,6 +192,8 @@ class ChatReplyEngine(
         }
         val parseContext = ChatContext.single(ChatScene.PRIVATE, character.name, persona.name, history)
 
+        trace("发出请求 在前台=${foreground.isForeground}")
+        val asked = SystemClock.elapsedRealtime()
         val outcome = guard.generate(
             config,
             ChatRequest(
@@ -168,8 +202,12 @@ class ChatReplyEngine(
             ),
         ) { raw -> ChatArrayParser.parse(raw, parseContext) }
 
+        trace("请求返回 用了${(SystemClock.elapsedRealtime() - asked) / 1000}秒 在前台=${foreground.isForeground}")
         when (outcome) {
-            is GuardedResult.Failed -> error(outcome.message)
+            is GuardedResult.Failed -> {
+                trace("请求失败 ${outcome.message.take(80)}")
+                error(outcome.message)
+            }
             is GuardedResult.Success -> {
                 // 有限制（只发选中分组 / 不发）时，只认允许的名字；不限制就不过滤
                 val allowedNames = if (stickerScope.limited) allowedStickers.map { it.name }.toSet() else null
@@ -236,7 +274,9 @@ class ChatReplyEngine(
             if (reply !is SilentRead) {
                 if (typing) {
                     val typed = reply is ParsedMessage.Text || reply is ParsedMessage.Quote
-                    act(conversationId, TypingPace.plan(content.first, content.second, typed, first = landed == 0, rhythm = rhythm))
+                    val steps = TypingPace.plan(content.first, content.second, typed, first = landed == 0, rhythm = rhythm)
+                    trace("第${landed + 1}条 ${content.second.length}字 排了${steps.sumOf { it.ms }}毫秒 在前台=${foreground.isForeground}")
+                    act(conversationId, steps)
                 } else if (landed > 0 && !visible(conversationId)) {
                     // 关掉模拟打字时也稍微隔一下，通知的先后顺序才不会乱
                     delay(INSTANT_GAP_MS)
@@ -250,6 +290,7 @@ class ChatReplyEngine(
             val saved = messages.insertReply(conversationId, content.first, content.second, quotedId) ?: return
             if (reply !is SilentRead) {
                 landed++
+                trace("第${landed}条已写入 在页面上=${visible(conversationId)} 通知开着=${ReplyNotifier.enabled(context)}")
                 if (!visible(conversationId)) {
                     // 出现一条记一条未读，列表上的数字和弹窗对得上
                     db.conversationDao().addUnread(conversationId, 1)
@@ -261,6 +302,7 @@ class ChatReplyEngine(
                             name,
                             ChatMessageRepository.previewOf(saved, name),
                         )
+                        trace("第${landed}条通知已发出")
                     }
                 }
             }

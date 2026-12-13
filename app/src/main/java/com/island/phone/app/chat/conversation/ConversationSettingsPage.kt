@@ -1,5 +1,7 @@
 package com.island.phone.app.chat.conversation
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,6 +46,7 @@ import com.island.phone.app.chat.ChatCard
 import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.core.theme.IslandTheme
+import com.island.phone.service.ReplyTrace
 import com.island.phone.data.db.chat.ChatSettingsEntity
 import com.island.phone.data.db.chat.StickerScope
 import com.island.phone.data.db.chat.StickerScopeMode
@@ -73,6 +76,7 @@ fun ConversationSettingsPage(
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf(StickerScope()) }
     var humanTyping by remember { mutableStateOf(true) }
+    var traceCopied by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf<List<StickerGroupEntity>>(emptyList()) }
     var modeMenu by remember { mutableStateOf(false) }
     var groupMenu by remember { mutableStateOf(false) }
@@ -153,8 +157,20 @@ fun ConversationSettingsPage(
                     PsetRow(
                         title = stringResource(R.string.chat_pset_sticker),
                         value = valueText,
-                        divider = false,
+                        divider = true,
                         onClick = { modeMenu = true },
+                    )
+                    PsetRow(
+                        title = stringResource(R.string.chat_pset_trace),
+                        value = if (traceCopied) stringResource(R.string.chat_pset_trace_done) else "",
+                        divider = false,
+                        onClick = {
+                            val board = context.getSystemService(ClipboardManager::class.java)
+                            runCatching {
+                                board.setPrimaryClip(ClipData.newPlainText("trace", ReplyTrace.dump(context)))
+                                traceCopied = true
+                            }
+                        },
                     )
                 }
                 Spacer(Modifier.height(20.dp))
