@@ -77,9 +77,13 @@ class ChatReplyEngine(
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
-    // 正打开着的对话页的会话编号，0 表示没有
+    // 正打开着的对话页的会话编号，0 表示没有。打开某个对话时，系统通知栏里这个对话的通知一起清掉
     @Volatile
     var visibleId = 0L
+        set(value) {
+            field = value
+            if (value != 0L) ReplyNotifier.cancel(context, taskId(value))
+        }
 
     fun reply(conversationId: Long) {
         dismissNotice(conversationId)
@@ -204,7 +208,8 @@ class ChatReplyEngine(
             .forEach { stickers.describeSent(it.filePath, it.content) }
     }
 
-    // allowedStickers 不为空时，角色发的表情包名字不在里面的整项丢掉
+    // allowedStickers 不为空时，角色发的表情包名字不在里面的整项丢掉。
+    // 没在看这个对话页时，每写进一条就单独弹一次系统通知（像微信、QQ），条与条之间隔一小会儿，才能一条一条弹出来
     private suspend fun write(
         conversationId: Long,
         name: String,
@@ -213,7 +218,7 @@ class ChatReplyEngine(
         allowedStickers: Set<String>?,
     ) {
         var unread = 0
-        var preview = ""
+        var notified = 0
         try {
             for (reply in replies) {
                 if (reply is ParsedMessage.Recall) {
@@ -225,9 +230,14 @@ class ChatReplyEngine(
                     continue
                 }
                 val content = contentOf(reply) ?: continue
-                // 看着对话页时按字数停一下，像在打字；不在页面上就一次写完
-                if (reply !is SilentRead && visible(conversationId)) {
-                    delay((content.second.length * 40L).coerceIn(600L, 2500L))
+                if (reply !is SilentRead) {
+                    if (visible(conversationId)) {
+                        // 看着对话页时按字数停一下，像在打字
+                        delay((content.second.length * 40L).coerceIn(600L, 2500L))
+                    } else if (notified > 0 && ReplyNotifier.enabled(context)) {
+                        // 不在页面上：上一条通知弹出后稍等一下再写下一条，不然几条挤在一起弹不出来
+                        delay(NOTIFY_GAP_MS)
+                    }
                 }
                 val quotedId = if (reply is ParsedMessage.Quote) {
                     recent.lastOrNull { it.kind == MessageKind.TEXT && it.content.contains(reply.quote) }?.id ?: 0L
@@ -235,9 +245,15 @@ class ChatReplyEngine(
                     0L
                 }
                 val saved = messages.insertReply(conversationId, content.first, content.second, quotedId) ?: return
-                if (reply !is SilentRead) {
-                    preview = ChatMessageRepository.previewOf(saved, name)
-                    if (!visible(conversationId)) unread++
+                if (reply !is SilentRead && !visible(conversationId)) {
+                    unread++
+                    notified++
+                    ReplyNotifier.notifyMessage(
+                        context,
+                        taskId(conversationId),
+                        name,
+                        ChatMessageRepository.previewOf(saved, name),
+                    )
                 }
                 changed()
             }
@@ -245,9 +261,6 @@ class ChatReplyEngine(
             if (unread > 0) {
                 db.conversationDao().addUnread(conversationId, unread)
                 changed()
-                if (!visible(conversationId)) {
-                    ReplyNotifier.notifyDone(context, taskId(conversationId), name, preview)
-                }
             }
         }
     }
@@ -280,6 +293,9 @@ class ChatReplyEngine(
 
         // 核对引用原话时往回看的条数
         const val CHECK_WINDOW = 60
+
+        // 没在看对话页时，两条消息通知之间隔多久（毫秒）
+        const val NOTIFY_GAP_MS = 1500L
 
         // 还没识别过的照片，content 只有「宽x高」
         val PHOTO_SIZE = Regex("\\d+x\\d+")
