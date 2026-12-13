@@ -38,13 +38,14 @@ import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.character.PersonaEntity
 
 // 「我」标签（参照苹果「我的」名片页）：居中的大头像加名字（正在使用的人设），点一下进我的人设列表；
-// 下面一张圆角卡片里一行「我的人设」，再下面一张卡片里一行「表情包」（P9-1d）。
+// 下面一张圆角卡片里一行「我的人设」，再下面一张卡片里一行「表情包」（P9-1d），再下面一张卡片里一行「钱包」（P9-1e）。
 // 一个人设都没有时只显示创建按钮
 @Composable
 fun MeScreen(
     onOpenPersonas: () -> Unit,
     onNewPersona: () -> Unit,
     onOpenStickers: () -> Unit = {},
+    onOpenWallet: () -> Unit = {},
 ) {
     val colors = IslandTheme.colors
     val context = LocalContext.current
@@ -109,6 +110,13 @@ fun MeScreen(
                     ChatLinkRow(
                         title = stringResource(R.string.sticker_title),
                         onClick = onOpenStickers,
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                ChatCard {
+                    ChatLinkRow(
+                        title = stringResource(R.string.wallet_title),
+                        onClick = onOpenWallet,
                     )
                 }
             }
