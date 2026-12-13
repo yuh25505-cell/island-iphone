@@ -1,10 +1,14 @@
 package com.island.phone.app.chat.messages
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,24 +34,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.chat.ConversationRow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.math.roundToInt
 
 // 「消息」标签自己的版式零件（参照苹果「信息」）：
 // · 置顶宫格：三列圆形头像，头像下面是名字，有未读的头像右上角挂小红点
@@ -56,6 +60,9 @@ import kotlin.math.roundToInt
 // · 左滑：置顶、删除两个按钮
 
 private const val SWIPE_BUTTON_DP = 80
+
+// 松手时每秒滑过这么多（dp）以上，就按手指甩的方向直接全开或合上，不看停在哪
+private const val SWIPE_FLING_DP = 400
 
 // 今天显示时分，昨天显示「昨天」，更早显示日期
 fun formatConversationTime(millis: Long, yesterdayText: String): String {
@@ -203,7 +210,14 @@ fun ConversationRowContent(row: ConversationRow, name: String, time: String, div
     }
 }
 
-// 左滑露出「置顶」「删除」两个按钮的一行。点一下打开；已经左滑开着时，点一下是把它合上
+// 记着松手后正在滑的那一段动画，手指再按下来时要立刻叫停
+private class SwipeSettle {
+    var job: Job? = null
+}
+
+// 左滑露出「置顶」「删除」两个按钮的一行。点一下打开；已经左滑开着时，点一下是把它合上。
+// 手指按着时位置直接跟手（一个数字，手指动一下就变一下）；松手后按手指甩的速度顺着滑到全开或合上；
+// 两个按钮贴在这一行的右边缘，跟着一起滑出来；整行范围内（包括按钮上）往右拖也能合上
 @Composable
 fun ConversationSwipeRow(
     pinText: String,
@@ -215,44 +229,71 @@ fun ConversationSwipeRow(
 ) {
     val colors = IslandTheme.colors
     val scope = rememberCoroutineScope()
-    val maxPx = with(LocalDensity.current) { (SWIPE_BUTTON_DP * 2).dp.toPx() }
-    val offset = remember { Animatable(0f) }
+    val density = LocalDensity.current
+    val maxPx = with(density) { (SWIPE_BUTTON_DP * 2).dp.toPx() }
+    val flingPx = with(density) { SWIPE_FLING_DP.dp.toPx() }
+    var offsetPx by remember { mutableStateOf(0f) }
+    val settle = remember { SwipeSettle() }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
 
-    Box(Modifier.fillMaxWidth()) {
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
+    fun slideTo(target: Float, velocity: Float) {
+        settle.job?.cancel()
+        settle.job = scope.launch {
+            animate(
+                initialValue = offsetPx,
+                targetValue = target,
+                initialVelocity = velocity,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 450f),
+            ) { value, _ -> offsetPx = value.coerceIn(-maxPx, 0f) }
+        }
+    }
+
+    val dragState = rememberDraggableState { delta ->
+        offsetPx = (offsetPx + delta).coerceIn(-maxPx, 0f)
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .draggable(
+                state = dragState,
+                orientation = Orientation.Horizontal,
+                onDragStarted = { settle.job?.cancel() },
+                onDragStopped = { velocity ->
+                    val open = when {
+                        velocity <= -flingPx -> true
+                        velocity >= flingPx -> false
+                        else -> offsetPx < -maxPx / 2f
+                    }
+                    slideTo(if (open) -maxPx else 0f, velocity)
+                },
+            ),
+    ) {
+        Row(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { translationX = maxPx + offsetPx },
+            horizontalArrangement = Arrangement.End,
+        ) {
             SwipeButton(pinText, colors.accent) {
-                scope.launch { offset.animateTo(0f) }
+                slideTo(0f, 0f)
                 onPin()
             }
             SwipeButton(deleteText, colors.red) {
-                scope.launch { offset.animateTo(0f) }
+                slideTo(0f, 0f)
                 onDelete()
             }
         }
         Box(
             Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .graphicsLayer { translationX = offsetPx }
                 .background(if (pressed) colors.groupedCardSecondary else colors.groupedCard)
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            scope.launch { offset.animateTo(if (offset.value < -maxPx / 2f) -maxPx else 0f) }
-                        },
-                        onDragCancel = {
-                            scope.launch { offset.animateTo(if (offset.value < -maxPx / 2f) -maxPx else 0f) }
-                        },
-                        onHorizontalDrag = { change, dx ->
-                            change.consume()
-                            scope.launch { offset.snapTo((offset.value + dx).coerceIn(-maxPx, 0f)) }
-                        },
-                    )
-                }
                 .clickable(interactionSource = source, indication = null) {
-                    if (offset.value < -1f) {
-                        scope.launch { offset.animateTo(0f) }
+                    if (offsetPx < -1f) {
+                        slideTo(0f, 0f)
                     } else {
                         onClick()
                     }

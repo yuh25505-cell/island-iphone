@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -76,18 +77,21 @@ fun MessagesScreen(
                 if (state.others.isNotEmpty()) {
                     ChatPlainList {
                         state.others.forEachIndexed { index, row ->
-                            val name = row.name ?: unknown
-                            val time = remember(row.conversation.lastActiveAt, yesterday) {
-                                formatConversationTime(row.conversation.lastActiveAt, yesterday)
-                            }
-                            ConversationSwipeRow(
-                                pinText = pinText,
-                                deleteText = deleteText,
-                                onPin = { state.togglePin(row, pinFullText) },
-                                onDelete = { state.askDelete(row, name) },
-                                onClick = { onOpenConversation(row.conversation.id) },
-                            ) {
-                                ConversationRowContent(row, name, time, divider = index < state.others.lastIndex)
+                            // 按会话编号认行：置顶、删除后下面的行不会接着用上面那行的滑动位置
+                            key(row.conversation.id) {
+                                val name = row.name ?: unknown
+                                val time = remember(row.conversation.lastActiveAt, yesterday) {
+                                    formatConversationTime(row.conversation.lastActiveAt, yesterday)
+                                }
+                                ConversationSwipeRow(
+                                    pinText = pinText,
+                                    deleteText = deleteText,
+                                    onPin = { state.togglePin(row, pinFullText) },
+                                    onDelete = { state.askDelete(row, name) },
+                                    onClick = { onOpenConversation(row.conversation.id) },
+                                ) {
+                                    ConversationRowContent(row, name, time, divider = index < state.others.lastIndex)
+                                }
                             }
                         }
                     }
