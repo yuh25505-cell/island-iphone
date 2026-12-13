@@ -78,7 +78,8 @@ private const val TAB_ALL = -1L
 
 // 表情包管理页（P9-1d）：只从聊天 → 我 → 表情包进。
 // 盖在整个页面上的一整页（不是单独路由），左右滑动返回或点左上角箭头关闭。
-// 上面一排分组（点一下切换，长按改名、排序、删除），中间四列宫格，底下工具条：导入文件、粘贴导入；点「编辑」进入多选：移动、删除
+// 上面一排分组（点一下切换，长按改名、排序、删除），中间四列宫格，底下工具条：导入文件、粘贴导入；
+// 点「编辑」进入多选：全选（再点取消全选）、移动（几个）、删除（几个）；切换分组时选中的清空
 @Composable
 fun StickerManagerScreen(onClose: () -> Unit) {
     val colors = IslandTheme.colors
@@ -127,6 +128,9 @@ fun StickerManagerScreen(onClose: () -> Unit) {
     val shown = if (active == TAB_ALL) items else items.filter { it.groupId == active }
     val hasUngrouped = items.any { it.groupId == 0L } && groups.isNotEmpty()
     val addGroupId = if (active > 0) active else 0L
+
+    // 切到另一个分组时把选中的清空，免得删到看不见的表情包
+    LaunchedEffect(active) { selected.clear() }
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) repo.startImport(uri)
@@ -230,15 +234,29 @@ fun StickerManagerScreen(onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (editing) {
+                    val allSelected = shown.isNotEmpty() && shown.all { it.id in selected }
                     ToolbarButton(
-                        text = stringResource(R.string.sticker_move),
+                        text = stringResource(if (allSelected) R.string.sticker_select_none else R.string.sticker_select_all),
+                        color = colors.accent,
+                        enabled = shown.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (allSelected) {
+                                selected.clear()
+                            } else {
+                                shown.forEach { if (it.id !in selected) selected.add(it.id) }
+                            }
+                        },
+                    )
+                    ToolbarButton(
+                        text = stringResource(R.string.sticker_move_count, selected.size),
                         color = colors.accent,
                         enabled = selected.isNotEmpty(),
                         modifier = Modifier.weight(1f),
                         onClick = { moveIds = selected.toList() },
                     )
                     ToolbarButton(
-                        text = stringResource(R.string.sticker_delete),
+                        text = stringResource(R.string.sticker_delete_count, selected.size),
                         color = colors.red,
                         enabled = selected.isNotEmpty(),
                         modifier = Modifier.weight(1f),
