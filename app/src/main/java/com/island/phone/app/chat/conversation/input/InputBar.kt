@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -58,7 +62,8 @@ import com.island.phone.core.theme.IslandTheme
 // 对话页底部输入栏：左边「＋」，中间单行输入框，右边表情按钮和「回复」按钮。
 // 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复。
 // 自动回复在倒计时时，「回复」按钮四周有一圈慢慢变短的细环（countdown 是剩余比例），长按按钮出选项。
-// 文字超过一行时输入框右边出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条
+// 文字超过一行时输入框右边出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条。
+// 键盘一收起，输入框就失去焦点、光标消失；只有用户点了输入框才会有光标和键盘
 @Composable
 fun InputBar(
     value: String,
@@ -82,6 +87,8 @@ fun InputBar(
 ) {
     val colors = IslandTheme.colors
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val imeInsets = WindowInsets.ime
     val fieldShape = RoundedCornerShape(18.dp)
     var boxWidthPx by remember { mutableStateOf(0) }
     var textWidthPx by remember { mutableStateOf(0) }
@@ -92,6 +99,15 @@ fun InputBar(
     val latestTap by rememberUpdatedState(onFieldTap)
     LaunchedEffect(fieldSource) {
         fieldSource.interactions.collect { if (it is PressInteraction.Release) latestTap() }
+    }
+
+    // 键盘从有变到没有（点收起、返回键、点空白处）时，输入框放掉焦点，光标跟着消失
+    LaunchedEffect(Unit) {
+        var wasShown = false
+        snapshotFlow { imeInsets.getBottom(density) > 0 }.collect { shown ->
+            if (wasShown && !shown) focusManager.clearFocus()
+            wasShown = shown
+        }
     }
 
     Column(Modifier.fillMaxWidth().background(colors.background)) {
