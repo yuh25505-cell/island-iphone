@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_glass_emoji_button">表情按钮</string>
+    <string name="chat_glass_show">显示</string>
+    <string name="chat_glass_hide">隐藏</string>
+    <string name="chat_glass_ring">自动回复倒计时圆环</string>
+    <string name="chat_glass_func_emoji">表情</string>
+</resources>
