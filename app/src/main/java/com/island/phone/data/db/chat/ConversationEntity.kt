@@ -35,6 +35,7 @@ data class ConversationEntity(
 
 // 每个会话一份的设置。数字类的设置没填就是空，代码里不写死默认数字
 // autoReplyDueAt：自动回复倒计时的到点时间（毫秒），没有在计时就是空
+// stickerMode / stickerGroups：角色能发哪些表情包（见 StickerScope），默认全部都能发
 @Entity(tableName = "chat_settings")
 data class ChatSettingsEntity(
     @PrimaryKey val conversationId: Long,
@@ -44,6 +45,8 @@ data class ChatSettingsEntity(
     val autoReplySeconds: Int? = null,
     val showSilentThought: Boolean = true,
     val autoReplyDueAt: Long? = null,
+    val stickerMode: Int = 0,
+    val stickerGroups: String = "",
 )
 
 // 会话列表一行：会话本身加对方的名字和头像（私聊从角色表里取）

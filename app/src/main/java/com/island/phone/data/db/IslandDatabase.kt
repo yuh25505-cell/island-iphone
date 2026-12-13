@@ -43,7 +43,7 @@ import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookShelfDao
 
-const val DB_VERSION = 23
+const val DB_VERSION = 24
 const val DB_NAME = "island.db"
 
 @Database(
@@ -120,6 +120,7 @@ abstract class IslandDatabase : RoomDatabase() {
                     MIGRATION_20_21,
                     MIGRATION_21_22,
                     MIGRATION_22_23,
+                    MIGRATION_23_24,
                 )
                 .build()
     }

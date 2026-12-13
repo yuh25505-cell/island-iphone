@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pset_title">私聊设置</string>
+    <string name="chat_pset_sticker">表情包</string>
+    <string name="chat_pset_sticker_all">全部表情包都能发</string>
+    <string name="chat_pset_sticker_groups">只发选中的分组</string>
+    <string name="chat_pset_sticker_none">不发表情包</string>
+    <string name="chat_pset_value_all">全部</string>
+    <string name="chat_pset_value_none">不发</string>
+    <string name="chat_pset_value_groups">%d个分组</string>
+    <string name="chat_pset_ungrouped">未分组</string>
+    <string name="chat_pset_confirm">确定</string>
+</resources>

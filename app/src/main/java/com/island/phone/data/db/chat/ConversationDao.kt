@@ -17,6 +17,10 @@ interface ConversationDao {
     @Query("SELECT * FROM chat_settings WHERE conversationId = :id")
     suspend fun settingsOf(id: Long): ChatSettingsEntity?
 
+    // 改角色能发哪些表情包（模式加选中的分组）
+    @Query("UPDATE chat_settings SET stickerMode = :mode, stickerGroups = :groups WHERE conversationId = :id")
+    suspend fun updateStickerScope(id: Long, mode: Int, groups: String)
+
     // 改自动回复的开关和等待秒数，同时清掉旧的到点时间
     @Query(
         "UPDATE chat_settings SET autoReply = :enabled, autoReplySeconds = :seconds, autoReplyDueAt = NULL " +
