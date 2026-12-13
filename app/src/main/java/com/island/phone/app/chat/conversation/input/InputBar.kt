@@ -39,7 +39,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -47,16 +49,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.island.phone.R
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.ui.glass.liquidGlass
 
-// 对话页底部输入栏（照苹果「信息」）：左边玻璃圆形「＋」，中间玻璃药丸形输入框，表情按钮藏在输入框里靠右（看不见但能点），最右边「回复」按钮。
+// 对话页底部输入栏（照苹果「信息」）：左边玻璃圆形「＋」，中间玻璃药丸形输入框，表情按钮藏在输入框里靠右（看不见但能点），最右边玻璃圆形「回复」按钮（向上箭头，回复中换成停止方块）。
 // 整条没有底色，消息能从下面透出来。
 // 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复。
 // 自动回复倒计时不显示，倒计时中长按「回复」仍然出选项。
@@ -83,6 +87,7 @@ fun InputBar(
     onReplyLongPress: (() -> Unit)? = null,
 ) {
     val colors = IslandTheme.colors
+    val replying = replyText == stringResource(R.string.chat_conv_stop)
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val imeInsets = WindowInsets.ime
@@ -161,17 +166,15 @@ fun InputBar(
                     HiddenEmojiButton(onEmoji)
                 }
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             var replyPressed by remember { mutableStateOf(false) }
             val latestReply by rememberUpdatedState(onReply)
             val latestLongPress by rememberUpdatedState(onReplyLongPress)
             Box(
                 Modifier
-                    .padding(3.dp)
-                    .height(36.dp)
-                    .alpha(if (!replyEnabled) 0.35f else if (replyPressed) 0.6f else 1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(colors.accent)
+                    .size(40.dp)
+                    .alpha(if (!replyEnabled) 0.35f else if (replyPressed) 0.4f else 1f)
+                    .liquidGlass(CircleShape)
                     .pointerInput(replyEnabled) {
                         if (replyEnabled) {
                             detectTapGestures(
@@ -184,14 +187,27 @@ fun InputBar(
                                 onTap = { latestReply() },
                             )
                         }
-                    }
-                    .padding(horizontal = 14.dp),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(
-                    text = replyText,
-                    style = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                )
+                val tint = colors.accent
+                Canvas(Modifier.size(18.dp)) {
+                    if (replying) {
+                        val side = size.width * 0.62f
+                        drawRoundRect(
+                            tint,
+                            topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f),
+                            size = Size(side, side),
+                            cornerRadius = CornerRadius(2.5.dp.toPx()),
+                        )
+                    } else {
+                        val line = 2.4.dp.toPx()
+                        val c = size.width / 2f
+                        drawLine(tint, Offset(c, size.height - line / 2f), Offset(c, line / 2f), line, StrokeCap.Round)
+                        drawLine(tint, Offset(c - size.width * 0.34f, size.height * 0.42f), Offset(c, line / 2f), line, StrokeCap.Round)
+                        drawLine(tint, Offset(c + size.width * 0.34f, size.height * 0.42f), Offset(c, line / 2f), line, StrokeCap.Round)
+                    }
+                }
             }
         }
     }
