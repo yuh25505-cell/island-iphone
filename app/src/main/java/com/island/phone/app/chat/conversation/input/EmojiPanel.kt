@@ -72,7 +72,7 @@ private const val TAB_RECENT = -2L
 private const val TAB_ALL = -1L
 private const val RECENT_LIMIT = 30
 
-// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组，长按分组出「改名、删除分组」）、「选择」、最右边的「＋」（点开下拉菜单：导入文件、粘贴导入）；
+// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、默认分组、各个分组，长按分组出「改名、删除分组」，默认分组不能长按）、「选择」、最右边的「＋」（点开下拉菜单：导入文件、粘贴导入）；
 // 中间五列宫格，每张下面显示名字，点一张直接发出去，长按一张出改名、移动分组、删除；
 // 点「选择」进入多选：点一张选中/取消，底下三个按钮：全选（再点取消全选）、移动（一次挑分组把选中的全挤过去）、删除（确认后删除选中的）。切换标签时选中的会清空
 @Composable
@@ -140,6 +140,9 @@ fun EmojiPanel(
                     }
                     item(key = "all") {
                         PanelTab(stringResource(R.string.sticker_tab_all), active == TAB_ALL, { tab = TAB_ALL })
+                    }
+                    item(key = "none") {
+                        PanelTab(stringResource(R.string.sticker_tab_none), active == 0L, { tab = 0L })
                     }
                     items(groups, key = { it.id }) { g ->
                         PanelTab(g.name, active == g.id, { tab = g.id }, { groupLong(g) })

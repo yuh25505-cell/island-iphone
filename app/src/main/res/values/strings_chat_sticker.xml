@@ -3,7 +3,7 @@
     <string name="sticker_title">表情包</string>
     <string name="sticker_tab_recent">最近</string>
     <string name="sticker_tab_all">全部</string>
-    <string name="sticker_tab_none">未分组</string>
+    <string name="sticker_tab_none">默认分组</string>
     <string name="sticker_edit">编辑</string>
     <string name="sticker_done">完成</string>
     <string name="sticker_select">选择</string>

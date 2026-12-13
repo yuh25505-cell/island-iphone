@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
 private const val TAB_ALL = -1L
 
 // 表情包管理页（P9-1d）：只从聊天 → 我 → 表情包进。
-// 盖在整个页面上的一整页（不是单独路由），左右滑动返回或点左上角箭头关闭。
-// 上面一排分组（点一下切换，长按改名、排序、删除），中间四列宫格，底下工具条：导入文件、粘贴导入；
+// 盖在整个页面上的一整页（不是单独路由），进出没有动画，左右滑动返回或点左上角箭头关闭。
+// 上面一排分组（点一下切换，长按改名、排序、删除；「默认分组」固定存在，不能长按操作），中间四列宫格，底下工具条：导入文件、粘贴导入；
 // 点「编辑」进入多选：全选（再点取消全选）、移动（几个）、删除（几个）；切换分组时选中的清空
 @Composable
 fun StickerManagerScreen(onClose: () -> Unit) {
@@ -119,14 +119,9 @@ fun StickerManagerScreen(onClose: () -> Unit) {
         selected.removeAll { it !in alive }
     }
 
-    // 选中的分组被删掉、或者「未分组」没东西了，回到「全部」
-    val active = when {
-        tab > 0 && groups.none { it.id == tab } -> TAB_ALL
-        tab == 0L && items.none { it.groupId == 0L } -> TAB_ALL
-        else -> tab
-    }
+    // 选中的分组被删掉了，回到「全部」
+    val active = if (tab > 0 && groups.none { it.id == tab }) TAB_ALL else tab
     val shown = if (active == TAB_ALL) items else items.filter { it.groupId == active }
-    val hasUngrouped = items.any { it.groupId == 0L } && groups.isNotEmpty()
     val addGroupId = if (active > 0) active else 0L
 
     // 切到另一个分组时把选中的清空，免得删到看不见的表情包
@@ -178,8 +173,8 @@ fun StickerManagerScreen(onClose: () -> Unit) {
                 item(key = "all") {
                     GroupChip(stringResource(R.string.sticker_tab_all), active == TAB_ALL, { tab = TAB_ALL }, null)
                 }
-                if (hasUngrouped) {
-                    item(key = "none") { GroupChip(noneText, active == 0L, { tab = 0L }, null) }
+                item(key = "none") {
+                    GroupChip(noneText, active == 0L, { tab = 0L }, null)
                 }
                 items(groups, key = { it.id }) { g ->
                     GroupChip(g.name, active == g.id, { tab = g.id }, { menuGroup = g })

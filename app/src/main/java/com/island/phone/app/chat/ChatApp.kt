@@ -1,9 +1,5 @@
 package com.island.phone.app.chat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +23,7 @@ import com.island.phone.core.theme.IslandTheme
 
 // 聊天 App：底部标签栏三个：「消息」「联系人」「我」，从左到右。
 // 点一行会话进对话页，对话页在 P9-1b 做，所以 onOpenConversation 暂时默认什么都不做。
-// 「我」里的「表情包」打开管理页，从右边推进来盖在整个聊天 App 上（P9-1d）
+// 「我」里的「表情包」打开管理页，直接盖在整个聊天 App 上，进出都没有动画（P9-1d）
 @Composable
 fun ChatApp(
     onNewCharacter: (isNpc: Boolean) -> Unit,
@@ -65,11 +61,7 @@ fun ChatApp(
                 onSelect = { tab = it },
             )
         }
-        AnimatedVisibility(
-            visible = stickersOpen,
-            enter = slideInHorizontally(tween(300)) { it },
-            exit = slideOutHorizontally(tween(250)) { it },
-        ) {
+        if (stickersOpen) {
             StickerManagerScreen(onClose = { stickersOpen = false })
         }
     }

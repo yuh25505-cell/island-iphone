@@ -8,6 +8,9 @@ object StickerNames {
     private const val MAX_DESCRIPTION = 80
     private const val MAX_GROUP = 24
 
+    // 固定的默认分组（分组号 0，不存进分组表）。别的分组不能叫这个名字
+    private const val DEFAULT_GROUP = "默认分组"
+
     // 名字里不允许出现：全角竖线、英文双引号、换行（模型清单用它们分隔）
     private fun bad(c: Char): Boolean = c == '｜' || c == '"' || c == '\n' || c == '\r'
 
@@ -18,8 +21,11 @@ object StickerNames {
 
     fun cleanDescription(raw: String): String = raw.filterNot { bad(it) }.trim().take(MAX_DESCRIPTION)
 
-    fun cleanGroup(raw: String): String =
-        raw.filterNot { bad(it) }.trim().trimEnd('：', ':', '；', ';', ' ').trim().take(MAX_GROUP)
+    // 返回空表示不能用作分组名（建分组时会落到默认分组，改名时不改）
+    fun cleanGroup(raw: String): String {
+        val name = raw.filterNot { bad(it) }.trim().trimEnd('：', ':', '；', ';', ' ').trim().take(MAX_GROUP)
+        return if (name == DEFAULT_GROUP) "" else name
+    }
 
     // 导入文件里的名字是软件自动生成的（一串数字、mmexport、IMG 这类）
     private val AUTO = Regex("^\\D{0,12}[_\\- ]?\\d{4,}\\D{0,6}$")
