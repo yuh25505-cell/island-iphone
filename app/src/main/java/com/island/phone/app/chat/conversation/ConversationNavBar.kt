@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,7 +57,7 @@ fun ConversationNavBar(
         Box(Modifier.statusBarsPadding().fillMaxWidth().height(104.dp)) {
             NavCircleButton(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 2.dp), onBack) {
                 val tint = colors.label
-                Canvas(Modifier.size(width = 10.dp, height = 18.dp)) {
+                Canvas(Modifier.size(width = 10.dp, height = 18.dp).offset(x = (-1.5).dp)) {
                     val stroke = 2.4.dp.toPx()
                     val w = size.width
                     val h = size.height
@@ -109,7 +110,7 @@ fun ConversationNavBar(
             }
             NavCircleButton(Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 2.dp), onMore) {
                 val tint = colors.label
-                Canvas(Modifier.size(width = 20.dp, height = 6.dp)) {
+                Canvas(Modifier.size(width = 28.dp, height = 6.dp)) {
                     val r = size.height / 2f
                     val step = (size.width - r * 2f) / 2f
                     for (i in 0..2) drawCircle(tint, radius = r, center = Offset(r + step * i, r))
