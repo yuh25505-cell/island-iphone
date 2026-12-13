@@ -39,6 +39,7 @@ import com.island.phone.data.db.sticker.StickerGroupEntity
 import com.island.phone.data.db.wallet.WalletAccountEntity
 import com.island.phone.data.db.wallet.WalletDao
 import com.island.phone.data.db.wallet.WalletFlowEntity
+import com.island.phone.data.db.wallet.WalletSourceEntity
 import com.island.phone.data.db.worldbook.MIGRATION_10_11
 import com.island.phone.data.db.worldbook.MIGRATION_11_12
 import com.island.phone.data.db.worldbook.WorldbookDao
@@ -46,7 +47,7 @@ import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookShelfDao
 
-const val DB_VERSION = 26
+const val DB_VERSION = 27
 const val DB_NAME = "island.db"
 
 @Database(
@@ -59,6 +60,7 @@ const val DB_NAME = "island.db"
         StickerEntity::class,
         WalletAccountEntity::class,
         WalletFlowEntity::class,
+        WalletSourceEntity::class,
         MemoryRecordEntity::class,
         MemoryEmbeddingEntity::class,
         MemorySourceEntity::class,
@@ -129,6 +131,7 @@ abstract class IslandDatabase : RoomDatabase() {
                     MIGRATION_23_24,
                     MIGRATION_24_25,
                     MIGRATION_25_26,
+                    MIGRATION_26_27,
                 )
                 .build()
     }

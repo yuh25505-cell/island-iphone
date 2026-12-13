@@ -8,20 +8,29 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,266 +38,338 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
-import com.island.phone.R
-import com.island.phone.app.chat.ChatCard
-import com.island.phone.app.chat.ChatPage
 import com.island.phone.app.settings.AvatarCircle
+import com.island.phone.app.wallet.BackChevron
+import com.island.phone.app.wallet.WalletEdit
+import com.island.phone.app.wallet.WalletEditors
+import com.island.phone.app.wallet.money
+import com.island.phone.app.wallet.signedMoney
+import com.island.phone.app.wallet.walletDay
 import com.island.phone.core.theme.IslandTheme
+import com.island.phone.data.db.character.PersonaEntity
+import com.island.phone.data.db.wallet.WalletAccountEntity
 import com.island.phone.data.db.wallet.WalletFlowEntity
 import com.island.phone.data.db.wallet.WalletKind
-import com.island.phone.data.db.wallet.WalletStatus
+import com.island.phone.data.db.wallet.WalletOwner
+import com.island.phone.data.db.wallet.WalletSourceEntity
 import com.island.phone.data.repo.WalletRevision
-import com.island.phone.ui.dialog.FormField
-import com.island.phone.ui.dialog.IosAlertDialog
-import com.island.phone.ui.dialog.IosFormDialog
-import kotlinx.coroutines.launch
-import java.math.BigDecimal
-import java.math.RoundingMode
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.island.phone.ui.dialog.IosActionSheet
+import com.island.phone.ui.dialog.IosToast
+import com.island.phone.ui.dialog.SheetAction
+import java.util.Calendar
 
-private val CardDay = Color(0xFF1C1C1E)
-private val CardNight = Color(0xFF2C2C2E)
+private const val HOME = 0
+private const val SOURCES = 1
+private const val BILLS = 2
 
-// 把「分」写成带两位小数和千位逗号的金额文字
-fun formatCents(cents: Long): String =
-    String.format(Locale.US, "%,.2f", BigDecimal.valueOf(cents).movePointLeft(2))
-
-// 把输入的金额文字（可带正负号）转成「分」；不是数字、是零或大得离谱时返回 null
-fun parseCents(text: String): Long? {
-    val value = text.trim().replace(",", "").toBigDecimalOrNull() ?: return null
-    val cents = value.setScale(2, RoundingMode.HALF_UP).movePointRight(2)
-    if (cents.signum() == 0 || cents.abs() > BigDecimal("100000000000000")) return null
-    return cents.toLong()
-}
-
-// 钱包页（P9-1e，参考苹果钱包）：聊天 → 我 → 钱包。盖在整个聊天 App 上，进出没有动画。
-// 最上面一张深色圆角卡（日间也是深色，夜间略亮的深灰）放大号余额；下面并排两个药丸按钮「转账」「调整余额」；
-// 再下面是流水，按日期分组，每行左边圆形头像、右边金额（收入绿色加号，支出常规色减号）；点一行弹居中详情
+// 我的钱包（聊天 → 我 → 钱包）：每个人设一份。大号居中余额、三个圆按钮、本月收支条、三行入口
 @Composable
 fun WalletScreen(onClose: () -> Unit) {
     val colors = IslandTheme.colors
     val context = LocalContext.current
-    val app = remember { context.applicationContext as IslandApplication }
-    val repo = app.walletRepository
-    val scope = rememberCoroutineScope()
+    val repo = remember { (context.applicationContext as IslandApplication).walletRepository }
     val revision = WalletRevision.value.intValue
 
-    var balance by remember { mutableStateOf(0L) }
+    var personas by remember { mutableStateOf<List<PersonaEntity>>(emptyList()) }
+    var personaId by rememberSaveable { mutableLongStateOf(0L) }
+    var account by remember { mutableStateOf<WalletAccountEntity?>(null) }
     var flows by remember { mutableStateOf<List<WalletFlowEntity>>(emptyList()) }
-    var adjustOpen by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<WalletFlowEntity?>(null) }
+    var sources by remember { mutableStateOf<List<WalletSourceEntity>>(emptyList()) }
+    var page by rememberSaveable { mutableStateOf(HOME) }
+    var filter by rememberSaveable { mutableStateOf(0) }
+    var edit by remember { mutableStateOf<WalletEdit?>(null) }
+    var switching by remember { mutableStateOf(false) }
+    var payMenu by remember { mutableStateOf(false) }
+    var payPurpose by remember { mutableStateOf<PayPurpose?>(null) }
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var toast by remember { mutableStateOf("") }
+    var toastOn by remember { mutableStateOf(false) }
 
-    LaunchedEffect(revision) {
-        balance = repo.balance()
-        flows = repo.flows()
+    LaunchedEffect(revision, personaId) {
+        repo.cleanup()
+        personas = repo.personas()
+        if (personas.none { it.id == personaId }) personaId = personas.firstOrNull()?.id ?: 0L
+        if (personaId != 0L) {
+            val owner = WalletOwner(WalletOwner.PERSONA, personaId)
+            account = repo.account(owner)
+            flows = repo.flows(owner)
+            sources = repo.sources(owner)
+        }
     }
 
-    BackHandler(enabled = true, onBack = onClose)
+    BackHandler { if (page == HOME) onClose() else page = HOME }
 
-    val dayFormat = remember { SimpleDateFormat("yyyy年M月d日", Locale.CHINA) }
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.CHINA) }
-    val adjustName = stringResource(R.string.wallet_adjust_name)
+    val owner = WalletOwner(WalletOwner.PERSONA, personaId)
+    val current = account?.takeIf { it.ownerId == personaId }
+    val balance = current?.balanceCents ?: 0L
+    val hasPassword = current?.payHash?.isNotEmpty() == true
+    val persona = personas.firstOrNull { it.id == personaId }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(colors.groupedBackground)
-            .pointerInput(Unit) { detectTapGestures { } },
-    ) {
-        ChatPage(
-            title = stringResource(R.string.wallet_title),
-            largeTitle = false,
-            backText = "",
-            onBack = onClose,
-        ) {
-            Spacer(Modifier.height(12.dp))
-            Column(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (colors.isDark) CardNight else CardDay)
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
-            ) {
-                BasicText(
-                    text = stringResource(R.string.wallet_balance),
-                    style = TextStyle(color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp),
-                )
-                Spacer(Modifier.height(8.dp))
-                BasicText(
-                    text = formatCents(balance),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold),
-                )
+    Box(Modifier.fillMaxSize().background(colors.groupedBackground).pointerInput(Unit) { detectTapGestures { } }) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp)) {
+                Box(Modifier.align(Alignment.CenterStart)) {
+                    BackChevron { if (page == HOME) onClose() else page = HOME }
+                }
+                if (page == HOME && persona != null) {
+                    Row(
+                        Modifier
+                            .align(Alignment.Center)
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.groupedCard)
+                            .tap { switching = true }
+                            .padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AvatarCircle(source = persona.avatarPath.orEmpty(), name = persona.name, size = 26.dp)
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(persona.name + "  ⌄", maxLines = 1, style = TextStyle(color = colors.label, fontSize = 15.sp))
+                    }
+                } else if (page != HOME) {
+                    BasicText(
+                        text = if (page == SOURCES) "经济来源" else "账单",
+                        modifier = Modifier.align(Alignment.Center),
+                        style = TextStyle(color = colors.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                }
+                if (page == SOURCES) {
+                    BasicText(
+                        text = "添加",
+                        modifier = Modifier.align(Alignment.CenterEnd).tap { edit = WalletEdit.SourceForm(null) }.padding(10.dp),
+                        style = TextStyle(color = colors.accent, fontSize = 17.sp),
+                    )
+                }
             }
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // 转账的流程跟着「消息类型」那一步（P9-1f）做，这里先把按钮放好
-                Pill(stringResource(R.string.wallet_transfer), Modifier.weight(1f)) { }
-                Pill(stringResource(R.string.wallet_adjust), Modifier.weight(1f)) { adjustOpen = true }
-            }
-            Spacer(Modifier.height(20.dp))
-
-            val groups = flows.groupBy { dayFormat.format(Date(it.createdAt)) }
-            groups.forEach { (day, rows) ->
-                BasicText(
-                    text = day,
-                    modifier = Modifier.padding(start = 32.dp, bottom = 6.dp, top = 8.dp),
-                    style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                )
-                ChatCard {
-                    rows.forEachIndexed { index, flow ->
-                        FlowRow(
-                            flow = flow,
-                            time = timeFormat.format(Date(flow.createdAt)),
-                            divider = index < rows.lastIndex,
-                            onClick = { detail = flow },
-                        )
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                if (persona != null) {
+                    when (page) {
+                        SOURCES -> if (sources.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Group {
+                                sources.forEach { s ->
+                                    Line(s.name, money(s.amountCents) + "  " + s.cycle) { edit = WalletEdit.SourceMenu(s) }
+                                }
+                            }
+                        } else {
+                            Empty("暂无经济来源")
+                        }
+                        BILLS -> {
+                            Row(
+                                Modifier.padding(top = 8.dp, bottom = 16.dp).fillMaxWidth()
+                                    .clip(RoundedCornerShape(9.dp)).background(colors.fill).padding(2.dp),
+                            ) {
+                                listOf("全部", "收入", "支出").forEachIndexed { i, name ->
+                                    Box(
+                                        Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(7.dp))
+                                            .background(if (filter == i) colors.groupedCard else Color.Transparent)
+                                            .tap { filter = i },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        BasicText(name, style = TextStyle(color = colors.label, fontSize = 14.sp))
+                                    }
+                                }
+                            }
+                            val shown = flows.filter {
+                                filter == 0 || (filter == 1 && it.amountCents > 0) || (filter == 2 && it.amountCents < 0)
+                            }
+                            if (shown.isEmpty()) {
+                                Empty("暂无账单")
+                            } else {
+                                Group {
+                                    shown.forEach { f ->
+                                        Line(
+                                            title = f.peerName,
+                                            value = signedMoney(f.amountCents),
+                                            sub = walletDay(f.createdAt) + if (f.note.isEmpty()) "" else "  " + f.note,
+                                            valueColor = if (f.amountCents > 0) colors.green else colors.label,
+                                        ) { edit = WalletEdit.FlowMenu(f) }
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                BasicText("余额", style = TextStyle(color = colors.secondaryLabel, fontSize = 15.sp))
+                                Spacer(Modifier.height(6.dp))
+                                BasicText(
+                                    money(balance),
+                                    maxLines = 1,
+                                    style = TextStyle(color = colors.label, fontSize = 46.sp, fontWeight = FontWeight.Light),
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                Round("＋", "收入") { edit = WalletEdit.FlowForm(true, null) }
+                                Round("－", "支出") { edit = WalletEdit.FlowForm(false, null) }
+                                Round("＝", "改余额") { edit = WalletEdit.BalanceForm }
+                            }
+                            Spacer(Modifier.height(24.dp))
+                            val start = Calendar.getInstance().apply {
+                                set(Calendar.DAY_OF_MONTH, 1)
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                            }.timeInMillis
+                            val month = flows.filter { it.createdAt >= start && it.kind != WalletKind.ADJUST }
+                            val income = month.filter { it.amountCents > 0 }.sumOf { it.amountCents }
+                            val expense = -month.filter { it.amountCents < 0 }.sumOf { it.amountCents }
+                            val top = maxOf(income, expense, 1L)
+                            Group {
+                                Column(Modifier.padding(16.dp)) {
+                                    BasicText(
+                                        "本月",
+                                        style = TextStyle(color = colors.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                                    )
+                                    Bar("收入", income, income.toFloat() / top, colors.green)
+                                    Bar("支出", expense, expense.toFloat() / top, colors.red)
+                                }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Group {
+                                Line("账单", "${flows.size} 笔  ›") { page = BILLS }
+                                Line("经济来源", "${sources.size} 项  ›") { page = SOURCES }
+                                Line("支付密码", if (hasPassword) "已开启  ›" else "未开启  ›") {
+                                    if (hasPassword) payMenu = true else payPurpose = PayPurpose.SET
+                                }
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(24.dp))
             }
         }
 
-        IosFormDialog(
-            visible = adjustOpen,
-            title = stringResource(R.string.wallet_adjust),
-            fields = listOf(FormField(label = stringResource(R.string.wallet_amount_label), maxLength = 14)),
-            values = listOf(""),
-            saveText = stringResource(R.string.wallet_ok),
-            cancelText = stringResource(R.string.wallet_cancel),
-            onSave = { values ->
-                adjustOpen = false
-                val cents = parseCents(values.firstOrNull().orEmpty())
-                if (cents != null) scope.launch { repo.adjust(cents, adjustName) }
+        WalletEditors(
+            owner = owner,
+            balance = balance,
+            edit = edit,
+            onEdit = { edit = it },
+            gate = { action -> if (hasPassword) pending = action else action() },
+            onToast = {
+                toast = it
+                toastOn = true
             },
-            onDismiss = { adjustOpen = false },
         )
-
-        val shown = detail
-        IosAlertDialog(
-            visible = shown != null,
-            title = shown?.let { kindText(it.kind) }.orEmpty(),
-            message = shown?.let { detailText(it, dayFormat, timeFormat) }.orEmpty(),
-            okText = stringResource(R.string.wallet_close),
-            onDismiss = { detail = null },
-            align = TextAlign.Start,
+        IosActionSheet(
+            visible = switching,
+            actions = personas.map { p ->
+                SheetAction(title = p.name, selected = p.id == personaId) {
+                    personaId = p.id
+                    switching = false
+                }
+            },
+            cancelText = "取消",
+            onDismiss = { switching = false },
         )
-    }
-}
-
-@Composable
-private fun Pill(text: String, modifier: Modifier, onClick: () -> Unit) {
-    val colors = IslandTheme.colors
-    Box(
-        modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(50))
-            .background(colors.groupedCard)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = text,
-            style = TextStyle(color = colors.accent, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+        IosActionSheet(
+            visible = payMenu,
+            actions = listOf(
+                SheetAction(title = "修改支付密码") {
+                    payMenu = false
+                    payPurpose = PayPurpose.CHANGE
+                },
+                SheetAction(title = "关闭支付密码", destructive = true) {
+                    payMenu = false
+                    payPurpose = PayPurpose.CLOSE
+                },
+            ),
+            cancelText = "取消",
+            onDismiss = { payMenu = false },
         )
-    }
-}
+        IosToast(visible = toastOn, text = toast, onDismiss = { toastOn = false })
 
-@Composable
-private fun FlowRow(flow: WalletFlowEntity, time: String, divider: Boolean, onClick: () -> Unit) {
-    val colors = IslandTheme.colors
-    val income = flow.amountCents > 0
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AvatarCircle(source = flow.peerAvatar, name = flow.peerName, size = 40.dp)
-            Spacer(Modifier.padding(start = 12.dp))
-            Column(Modifier.weight(1f)) {
-                BasicText(
-                    text = flow.peerName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = colors.label, fontSize = 16.sp),
-                )
-                BasicText(
-                    text = time + "  " + statusText(flow.status),
-                    maxLines = 1,
-                    style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                )
-            }
-            Spacer(Modifier.padding(start = 12.dp))
-            BasicText(
-                text = (if (income) "+" else "-") + formatCents(kotlin.math.abs(flow.amountCents)),
-                maxLines = 1,
-                style = TextStyle(
-                    color = if (income) colors.green else colors.label,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            )
+        val purpose = payPurpose
+        if (purpose != null) {
+            PayPasswordPage(owner, purpose, onDone = { payPurpose = null }, onCancel = { payPurpose = null })
         }
-        if (divider) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 68.dp)
-                    .fillMaxWidth()
-                    .height(0.5.dp)
-                    .background(colors.separator),
+        if (pending != null) {
+            PayPasswordPage(
+                owner = owner,
+                purpose = PayPurpose.VERIFY,
+                onDone = {
+                    val action = pending
+                    pending = null
+                    action?.invoke()
+                },
+                onCancel = { pending = null },
             )
         }
     }
 }
 
 @Composable
-private fun statusText(status: Int): String = stringResource(
-    when (status) {
-        WalletStatus.PENDING -> R.string.wallet_status_pending
-        WalletStatus.RECEIVED -> R.string.wallet_status_received
-        WalletStatus.RETURNED -> R.string.wallet_status_returned
-        else -> R.string.wallet_status_done
-    },
-)
+private fun Modifier.tap(onClick: () -> Unit): Modifier =
+    this.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 
 @Composable
-private fun kindText(kind: Int): String = stringResource(
-    when (kind) {
-        WalletKind.TRANSFER -> R.string.wallet_kind_transfer
-        WalletKind.ORDER -> R.string.wallet_kind_order
-        else -> R.string.wallet_kind_adjust
-    },
-)
-
-@Composable
-private fun detailText(flow: WalletFlowEntity, day: SimpleDateFormat, time: SimpleDateFormat): String {
-    val income = flow.amountCents > 0
-    val lines = mutableListOf(
-        stringResource(R.string.wallet_detail_peer) + "：" + flow.peerName,
-        stringResource(R.string.wallet_detail_amount) + "：" + (if (income) "+" else "-") + formatCents(kotlin.math.abs(flow.amountCents)),
-        stringResource(R.string.wallet_detail_time) + "：" + day.format(Date(flow.createdAt)) + " " + time.format(Date(flow.createdAt)),
-        stringResource(R.string.wallet_detail_status) + "：" + statusText(flow.status),
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(IslandTheme.colors.groupedCard),
+        content = content,
     )
-    if (flow.note.isNotBlank()) lines += stringResource(R.string.wallet_detail_note) + "：" + flow.note
-    return lines.joinToString("\n")
+}
+
+@Composable
+private fun Line(
+    title: String,
+    value: String,
+    sub: String = "",
+    valueColor: Color = IslandTheme.colors.secondaryLabel,
+    onClick: () -> Unit,
+) {
+    val colors = IslandTheme.colors
+    Row(
+        Modifier.fillMaxWidth().tap(onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            BasicText(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.label, fontSize = 17.sp))
+            if (sub.isNotEmpty()) {
+                BasicText(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        BasicText(value, maxLines = 1, style = TextStyle(color = valueColor, fontSize = 16.sp))
+    }
+}
+
+@Composable
+private fun Round(glyph: String, name: String, onClick: () -> Unit) {
+    val colors = IslandTheme.colors
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.tap(onClick)) {
+        Box(Modifier.size(56.dp).background(colors.groupedCard, CircleShape), contentAlignment = Alignment.Center) {
+            BasicText(glyph, style = TextStyle(color = colors.accent, fontSize = 24.sp))
+        }
+        Spacer(Modifier.height(6.dp))
+        BasicText(name, style = TextStyle(color = colors.label, fontSize = 13.sp))
+    }
+}
+
+@Composable
+private fun Bar(name: String, cents: Long, fraction: Float, color: Color) {
+    val colors = IslandTheme.colors
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth()) {
+        BasicText(name, modifier = Modifier.weight(1f), style = TextStyle(color = colors.secondaryLabel, fontSize = 15.sp))
+        BasicText(money(cents), style = TextStyle(color = colors.label, fontSize = 15.sp))
+    }
+    Spacer(Modifier.height(6.dp))
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(colors.fill)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(8.dp).background(color))
+    }
+}
+
+@Composable
+private fun Empty(text: String) {
+    Box(Modifier.fillMaxWidth().padding(top = 80.dp), contentAlignment = Alignment.Center) {
+        BasicText(text, style = TextStyle(color = IslandTheme.colors.secondaryLabel, fontSize = 17.sp))
+    }
 }

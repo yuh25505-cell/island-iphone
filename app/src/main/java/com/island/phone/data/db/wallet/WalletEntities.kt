@@ -4,21 +4,31 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 钱包账户（P9-1e）：只有我有余额，整张表只有 id=1 这一行。余额按「分」存成整数，是流水总和的缓存，
-// 每次写流水都在同一个事务里一起改，不会对不上
-@Entity(tableName = "wallet_accounts")
+// 钱包是谁的：我的某个人设，或者某个角色。两边完全分开
+data class WalletOwner(val type: Int, val id: Long) {
+    companion object {
+        const val PERSONA = 0
+        const val CHARACTER = 1
+    }
+}
+
+// 一个主人一行。余额按「分」存整数，是流水总和的缓存；payHash 为空表示没开支付密码；economy 是角色的家庭经济一句话
+@Entity(tableName = "wallet_accounts", primaryKeys = ["ownerType", "ownerId"])
 data class WalletAccountEntity(
-    @PrimaryKey val id: Long = WALLET_ACCOUNT_ID,
+    val ownerType: Int,
+    val ownerId: Long,
     val balanceCents: Long = 0,
+    val payHash: String = "",
+    val paySalt: String = "",
+    val economy: String = "",
 )
 
-const val WALLET_ACCOUNT_ID = 1L
-
-// 一笔流水。amountCents 带正负：收入为正，支出为负；kind 见 WalletKind，status 见 WalletStatus；
-// peerName、peerAvatar 记下写流水那一刻的对象名字和头像，之后对象改名、删除也不影响流水显示
-@Entity(tableName = "wallet_flows", indices = [Index(value = ["createdAt"])])
+// 一笔流水。amountCents 带正负：收入为正，支出为负；peerName 是名目或对象
+@Entity(tableName = "wallet_flows", indices = [Index(value = ["ownerType", "ownerId", "createdAt"])])
 data class WalletFlowEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerType: Int,
+    val ownerId: Long,
     val amountCents: Long,
     val kind: Int,
     val peerName: String,
@@ -28,10 +38,24 @@ data class WalletFlowEntity(
     val createdAt: Long,
 )
 
+// 一项经济来源
+@Entity(tableName = "wallet_sources", indices = [Index(value = ["ownerType", "ownerId"])])
+data class WalletSourceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ownerType: Int,
+    val ownerId: Long,
+    val name: String,
+    val amountCents: Long,
+    val cycle: String,
+    val createdAt: Long,
+)
+
 object WalletKind {
     const val ADJUST = 0
     const val TRANSFER = 1
     const val ORDER = 2
+    const val INCOME = 3
+    const val EXPENSE = 4
 }
 
 object WalletStatus {
