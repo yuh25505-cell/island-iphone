@@ -56,6 +56,13 @@ interface StickerDao {
     @Query("SELECT fileName FROM stickers WHERE id IN (:ids)")
     suspend fun fileNames(ids: List<Long>): List<String>
 
+    // 这些表情包分别属于哪些分组（0 是未分组，不算）
+    @Query("SELECT DISTINCT groupId FROM stickers WHERE id IN (:ids) AND groupId != 0")
+    suspend fun groupIdsOf(ids: List<Long>): List<Long>
+
+    @Query("SELECT COUNT(*) FROM stickers WHERE groupId = :groupId")
+    suspend fun countInGroup(groupId: Long): Int
+
     @Query("DELETE FROM stickers WHERE id IN (:ids)")
     suspend fun delete(ids: List<Long>)
 

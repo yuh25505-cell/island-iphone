@@ -248,14 +248,20 @@ class StickerRepository(private val context: Context, private val db: IslandData
         StickerRevision.bump()
     }
 
+    // 删表情包。删完以后，哪个分组里的表情包被删光了，这个分组也一起删掉
     suspend fun delete(ids: List<Long>) {
         if (ids.isEmpty()) return
+        val touchedGroups = HashSet<Long>()
         for (chunk in ids.chunked(500)) {
+            touchedGroups.addAll(dao.groupIdsOf(chunk))
             val names = dao.fileNames(chunk)
             dao.delete(chunk)
             withContext(Dispatchers.IO) {
                 names.forEach { runCatching { File(dir(), it).delete() } }
             }
+        }
+        for (groupId in touchedGroups) {
+            if (dao.countInGroup(groupId) == 0) dao.deleteGroup(groupId)
         }
         StickerRevision.bump()
     }

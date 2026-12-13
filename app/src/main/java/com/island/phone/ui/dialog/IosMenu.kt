@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -31,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,7 +57,7 @@ data class MenuItem(
     val onClick: () -> Unit,
 )
 
-// 苹果样式的菜单：圆角 14，宽 250，行高 44，图标在右侧，危险项红色。从右上角弹出
+// 苹果样式的菜单：圆角 14，宽 250，行高 44，图标在右侧，危险项红色。从右上角弹出。下拉菜单没有阴影，只靠一圈细线和底色分出边
 @Composable
 fun IosMenu(
     visible: Boolean,
@@ -104,9 +104,9 @@ fun IosMenu(
             Column(
                 Modifier
                     .width(250.dp)
-                    .shadow(16.dp, RoundedCornerShape(14.dp))
                     .clip(RoundedCornerShape(14.dp))
-                    .background(colors.tertiaryBackground),
+                    .background(colors.tertiaryBackground)
+                    .border(0.5.dp, colors.separator, RoundedCornerShape(14.dp)),
             ) {
                 items.forEachIndexed { index, item ->
                     if (index > 0) {

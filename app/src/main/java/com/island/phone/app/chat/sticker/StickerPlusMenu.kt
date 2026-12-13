@@ -1,6 +1,7 @@
 package com.island.phone.app.chat.sticker
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -18,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -31,7 +31,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.island.phone.R
 import com.island.phone.core.theme.IslandTheme
 
-// 表情面板右上角「＋」点开的下拉菜单：导入文件、粘贴导入。贴在「＋」正下方，点菜单外面收起
+// 表情面板右上角「＋」点开的下拉菜单：导入文件、粘贴导入。贴在「＋」正下方，点菜单外面收起。没有阴影，只靠一圈细线分出边
 @Composable
 fun StickerPlusMenu(
     onDismiss: () -> Unit,
@@ -51,9 +51,9 @@ fun StickerPlusMenu(
             Column(
                 Modifier
                     .width(180.dp)
-                    .shadow(16.dp, RoundedCornerShape(14.dp))
                     .clip(RoundedCornerShape(14.dp))
-                    .background(colors.tertiaryBackground),
+                    .background(colors.tertiaryBackground)
+                    .border(0.5.dp, colors.separator, RoundedCornerShape(14.dp)),
             ) {
                 PlusMenuRow(stringResource(R.string.sticker_import_file), onImportFile)
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
