@@ -59,12 +59,11 @@ import com.island.phone.R
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.ui.glass.liquidGlass
 
-// 对话页底部输入栏（照苹果「信息」）：左边玻璃圆形「＋」，中间玻璃药丸形输入框，表情按钮藏在输入框里靠右（看不见但能点），最右边玻璃圆形「回复」按钮（向上箭头，回复中换成停止方块）。
+// 对话页底部输入栏（照苹果「信息」）：左边玻璃圆形「＋」，中间玻璃药丸形输入框，表情按钮藏在输入框里靠右（看不见但能点，输入框里有字时不占位），最右边玻璃圆形「回复」按钮（向上箭头，回复中换成停止方块）。
 // 整条没有底色，消息能从下面透出来。
-// 输入框里字多了自动换行、把输入框撑高（最多撑到六行，再多在框里滚动）；左右两个圆按钮贴着输入框底边。
+// 输入框里字多了自动换行、把输入框撑高（最多撑到六行，再多在框里滚动）；输入框有字时左右留白一样；左右两个圆按钮贴着输入框底边。
 // 输入框里按回车键（输入法上的发送键）= 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复。
-// 自动回复倒计时不显示，倒计时中长按「回复」仍然出选项。
-// 文字超过一行时输入框里出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条。
+// 自动回复倒计时不显示，倒计时中长按「回复」仍然出选项。没有展开全屏编辑；有引用时输入栏上方多一条引用条。
 // 键盘一收起，输入框就失去焦点、光标消失；只有用户点了输入框才会有光标和键盘
 @Composable
 fun InputBar(
@@ -92,8 +91,6 @@ fun InputBar(
     val focusManager = LocalFocusManager.current
     val imeInsets = WindowInsets.ime
     val fieldShape = RoundedCornerShape(20.dp)
-    var lineCount by remember { mutableStateOf(1) }
-    val showExpand = lineCount > 1
 
     val fieldSource = remember { MutableInteractionSource() }
     val latestTap by rememberUpdatedState(onFieldTap)
@@ -122,15 +119,16 @@ fun InputBar(
         ) {
             PlusCircleButton(if (plusActive) colors.accent else colors.label, onPlus)
             Spacer(Modifier.width(8.dp))
+            val empty = value.isEmpty()
             Box(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 40.dp)
                     .liquidGlass(fieldShape)
-                    .padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                    .padding(start = 16.dp, end = if (empty) 6.dp else 16.dp, top = 7.dp, bottom = 7.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Row(verticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     BasicTextField(
                         value = value,
                         onValueChange = onValueChange,
@@ -140,25 +138,12 @@ fun InputBar(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { onSend() }, onDone = { onSend() }),
                         interactionSource = fieldSource,
-                        onTextLayout = { layout -> lineCount = layout.lineCount },
                         modifier = Modifier.weight(1f).focusRequester(focusRequester),
                     )
-                    if (showExpand) {
-                        Spacer(Modifier.width(8.dp))
-                        val expandSource = remember { MutableInteractionSource() }
-                        val expandPressed by expandSource.collectIsPressedAsState()
-                        Box(
-                            Modifier
-                                .size(24.dp)
-                                .alpha(if (expandPressed) 0.4f else 1f)
-                                .clickable(interactionSource = expandSource, indication = null, onClick = onExpand),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            InputGlyphIcon(InputGlyph.Expand, colors.secondaryLabel, Modifier.size(20.dp))
-                        }
+                    if (empty) {
+                        Spacer(Modifier.width(4.dp))
+                        HiddenEmojiButton(onEmoji)
                     }
-                    Spacer(Modifier.width(4.dp))
-                    HiddenEmojiButton(onEmoji)
                 }
             }
             Spacer(Modifier.width(8.dp))
