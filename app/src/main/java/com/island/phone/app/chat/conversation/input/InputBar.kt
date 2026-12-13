@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -59,10 +60,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
-// 对话页底部输入栏：左边「＋」，中间单行输入框，右边表情按钮和「回复」按钮。
+// 对话页底部输入栏（照苹果「信息」）：左边带细边的圆形「＋」，中间药丸形输入框，表情按钮放在输入框里靠右，最右边「回复」按钮。
 // 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复。
 // 自动回复在倒计时时，「回复」按钮四周有一圈慢慢变短的细环（countdown 是剩余比例），长按按钮出选项。
-// 文字超过一行时输入框右边出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条。
+// 文字超过一行时输入框里出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条。
 // 键盘一收起，输入框就失去焦点、光标消失；只有用户点了输入框才会有光标和键盘
 @Composable
 fun InputBar(
@@ -89,10 +90,10 @@ fun InputBar(
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val imeInsets = WindowInsets.ime
-    val fieldShape = RoundedCornerShape(18.dp)
+    val fieldShape = RoundedCornerShape(20.dp)
     var boxWidthPx by remember { mutableStateOf(0) }
     var textWidthPx by remember { mutableStateOf(0) }
-    val padPx = with(density) { 28.dp.toPx() }
+    val padPx = with(density) { 66.dp.toPx() }
     val showExpand = value.contains('\n') || (boxWidthPx > 0 && textWidthPx > boxWidthPx - padPx - 1f)
 
     val fieldSource = remember { MutableInteractionSource() }
@@ -117,18 +118,19 @@ fun InputBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 7.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            InputIconButton(InputGlyph.Plus, if (plusActive) colors.accent else colors.label, onPlus)
+            PlusCircleButton(if (plusActive) colors.accent else colors.label, onPlus)
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 40.dp)
                     .clip(fieldShape)
                     .border(0.5.dp, colors.separator, fieldShape)
                     .onSizeChanged { boxWidthPx = it.width }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -160,16 +162,16 @@ fun InputBar(
                             InputGlyphIcon(InputGlyph.Expand, colors.secondaryLabel, Modifier.size(20.dp))
                         }
                     }
+                    Spacer(Modifier.width(4.dp))
+                    FieldEmojiButton(if (emojiActive) colors.accent else colors.secondaryLabel, onEmoji)
                 }
             }
-            InputIconButton(InputGlyph.Smile, if (emojiActive) colors.accent else colors.label, onEmoji)
-            Spacer(Modifier.width(2.dp))
+            Spacer(Modifier.width(6.dp))
             var replyPressed by remember { mutableStateOf(false) }
             val latestReply by rememberUpdatedState(onReply)
             val latestLongPress by rememberUpdatedState(onReplyLongPress)
             Box(
                 Modifier
-                    .padding(end = 1.dp)
                     .countdownRing(countdown, colors.accent)
                     .padding(3.dp)
                     .height(36.dp)
@@ -225,18 +227,38 @@ private fun Modifier.countdownRing(fraction: Float?, color: Color): Modifier =
         }
     }
 
+// 左边带细边的圆形「＋」
 @Composable
-private fun InputIconButton(glyph: InputGlyph, tint: Color, onClick: () -> Unit) {
+private fun PlusCircleButton(tint: Color, onClick: () -> Unit) {
+    val colors = IslandTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
         Modifier
-            .size(42.dp)
+            .size(40.dp)
+            .alpha(if (pressed) 0.4f else 1f)
+            .clip(CircleShape)
+            .border(0.5.dp, colors.separator, CircleShape)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        InputGlyphIcon(InputGlyph.Plus, tint, Modifier.size(24.dp))
+    }
+}
+
+// 输入框里靠右的表情按钮
+@Composable
+private fun FieldEmojiButton(tint: Color, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier
+            .size(28.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        InputGlyphIcon(glyph, tint, Modifier.size(28.dp))
+        InputGlyphIcon(InputGlyph.Smile, tint, Modifier.size(24.dp))
     }
 }
 
