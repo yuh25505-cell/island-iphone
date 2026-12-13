@@ -25,6 +25,7 @@ import com.island.phone.app.settings.SettingsRow
 import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.data.settings.RingtoneStore
 import com.island.phone.data.settings.SystemPrefsStore
+import com.island.phone.service.KeepAliveService
 import com.island.phone.service.NotifyTestResult
 import com.island.phone.service.ReplyNotifier
 import com.island.phone.ui.dialog.IosAlertDialog
@@ -38,6 +39,7 @@ fun SystemNotifyScreen(onBack: () -> Unit, onOpenRingtone: () -> Unit) {
     val ringStore = remember { RingtoneStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val on by store.notifyDone.collectAsState(initial = true)
+    val keepAlive by store.keepAlive.collectAsState(initial = true)
     val ringtones by ringStore.ringtones.collectAsState(initial = emptyList())
     val selectedId by ringStore.selectedId.collectAsState(initial = "")
     val tick = rememberResumeTick()
@@ -72,6 +74,15 @@ fun SystemNotifyScreen(onBack: () -> Unit, onOpenRingtone: () -> Unit) {
                     divider = false,
                     onClick = { ReplyNotifier.openBannerSettings(context.applicationContext) },
                 )
+            }
+            SettingsGap()
+            SettingsGroup {
+                SettingsSwitchRow(title = "静音保活", checked = keepAlive, divider = false) { v ->
+                    scope.launch {
+                        store.setKeepAlive(v)
+                        KeepAliveService.sync(context)
+                    }
+                }
             }
             SettingsGap()
             SettingsGroup {
