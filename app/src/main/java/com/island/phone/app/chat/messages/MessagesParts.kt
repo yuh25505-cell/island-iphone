@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
 
 // 「消息」标签自己的版式零件（参照苹果「信息」）：
 // · 置顶宫格：三列圆形头像，头像下面是名字，有未读的头像右上角挂小红点
-// · 会话行：最左边一个蓝色未读圆点，头像 50，名字粗体加右边灰色时间，下面两行预览
+// · 会话行：最左边一个蓝色未读圆点，头像 50，名字粗体加右边灰色时间，下面一行预览
 // · 左滑：置顶、删除两个按钮
 
 private const val SWIPE_BUTTON_DP = 80
@@ -184,7 +184,7 @@ fun ConversationRowContent(row: ConversationRow, name: String, time: String, div
                 Spacer(Modifier.height(2.dp))
                 BasicText(
                     text = row.conversation.lastPreview,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = TextStyle(color = colors.secondaryLabel, fontSize = 15.sp, lineHeight = 20.sp),
                 )

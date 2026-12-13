@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.island.phone.app.chat.sticker.StickerAnimatedImage
 import com.island.phone.core.theme.IslandTheme
 
-// 表情包消息（P9-1d）：没有气泡底色的大图，动图会动；长按和别的消息一样弹操作选项
-private val STICKER_BUBBLE_SIZE = 120.dp
+// 表情包消息（P9-1d）：没有气泡底色的图，最大 110 × 110，圆角 5，动图会动；长按和别的消息一样弹操作选项
+private val STICKER_BUBBLE_SIZE = 110.dp
 
 @Composable
 fun ChatStickerBubble(
@@ -34,7 +34,7 @@ fun ChatStickerBubble(
     Box(
         Modifier
             .size(STICKER_BUBBLE_SIZE)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(5.dp))
             .background(colors.accent.copy(alpha = flashAlpha))
             .pointerInput(Unit) { detectTapGestures(onLongPress = { longPress() }) },
         contentAlignment = Alignment.Center,

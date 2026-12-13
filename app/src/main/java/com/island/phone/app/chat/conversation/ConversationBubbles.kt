@@ -219,8 +219,10 @@ fun ChatTextBubble(
     }
 }
 
-// 图片消息：圆角图片，先按存好的「宽 x 高」把位置占好再加载，滚动不抖；没加载出来时显示灰底
-private val IMAGE_SHAPE = RoundedCornerShape(18.dp)
+// 图片消息：圆角 5，最大 170 宽 × 200 高，按图片比例缩到这个范围内；先按存好的「宽 x 高」把位置占好再加载，滚动不抖；没加载出来时显示灰底
+private val IMAGE_SHAPE = RoundedCornerShape(5.dp)
+private val IMAGE_MAX_WIDTH = 170.dp
+private val IMAGE_MAX_HEIGHT = 200.dp
 
 @Composable
 fun ChatImageBubble(
@@ -233,8 +235,9 @@ fun ChatImageBubble(
     val colors = IslandTheme.colors
     val density = LocalDensity.current
     val ratio = remember(sizeText) { parseRatio(sizeText) }
-    val height = width / ratio
-    val targetPx = with(density) { width.roundToPx() }
+    val boxWidth = minOf(IMAGE_MAX_WIDTH, IMAGE_MAX_HEIGHT * ratio)
+    val height = boxWidth / ratio
+    val targetPx = with(density) { boxWidth.roundToPx() }
     val longPress by rememberUpdatedState(onLongPress)
     val flashAlpha by animateFloatAsState(if (flash) 0.35f else 0f, tween(300), label = "imageFlash")
     val bitmap by produceState<ImageBitmap?>(initialValue = ChatImageCache.peek(path, targetPx), path, targetPx) {
@@ -244,7 +247,7 @@ fun ChatImageBubble(
     }
     Box(
         Modifier
-            .size(width = width, height = height)
+            .size(width = boxWidth, height = height)
             .clip(IMAGE_SHAPE)
             .background(colors.gray5)
             .pointerInput(Unit) { detectTapGestures(onLongPress = { longPress() }) },
