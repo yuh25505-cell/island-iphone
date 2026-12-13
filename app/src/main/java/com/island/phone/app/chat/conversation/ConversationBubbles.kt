@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +74,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.ceil
 
 // 对话页的气泡零件（照苹果「信息」）：我的蓝色在右，对方浅灰在左，两边都不显示头像；一串连续消息只有最后一条带尾巴。
 // 气泡做成独立组件，后面查岗、一起听直接拿来用
@@ -127,6 +129,7 @@ fun ChatMessageRow(
     }
 }
 
+// 文字气泡：文字换行后，气泡宽度按最长的那一行收紧，左右留白一样宽
 @Composable
 fun ChatTextBubble(
     text: String,
@@ -148,6 +151,7 @@ fun ChatTextBubble(
     val quoteClick by rememberUpdatedState(onQuoteClick)
     val flashAlpha by animateFloatAsState(if (flash) 0.35f else 0f, tween(300), label = "bubbleFlash")
     var quoteHeightPx by remember { mutableStateOf(0) }
+    var tightPx by remember(text, maxWidth) { mutableStateOf(0) }
     val topPadPx = with(density) { 10.dp.toPx() }
     val hasQuote = quote != null
     Box(
@@ -196,7 +200,21 @@ fun ChatTextBubble(
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            BasicText(text = text, style = TextStyle(color = foreground, fontSize = 17.sp, lineHeight = 22.sp))
+            BasicText(
+                text = text,
+                modifier = if (tightPx > 0) Modifier.width(with(density) { tightPx.toDp() }) else Modifier,
+                onTextLayout = { layout ->
+                    if (layout.lineCount > 1) {
+                        var widest = 0f
+                        for (i in 0 until layout.lineCount) {
+                            widest = maxOf(widest, layout.getLineRight(i) - layout.getLineLeft(i))
+                        }
+                        val px = ceil(widest).toInt() + 1
+                        if (px < layout.size.width) tightPx = px
+                    }
+                },
+                style = TextStyle(color = foreground, fontSize = 17.sp, lineHeight = 22.sp),
+            )
         }
     }
 }
