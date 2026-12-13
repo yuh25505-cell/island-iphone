@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,13 +32,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.ui.glass.fadingGlass
 import com.island.phone.ui.glass.liquidGlass
 
-// 对话页自己的导航栏（照苹果「信息」）：左右各一个玻璃圆形按钮（返回、⋯），中间大头像，
-// 头像下面一个药丸形名字条（对方在输入时名字后面换成「正在输入」）；点头像或名字条和「⋯」一样打开设置页。
+// 对话页自己的导航栏（照苹果「信息」）：左右各一个玻璃圆形按钮（返回、⋯），和中间的大头像顶部对齐；
+// 名字条往上叠住一点，头像压在它上面（对方在输入时名字后面换成「正在输入」）；点头像或名字条和「⋯」一样打开设置页。
 // 整条背后是渐变模糊，消息能从下面透出来
 @Composable
 fun ConversationNavBar(
@@ -52,7 +54,7 @@ fun ConversationNavBar(
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().fadingGlass())
         Box(Modifier.statusBarsPadding().fillMaxWidth().height(104.dp)) {
-            NavCircleButton(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 10.dp), onBack) {
+            NavCircleButton(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 2.dp), onBack) {
                 val tint = colors.label
                 Canvas(Modifier.size(width = 10.dp, height = 18.dp)) {
                     val stroke = 2.4.dp.toPx()
@@ -65,16 +67,18 @@ fun ConversationNavBar(
             Column(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 6.dp)
+                    .padding(top = 2.dp)
                     .clickable(interactionSource = centerSource, indication = null, onClick = onMore),
+                verticalArrangement = Arrangement.spacedBy((-5).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AvatarCircle(source = avatarPath, name = name, size = 54.dp)
-                Spacer(Modifier.height(6.dp))
+                Box(Modifier.zIndex(1f)) {
+                    AvatarCircle(source = avatarPath, name = name, size = 60.dp)
+                }
                 Row(
                     Modifier
-                        .liquidGlass(RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .liquidGlass(RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BasicText(
@@ -82,7 +86,7 @@ fun ConversationNavBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 150.dp),
-                        style = TextStyle(color = colors.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                        style = TextStyle(color = colors.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                     )
                     Spacer(Modifier.width(6.dp))
                     if (subtitle != null) {
@@ -103,7 +107,7 @@ fun ConversationNavBar(
                     }
                 }
             }
-            NavCircleButton(Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 10.dp), onMore) {
+            NavCircleButton(Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 2.dp), onMore) {
                 val tint = colors.label
                 Canvas(Modifier.size(width = 20.dp, height = 6.dp)) {
                     val r = size.height / 2f
@@ -122,7 +126,7 @@ private fun NavCircleButton(modifier: Modifier, onClick: () -> Unit, content: @C
     val pressed by source.collectIsPressedAsState()
     Box(
         modifier
-            .size(42.dp)
+            .size(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
             .liquidGlass(CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
