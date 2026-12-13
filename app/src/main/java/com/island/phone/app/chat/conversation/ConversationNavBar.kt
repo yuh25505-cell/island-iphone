@@ -41,7 +41,7 @@ import com.island.phone.ui.glass.liquidGlass
 
 // 对话页自己的导航栏（照苹果「信息」）：左右各一个玻璃圆形按钮（返回、⋯），和中间的大头像顶部对齐；
 // 名字条往上叠住一点，头像压在它上面（对方在输入时名字后面换成「正在输入」）；点头像或名字条和「⋯」一样打开设置页。
-// 整条背后是渐变模糊，消息能从下面透出来
+// 整条背后是渐变模糊，消息能从下面透出来；顶栏里的玻璃按钮和名字条只盖在这层渐变模糊上，不再自己去透消息
 @Composable
 fun ConversationNavBar(
     name: String,
@@ -78,7 +78,7 @@ fun ConversationNavBar(
                 }
                 Row(
                     Modifier
-                        .liquidGlass(RoundedCornerShape(16.dp))
+                        .liquidGlass(RoundedCornerShape(16.dp), seeThrough = false)
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -129,7 +129,7 @@ private fun NavCircleButton(modifier: Modifier, onClick: () -> Unit, content: @C
         modifier
             .size(44.dp)
             .alpha(if (pressed) 0.4f else 1f)
-            .liquidGlass(CircleShape)
+            .liquidGlass(CircleShape, seeThrough = false)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

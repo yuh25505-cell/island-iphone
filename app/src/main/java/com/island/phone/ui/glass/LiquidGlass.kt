@@ -75,9 +75,10 @@ private fun DrawScope.drawBlur(
     drawLayer(blurLayer)
 }
 
-// 玻璃按钮、玻璃输入框：轻模糊（能看出后面是什么）+ 一层淡底色 + 高光细边
+// 玻璃按钮、玻璃输入框：轻模糊（能看出后面是什么）+ 一层淡底色 + 高光细边。
+// seeThrough = false 用在顶栏里的按钮：顶栏背后已经是渐变模糊，按钮不再自己去透消息，只在渐变模糊上盖一层玻璃底色
 @Composable
-fun Modifier.liquidGlass(shape: Shape): Modifier {
+fun Modifier.liquidGlass(shape: Shape, seeThrough: Boolean = true): Modifier {
     val colors = IslandTheme.colors
     val dark = colors.background.luminance() < 0.5f
     val edge = if (dark) {
@@ -85,14 +86,20 @@ fun Modifier.liquidGlass(shape: Shape): Modifier {
     } else {
         listOf(colors.separator.copy(alpha = 0.25f), colors.separator)
     }
-    val tint = colors.background.copy(alpha = if (dark) 0.4f else 0.34f)
+    val tintAlpha = when {
+        !seeThrough -> if (dark) 0.5f else 0.45f
+        else -> if (dark) 0.4f else 0.34f
+    }
+    val tint = colors.background.copy(alpha = tintAlpha)
     val backdrop = LocalGlassBackdrop.current
     val blurLayer = rememberGraphicsLayer()
     var position by remember { mutableStateOf(Offset.Zero) }
     return clip(shape)
         .onGloballyPositioned { position = it.positionInRoot() }
         .drawBehind {
-            if (Build.VERSION.SDK_INT >= 31 && backdrop != null) {
+            if (!seeThrough) {
+                drawRect(tint)
+            } else if (Build.VERSION.SDK_INT >= 31 && backdrop != null) {
                 drawBlur(backdrop, blurLayer, position, 1.5.dp)
                 drawRect(tint)
             } else {
