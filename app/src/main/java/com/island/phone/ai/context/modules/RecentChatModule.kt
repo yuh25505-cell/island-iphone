@@ -9,6 +9,7 @@ import com.island.phone.ai.prompt.PromptReplyCleaner
 import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
+import com.island.phone.data.repo.TransferContent
 
 // 最近聊天原文。每一条都带说话人（from），私聊也一样，模型只看 from 认人。
 // 现在聊天表里有文字、图片、表情包、语音、转账、已读不回；引用、拍一拍、撤回等聊天 App 做好后在 ChatLineWriter 里补。
@@ -73,6 +74,9 @@ object ChatLineWriter {
     // 我发的图片，content 里记的是「宽x高」，识图之后是「宽x高x画面描述」；只把画面描述发给模型
     private val sizeText = Regex("\\d+x\\d+(?:x(.*))?", RegexOption.DOT_MATCHES_ALL)
 
+    // 这几个字段在记录里写成数字，不加引号
+    private val numberFields = setOf("amount")
+
     fun line(m: MessageEntity, charName: String, userName: String, stickerNote: String = ""): String? {
         val from = when (m.senderType) {
             SenderType.USER -> userName
@@ -105,8 +109,16 @@ object ChatLineWriter {
                 if (text.isNotBlank()) fields.add("text" to text)
             }
             MessageKind.TRANSFER -> {
+                // 转账：金额（元）、备注、处理到哪一步了（pending 还没处理、accepted 已收下、returned 已退回）
                 fields.add("type" to "transfer")
-                if (m.content.isNotBlank()) fields.add("note" to m.content)
+                val transfer = TransferContent.parse(m.content)
+                if (transfer != null) {
+                    fields.add("amount" to transfer.yuan())
+                    if (transfer.note.isNotBlank()) fields.add("note" to transfer.note)
+                    fields.add("status" to transfer.statusWord())
+                } else if (m.content.isNotBlank()) {
+                    fields.add("note" to m.content)
+                }
             }
             MessageKind.SILENT -> {
                 fields.add("type" to "silent")
@@ -118,7 +130,9 @@ object ChatLineWriter {
     }
 
     private fun json(fields: List<Pair<String, String>>): String =
-        fields.joinToString(",", "{", "}") { quote(it.first) + ":" + quote(it.second) }
+        fields.joinToString(",", "{", "}") {
+            quote(it.first) + ":" + (if (it.first in numberFields) it.second else quote(it.second))
+        }
 
     fun quote(s: String): String {
         val sb = StringBuilder(s.length + 2)

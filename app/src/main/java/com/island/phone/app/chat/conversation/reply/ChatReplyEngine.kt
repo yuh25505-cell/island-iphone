@@ -27,6 +27,9 @@ import com.island.phone.data.db.chat.StickerScope
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.ChatMessageRepository
+import com.island.phone.data.repo.ChatTransferRepository
+import com.island.phone.data.repo.TransferContent
+import com.island.phone.data.repo.TransferStatus
 import com.island.phone.net.ApiConfig
 import com.island.phone.net.ChatMessage
 import com.island.phone.net.ChatRequest
@@ -53,7 +56,8 @@ import com.island.phone.ai.parse.ChatMessage as ParsedMessage
 
 // P9-1c 回复整条链路：读资料 → 按聊天预设拼提示词 → 请求 → 解析 → 一条条写进数据库。
 // 活在整个软件里，切页面、切后台都继续；界面只看数据库和这里的状态。
-// 表情包（P9-1j）：发给角色的表情包清单按这个会话「能发哪些」的设置过滤；角色写了不允许的表情包，整项丢掉
+// 表情包（P9-1j）：发给角色的表情包清单按这个会话「能发哪些」的设置过滤；角色写了不允许的表情包，整项丢掉。
+// 转账（P9-1e）：角色发来的转账存成转账气泡；角色收下或退回我的转账，改那笔的状态，退回时钱回到我的钱包
 class ChatReplyEngine(
     private val context: Context,
     private val db: IslandDatabase,
@@ -73,6 +77,9 @@ class ChatReplyEngine(
     val failures: StateFlow<Map<Long, String>> = gate.failures
     private val vision by lazy { VisionRecognizer(context) }
     private val stickers by lazy { (context.applicationContext as IslandApplication).stickerRepository }
+    private val transfers by lazy {
+        ChatTransferRepository(messages, (context.applicationContext as IslandApplication).walletRepository)
+    }
 
     // 需要用户去设置的问题（没填接口、没有人设等），弹窗告诉用户
     private val _notices = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -270,6 +277,12 @@ class ChatReplyEngine(
             if (reply is ParsedMessage.Emoji && allowedStickers != null && reply.name.trim() !in allowedStickers) {
                 continue
             }
+            // 角色收下或退回我最近的一笔转账：改那笔的状态，不单独发一条消息
+            if (reply is ParsedMessage.TransferReply) {
+                transfers.settleMine(conversationId, reply.accept, name)
+                changed()
+                continue
+            }
             val content = contentOf(reply) ?: continue
             if (reply !is SilentRead) {
                 if (typing) {
@@ -327,14 +340,22 @@ class ChatReplyEngine(
         withContext(Dispatchers.Main) { ChatRevision.bumpConversations() }
     }
 
-    // 每种回复存成什么。转账、位置等专门的气泡要到 P9-1f，现在先存成带方括号的文字
+    // 每种回复存成什么。转账已经是专门的气泡（金额按「分」存，金额不是正数的整项丢掉）；
+    // 位置等其他专门的气泡要等 P9-1f 的后面几步，现在先存成带方括号的文字
     private fun contentOf(reply: ParsedMessage): Pair<Int, String>? = when (reply) {
         is ParsedMessage.Text -> MessageKind.TEXT to reply.text
         is ParsedMessage.Quote -> MessageKind.TEXT to reply.text
         is ParsedMessage.Image -> MessageKind.IMAGE to reply.description
         is ParsedMessage.Emoji -> MessageKind.STICKER to reply.name
         is ParsedMessage.Voice -> MessageKind.VOICE to reply.text
-        is ParsedMessage.Transfer -> MessageKind.TEXT to "[转账] ${reply.amount} ${reply.note}".trim()
+        is ParsedMessage.Transfer -> {
+            val cents = Math.round(reply.amount * 100)
+            if (cents <= 0L) {
+                null
+            } else {
+                MessageKind.TRANSFER to TransferContent(cents, TransferStatus.PENDING, reply.note.trim()).encode()
+            }
+        }
         is ParsedMessage.Location -> MessageKind.TEXT to "[位置] ${reply.name} ${reply.address}".trim()
         is ParsedMessage.Call -> MessageKind.TEXT to if (reply.video) "[视频通话]" else "[语音通话]"
         is ParsedMessage.Pat -> MessageKind.TEXT to "[拍一拍] ${reply.from} 拍了拍 ${reply.target}"
