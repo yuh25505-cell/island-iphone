@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sticker_select_all">全选</string>
+    <string name="sticker_select_none">取消全选</string>
+    <string name="sticker_delete_count">删除（%1$d）</string>
+</resources>

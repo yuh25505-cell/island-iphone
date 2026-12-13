@@ -1,17 +1,77 @@
 package com.island.phone.app.chat.sticker
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.island.phone.IslandApplication
 import com.island.phone.R
 import com.island.phone.data.db.sticker.StickerGroupEntity
+import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
+import com.island.phone.ui.dialog.IosChoiceDialog
+import com.island.phone.ui.dialog.IosConfirmDialog
 import com.island.phone.ui.dialog.IosFormDialog
 import com.island.phone.ui.dialog.IosLongTextDialog
 import kotlinx.coroutines.launch
+
+// 表情面板里长按分组标签：居中弹窗选「改名」或「删除分组」。删分组只删分组本身，里面的表情包变成未分组
+@Composable
+fun StickerGroupMenu(target: StickerGroupEntity?, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val app = remember { context.applicationContext as IslandApplication }
+    val scope = rememberCoroutineScope()
+    var renameTarget by remember { mutableStateOf<StickerGroupEntity?>(null) }
+    var deleteTarget by remember { mutableStateOf<StickerGroupEntity?>(null) }
+    val cancelText = stringResource(R.string.sticker_cancel)
+
+    IosChoiceDialog(
+        visible = target != null,
+        title = target?.name.orEmpty(),
+        items = if (target == null) {
+            emptyList()
+        } else {
+            listOf(
+                ChoiceItem(
+                    title = stringResource(R.string.sticker_group_rename),
+                    onClick = {
+                        renameTarget = target
+                        onClose()
+                    },
+                ),
+                ChoiceItem(
+                    title = stringResource(R.string.sticker_group_delete),
+                    onClick = {
+                        deleteTarget = target
+                        onClose()
+                    },
+                ),
+            )
+        },
+        cancelText = cancelText,
+        onDismiss = onClose,
+    )
+
+    StickerGroupRenameDialog(target = renameTarget, onClose = { renameTarget = null })
+
+    IosConfirmDialog(
+        visible = deleteTarget != null,
+        title = stringResource(R.string.sticker_group_delete_confirm, deleteTarget?.name.orEmpty()),
+        cancelText = cancelText,
+        confirmText = stringResource(R.string.sticker_delete),
+        onConfirm = {
+            val group = deleteTarget
+            deleteTarget = null
+            if (group != null) scope.launch { app.stickerRepository.deleteGroup(group.id) }
+        },
+        onDismiss = { deleteTarget = null },
+        destructive = true,
+    )
+}
 
 // 表情面板里长按分组标签：居中弹窗直接改名
 @Composable

@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.island.phone.IslandApplication
 import com.island.phone.app.chat.ChatRevision
-import com.island.phone.app.chat.sticker.StickerGroupRenameDialog
+import com.island.phone.app.chat.sticker.StickerGroupMenu
 import com.island.phone.app.chat.sticker.StickerImportHost
 import com.island.phone.app.chat.sticker.StickerItemMenu
 import com.island.phone.app.chat.sticker.StickerPasteDialog
@@ -23,7 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
 
-// 对话页里和表情包有关的东西（P9-1d）：点表情面板里的一张发出去、面板「＋」的导入文件和粘贴导入、长按菜单、分组改名
+// 对话页里和表情包有关的东西（P9-1d）：点表情面板里的一张发出去、面板「＋」的导入文件和粘贴导入、长按菜单、分组改名和删除
 class ConversationStickers internal constructor(
     private val library: StickerRepository,
     private val messages: ChatMessageRepository,
@@ -79,13 +79,13 @@ fun rememberConversationStickers(): ConversationStickers {
     return holder
 }
 
-// 盖在对话页最上面：长按菜单、分组改名、粘贴导入弹窗、导入进度和结果
+// 盖在对话页最上面：长按菜单、分组改名和删除、粘贴导入弹窗、导入进度和结果
 @Composable
 fun ConversationStickerLayer(stickers: ConversationStickers) {
     val context = LocalContext.current
     val app = remember { context.applicationContext as IslandApplication }
     StickerItemMenu(target = stickers.menuTarget, onClose = { stickers.menuTarget = null })
-    StickerGroupRenameDialog(target = stickers.groupTarget, onClose = { stickers.groupTarget = null })
+    StickerGroupMenu(target = stickers.groupTarget, onClose = { stickers.groupTarget = null })
     StickerPasteDialog(groupId = stickers.pasteGroup, onClose = { stickers.pasteGroup = null })
     StickerImportHost(app.stickerRepository)
 }

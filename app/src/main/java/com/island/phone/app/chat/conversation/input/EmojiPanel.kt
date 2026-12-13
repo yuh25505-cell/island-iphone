@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,15 +65,16 @@ import com.island.phone.data.db.sticker.StickerGroupEntity
 import com.island.phone.data.sticker.StickerRevision
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.IosChoiceDialog
+import com.island.phone.ui.dialog.IosConfirmDialog
 import kotlinx.coroutines.launch
 
 private const val TAB_RECENT = -2L
 private const val TAB_ALL = -1L
 private const val RECENT_LIMIT = 30
 
-// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组，长按分组直接改名）、「选择」、最右边的「＋」（点开下拉菜单：导入文件、粘贴导入）；
+// 表情面板（P9-1d）：上面一排横向分组标签（最近、全部、各个分组，长按分组出「改名、删除分组」）、「选择」、最右边的「＋」（点开下拉菜单：导入文件、粘贴导入）；
 // 中间五列宫格，每张下面显示名字，点一张直接发出去，长按一张出改名、移动分组、删除；
-// 点「选择」进入多选：点一张选中/取消，底下「移动」一次挑分组把选中的全部挪过去
+// 点「选择」进入多选：点一张选中/取消，底下三个按钮：全选（再点取消全选）、移动（一次挑分组把选中的全挤过去）、删除（确认后删除选中的）。切换标签时选中的会清空
 @Composable
 fun EmojiPanel(
     onPick: (StickerEntity) -> Unit,
@@ -94,6 +96,7 @@ fun EmojiPanel(
     var plusMenu by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var movePicking by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<Long>() }
     val pick by rememberUpdatedState(onPick)
     val long by rememberUpdatedState(onLongPress)
@@ -119,6 +122,9 @@ fun EmojiPanel(
         TAB_ALL -> items
         else -> items.filter { it.groupId == active }
     }
+
+    // 切到另一个标签时把选中的清空，免得删掉看不见的表情包
+    LaunchedEffect(active) { selected.clear() }
 
     fun leaveSelecting() {
         selecting = false
@@ -243,21 +249,36 @@ fun EmojiPanel(
         }
 
         if (selecting) {
+            val allSelected = shown.isNotEmpty() && shown.all { it.id in selected }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(colors.background)) {
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .alpha(if (selected.isEmpty()) 0.4f else 1f)
-                        .pointerInput(selected.isEmpty()) {
-                            if (selected.isNotEmpty()) detectTapGestures(onTap = { movePicking = true })
+                Row(Modifier.fillMaxWidth().height(44.dp)) {
+                    PanelBarButton(
+                        text = stringResource(if (allSelected) R.string.sticker_select_none else R.string.sticker_select_all),
+                        color = colors.accent,
+                        enabled = shown.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        onTap = {
+                            if (allSelected) {
+                                selected.clear()
+                            } else {
+                                shown.forEach { if (it.id !in selected) selected.add(it.id) }
+                            }
                         },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
+                    )
+                    PanelBarButton(
                         text = stringResource(R.string.sticker_move_count, selected.size),
-                        style = TextStyle(color = colors.accent, fontSize = 17.sp),
+                        color = colors.accent,
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        onTap = { movePicking = true },
+                    )
+                    PanelBarButton(
+                        text = stringResource(R.string.sticker_delete_count, selected.size),
+                        color = colors.red,
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        onTap = { deleting = true },
                     )
                 }
             }
@@ -289,6 +310,56 @@ fun EmojiPanel(
                 )
             }
         }
+
+        if (deleting) {
+            val close = { deleting = false }
+            Dialog(
+                onDismissRequest = close,
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                IosConfirmDialog(
+                    visible = true,
+                    title = stringResource(R.string.sticker_delete_confirm, selected.size),
+                    cancelText = stringResource(R.string.sticker_cancel),
+                    confirmText = stringResource(R.string.sticker_delete),
+                    onConfirm = {
+                        val ids = selected.toList()
+                        deleting = false
+                        leaveSelecting()
+                        scope.launch { repo.delete(ids) }
+                    },
+                    onDismiss = close,
+                    destructive = true,
+                )
+            }
+        }
+    }
+}
+
+// 多选时底部一排里的一个按钮，没有可点的内容时变淡、不响应
+@Composable
+private fun PanelBarButton(
+    text: String,
+    color: Color,
+    enabled: Boolean,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tap by rememberUpdatedState(onTap)
+    Box(
+        modifier
+            .fillMaxHeight()
+            .alpha(if (enabled) 1f else 0.4f)
+            .pointerInput(enabled) {
+                if (enabled) detectTapGestures(onTap = { tap() })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = text,
+            maxLines = 1,
+            style = TextStyle(color = color, fontSize = 17.sp),
+        )
     }
 }
 
