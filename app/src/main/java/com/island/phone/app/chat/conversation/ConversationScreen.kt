@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.chat.conversation.input.EmojiPanel
 import com.island.phone.app.chat.conversation.input.FunctionItem
 import com.island.phone.app.chat.conversation.input.InputBar
@@ -64,6 +65,8 @@ import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
 import com.island.phone.data.db.chat.ChatSettingsEntity
 import com.island.phone.data.repo.ChatMessageRepository
+import com.island.phone.data.repo.ChatTransferRepository
+import com.island.phone.data.repo.TransferContent
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
 import com.island.phone.ui.dialog.IosChoiceDialog
@@ -80,7 +83,8 @@ import kotlinx.coroutines.launch
 // 回车只是把文字存进去；「回复」按钮才让对方生成回复（P9-1c）。
 // 「⋯」或点头像名字条直接打开私聊设置页（ConversationSettingsPage，盖在对话页上的一整页）：搜索聊天记录、自动回复、表情包范围、清空聊天都在那里，
 // 点了搜索、自动回复、清空后由这里的弹窗接着处理。
-// 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发
+// 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发。
+// 转账（P9-1e、P9-1f）：「＋」面板里的「转账」，点对方发来的转账选收款或退回（ConversationTransfer）
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -188,6 +192,26 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         scrollToBottom()
     }
 
+    // 转账：发出一笔就和发一条消息一样处理；点收款、退回后把那一条原地换成新状态
+    val transfers = remember(id) {
+        ConversationTransfers(
+            repo = ChatTransferRepository(app.chatMessageRepository, app.walletRepository),
+            scope = scope,
+            conversationId = id,
+            peerName = { state.header?.name.orEmpty() },
+            onSent = {
+                state.refresh()
+                ChatRevision.bumpConversations()
+                afterSend()
+            },
+            onChanged = { updated ->
+                val index = state.items.indexOfFirst { it.id == updated.id }
+                if (index >= 0) state.items[index] = updated
+                ChatRevision.bumpConversations()
+            },
+        )
+    }
+
     fun applyAuto(enabled: Boolean, seconds: Int?) {
         scope.launch {
             runCatching { scheduler.apply(id, enabled, seconds) }
@@ -203,6 +227,10 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             FunctionItem(pictureText, InputGlyph.Picture) {
                 panelState.close()
                 pickImages.launch("image/*")
+            },
+            FunctionItem("转账", InputGlyph.Transfer) {
+                panelState.close()
+                transfers.openForm()
             },
         )
     }
@@ -294,6 +322,14 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                         ChatStickerBubble(
                                             path = m.filePath,
                                             flash = flash,
+                                            onLongPress = { state.openAction(m) },
+                                        )
+                                    } else if (m.kind == MessageKind.TRANSFER) {
+                                        ChatTransferBubble(
+                                            content = TransferContent.parse(m.content),
+                                            fromMe = mine,
+                                            flash = flash,
+                                            onClick = { transfers.tap(m) },
                                             onLongPress = { state.openAction(m) },
                                         )
                                     } else {
@@ -431,7 +467,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 )
             }
 
-            // 长按一条消息：复制（文字）、引用、撤回（我发的、两分钟内）、删除（只删本地）
+            // 长按一条消息：复制（文字）、引用、撤回（我发的、两分钟内，转账不能撤回）、删除（只删本地）
             val target = state.actionMessage
             val actionItems = buildList {
                 if (target != null) {
@@ -456,7 +492,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                             },
                         ),
                     )
-                    if (state.canRecall(target)) {
+                    if (state.canRecall(target) && target.kind != MessageKind.TRANSFER) {
                         add(ChoiceItem(title = recallText, onClick = { state.recall(target) }))
                     }
                     add(ChoiceItem(title = deleteText, onClick = { state.deleteMessage(target) }))
@@ -667,6 +703,9 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
 
             // 表情包：长按菜单、分组改名、粘贴导入弹窗、导入进度（盖在最上面）
             ConversationStickerLayer(stickers)
+
+            // 转账：填写弹窗、收款退回弹窗、支付密码页
+            ConversationTransferLayer(transfers)
         }
     }
 }
