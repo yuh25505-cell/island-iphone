@@ -145,6 +145,8 @@ class AutoReplyScheduler(
         }
         if (!current) return
         wakeup?.cancel(id)
+        // 对方还在一条条打字时先等它打完，不然我中途发的那句就没人回了
+        while (isRunning(id)) delay(BUSY_CHECK_MS)
         claimAndFire(id, due)
     }
 
@@ -157,6 +159,8 @@ class AutoReplyScheduler(
             val due = settings.autoReplyDueAt ?: continue
             if (now < due) continue
             val id = settings.conversationId
+            // 正在回复的会话留给计时器，等打完再回
+            if (isRunning(id)) continue
             synchronized(lock) {
                 armed.remove(id)
                 jobs.remove(id)?.cancel()
@@ -188,5 +192,6 @@ class AutoReplyScheduler(
 
     private companion object {
         const val HANDOVER_MS = 3000L
+        const val BUSY_CHECK_MS = 1000L
     }
 }

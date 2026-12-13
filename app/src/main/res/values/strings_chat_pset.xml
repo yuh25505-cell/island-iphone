@@ -10,4 +10,5 @@
     <string name="chat_pset_value_groups">%d个分组</string>
     <string name="chat_pset_ungrouped">未分组</string>
     <string name="chat_pset_confirm">确定</string>
+    <string name="chat_pset_human_typing">模拟真人打字速度</string>
 </resources>

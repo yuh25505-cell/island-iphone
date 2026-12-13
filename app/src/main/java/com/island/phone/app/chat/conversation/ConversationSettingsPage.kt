@@ -42,6 +42,7 @@ import com.island.phone.IslandApplication
 import com.island.phone.R
 import com.island.phone.app.chat.ChatCard
 import com.island.phone.app.chat.ChatPage
+import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.chat.ChatSettingsEntity
 import com.island.phone.data.db.chat.StickerScope
@@ -55,7 +56,8 @@ import kotlinx.coroutines.launch
 
 // 私聊设置页（P9-1j 第一批）：盖在对话页上的一整页，从对话页右上角「⋯」进来，进出都没有动画。
 // 搜索聊天记录、自动回复、清空聊天三项从原来的「⋯」弹窗搬到这里，点了由对话页去做；
-// 表情包一行点开是居中弹窗：全部都能发 / 只发选中的分组 / 不发表情包，选分组是居中多选弹窗，选择存进这个会话自己的设置
+// 表情包一行点开是居中弹窗：全部都能发 / 只发选中的分组 / 不发表情包，选分组是居中多选弹窗，选择存进这个会话自己的设置；
+// 模拟真人打字速度是一个开关，默认开
 @Composable
 fun ConversationSettingsPage(
     visible: Boolean,
@@ -70,6 +72,7 @@ fun ConversationSettingsPage(
     val app = remember { context.applicationContext as IslandApplication }
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf(StickerScope()) }
+    var humanTyping by remember { mutableStateOf(true) }
     var groups by remember { mutableStateOf<List<StickerGroupEntity>>(emptyList()) }
     var modeMenu by remember { mutableStateOf(false) }
     var groupMenu by remember { mutableStateOf(false) }
@@ -77,9 +80,9 @@ fun ConversationSettingsPage(
 
     LaunchedEffect(visible, conversationId) {
         if (visible) {
-            current = StickerScope.of(
-                runCatching { app.database.conversationDao().settingsOf(conversationId) }.getOrNull(),
-            )
+            val settings = runCatching { app.database.conversationDao().settingsOf(conversationId) }.getOrNull()
+            current = StickerScope.of(settings)
+            humanTyping = settings?.humanTyping != false
             groups = runCatching { app.stickerRepository.groups() }.getOrDefault(emptyList())
         }
     }
@@ -93,6 +96,17 @@ fun ConversationSettingsPage(
                 val dao = app.database.conversationDao()
                 dao.insertSettings(ChatSettingsEntity(conversationId = conversationId))
                 dao.updateStickerScope(conversationId, next.mode, next.encodeGroups())
+            }
+        }
+    }
+
+    fun saveTyping(enabled: Boolean) {
+        humanTyping = enabled
+        scope.launch {
+            runCatching {
+                val dao = app.database.conversationDao()
+                dao.insertSettings(ChatSettingsEntity(conversationId = conversationId))
+                dao.updateHumanTyping(conversationId, enabled)
             }
         }
     }
@@ -130,6 +144,11 @@ fun ConversationSettingsPage(
                         value = autoValue,
                         divider = true,
                         onClick = onAuto,
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.chat_pset_human_typing),
+                        checked = humanTyping,
+                        onChange = { saveTyping(it) },
                     )
                     PsetRow(
                         title = stringResource(R.string.chat_pset_sticker),

@@ -21,6 +21,10 @@ interface ConversationDao {
     @Query("UPDATE chat_settings SET stickerMode = :mode, stickerGroups = :groups WHERE conversationId = :id")
     suspend fun updateStickerScope(id: Long, mode: Int, groups: String)
 
+    // 开关模拟真人打字速度
+    @Query("UPDATE chat_settings SET humanTyping = :enabled WHERE conversationId = :id")
+    suspend fun updateHumanTyping(id: Long, enabled: Boolean)
+
     // 改自动回复的开关和等待秒数，同时清掉旧的到点时间
     @Query(
         "UPDATE chat_settings SET autoReply = :enabled, autoReplySeconds = :seconds, autoReplyDueAt = NULL " +

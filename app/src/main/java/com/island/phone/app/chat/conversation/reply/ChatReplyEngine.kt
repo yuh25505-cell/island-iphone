@@ -34,6 +34,7 @@ import com.island.phone.net.GuardedResult
 import com.island.phone.net.OutputStructures
 import com.island.phone.net.ReplyGuard
 import com.island.phone.service.AppForeground
+import com.island.phone.service.BannerHandoff
 import com.island.phone.service.ReplyNotifier
 import com.island.phone.service.ReplyTaskManager
 import kotlinx.coroutines.CoroutineScope
@@ -209,7 +210,7 @@ class ChatReplyEngine(
     }
 
     // allowedStickers 不为空时，角色发的表情包名字不在里面的整项丢掉。
-    // 没在看这个对话页时，每写进一条就单独弹一次系统通知（像微信、QQ），条与条之间等上一条横幅收回去再弹下一条，才能按顺序一条一条弹
+    // 开着「模拟真人打字速度」时，每条按长短「打」一会儿才出现；没在看这个对话页时，出现一条就弹一条系统通知
     private suspend fun write(
         conversationId: Long,
         name: String,
@@ -217,52 +218,52 @@ class ChatReplyEngine(
         recent: List<MessageEntity>,
         allowedStickers: Set<String>?,
     ) {
-        var unread = 0
-        var notified = 0
-        try {
-            for (reply in replies) {
-                if (reply is ParsedMessage.Recall) {
-                    messages.recallLatestFromChar(conversationId)
-                    changed()
-                    continue
+        var landed = 0
+        for (reply in replies) {
+            // 每条都重新读开关，打字途中关掉也马上生效
+            val typing = db.conversationDao().settingsOf(conversationId)?.humanTyping != false
+            if (reply is ParsedMessage.Recall) {
+                if (typing) delay(TypingPace.RECALL_MS)
+                messages.recallLatestFromChar(conversationId)
+                changed()
+                continue
+            }
+            if (reply is ParsedMessage.Emoji && allowedStickers != null && reply.name.trim() !in allowedStickers) {
+                continue
+            }
+            val content = contentOf(reply) ?: continue
+            if (reply !is SilentRead) {
+                if (typing) {
+                    val typed = reply is ParsedMessage.Text || reply is ParsedMessage.Quote
+                    delay(TypingPace.delayMs(content.first, content.second, typed, first = landed == 0))
+                } else if (landed > 0 && !visible(conversationId)) {
+                    // 关掉模拟打字时也稍微隔一下，通知的先后顺序才不会乱
+                    delay(INSTANT_GAP_MS)
                 }
-                if (reply is ParsedMessage.Emoji && allowedStickers != null && reply.name.trim() !in allowedStickers) {
-                    continue
-                }
-                val content = contentOf(reply) ?: continue
-                if (reply !is SilentRead) {
-                    if (visible(conversationId)) {
-                        // 看着对话页时按字数停一下，像在打字
-                        delay((content.second.length * 40L).coerceIn(600L, 2500L))
-                    } else if (notified > 0 && ReplyNotifier.enabled(context)) {
-                        // 不在页面上：等上一条横幅收回去再写下一条。间隔太短的话，系统会把几条横幅叠在一起，
-                        // 最新的收回后又把旧的轮流弹回来，看起来就是乱序、重复
-                        delay(NOTIFY_GAP_MS)
+            }
+            val quotedId = if (reply is ParsedMessage.Quote) {
+                recent.lastOrNull { it.kind == MessageKind.TEXT && it.content.contains(reply.quote) }?.id ?: 0L
+            } else {
+                0L
+            }
+            val saved = messages.insertReply(conversationId, content.first, content.second, quotedId) ?: return
+            if (reply !is SilentRead) {
+                landed++
+                if (!visible(conversationId)) {
+                    // 出现一条记一条未读，列表上的数字和弹窗对得上
+                    db.conversationDao().addUnread(conversationId, 1)
+                    if (ReplyNotifier.enabled(context)) {
+                        BannerHandoff.quiet(context)
+                        ReplyNotifier.notifyMessage(
+                            context,
+                            taskId(conversationId),
+                            name,
+                            ChatMessageRepository.previewOf(saved, name),
+                        )
                     }
                 }
-                val quotedId = if (reply is ParsedMessage.Quote) {
-                    recent.lastOrNull { it.kind == MessageKind.TEXT && it.content.contains(reply.quote) }?.id ?: 0L
-                } else {
-                    0L
-                }
-                val saved = messages.insertReply(conversationId, content.first, content.second, quotedId) ?: return
-                if (reply !is SilentRead && !visible(conversationId)) {
-                    unread++
-                    notified++
-                    ReplyNotifier.notifyMessage(
-                        context,
-                        taskId(conversationId),
-                        name,
-                        ChatMessageRepository.previewOf(saved, name),
-                    )
-                }
-                changed()
             }
-        } finally {
-            if (unread > 0) {
-                db.conversationDao().addUnread(conversationId, unread)
-                changed()
-            }
+            changed()
         }
     }
 
@@ -295,9 +296,8 @@ class ChatReplyEngine(
         // 核对引用原话时往回看的条数
         const val CHECK_WINDOW = 60
 
-        // 没在看对话页时，两条消息通知之间隔多久（毫秒）。手机上一条横幅大约停 5 秒才收回去，
-        // 要略长一点，前一条收完了再弹后一条，横幅才不会叠在一起
-        const val NOTIFY_GAP_MS = 5500L
+        // 关掉模拟打字、又没在看对话页时，两条消息之间隔多久（毫秒）
+        const val INSTANT_GAP_MS = 600L
 
         // 还没识别过的照片，content 只有「宽x高」
         val PHOTO_SIZE = Regex("\\d+x\\d+")
