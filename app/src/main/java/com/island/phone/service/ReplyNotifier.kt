@@ -32,6 +32,11 @@ import com.island.phone.data.files.RingtoneFiles
 import com.island.phone.data.settings.RingtoneStore
 import com.island.phone.data.settings.SystemPrefsStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -61,10 +66,16 @@ object ReplyNotifier {
     // 通知头像画布的边长（像素）
     private const val AVATAR_PX = 256
 
-    // 圆角正方形占画布的比例、圆角占边长的比例。
+    // 圆角正方形画布的比例、圆角占边长的比例。
     // 有些手机会把左边这个位置再切成圆的，四周留一圈透明，圆角正方形就不会被切掉
     private const val AVATAR_SCALE = 0.82f
     private const val AVATAR_CORNER = 0.24f
+
+    // 通知等头像最多等这么久（毫秒）。头像是网络图片、一时下不下来时，
+    // 先用文字头像把通知弹出去，不让消息卡在下载上；图片在后台继续下，下一条就有了
+    private const val AVATAR_WAIT_MS = 1500L
+
+    private val avatarScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // 每条消息一个新编号，这样一条消息就是一张单独的通知
     private val nextId = AtomicInteger((System.currentTimeMillis() % 1_000_000_000L).toInt())
@@ -246,18 +257,22 @@ object ReplyNotifier {
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
-    // 角色的头像；没设置头像或图片读不出来就返回空
+    // 角色的头像；没设置头像、图片读不出来、或者一时下不下来就返回空。
+    // 读图在独立的后台任务里做，这里只等 AVATAR_WAIT_MS，等不到不耗著通知
     private suspend fun avatarOf(context: Context, taskId: String): Bitmap? {
         val chatId = chatIdOf(taskId) ?: return null
         val app = context.applicationContext as? IslandApplication ?: return null
-        return try {
-            val source = app.chatMessageRepository.header(chatId)?.avatarPath.orEmpty()
-            if (source.isBlank()) null else ImageSourceLoader.load(app, source)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
+        val loading = avatarScope.async {
+            try {
+                val source = app.chatMessageRepository.header(chatId)?.avatarPath.orEmpty()
+                if (source.isBlank()) null else ImageSourceLoader.load(app, source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
         }
+        return withTimeoutOrNull(AVATAR_WAIT_MS) { loading.await() }
     }
 
     // 从中间裁成圆角正方形；没有头像时画一个灰底、名字第一个字的圆角正方形
