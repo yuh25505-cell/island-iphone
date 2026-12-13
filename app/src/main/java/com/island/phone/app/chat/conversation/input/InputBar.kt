@@ -190,7 +190,7 @@ fun InputBar(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                val tint = colors.accent
+                val tint = colors.label
                 Canvas(Modifier.size(18.dp)) {
                     if (replying) {
                         val side = size.width * 0.62f
