@@ -1,6 +1,7 @@
 package com.island.phone.app.chat.conversation.reply
 
 import android.content.Context
+import com.island.phone.IslandApplication
 import com.island.phone.ai.context.ContextReadRequest
 import com.island.phone.ai.context.ContextReader
 import com.island.phone.ai.context.ContextScenes
@@ -62,6 +63,7 @@ class ChatReplyEngine(
     val running: StateFlow<Set<Long>> = gate.running
     val failures: StateFlow<Map<Long, String>> = gate.failures
     private val vision by lazy { VisionRecognizer(context) }
+    private val stickers by lazy { (context.applicationContext as IslandApplication).stickerRepository }
 
     // 需要用户去设置的问题（没填接口、没有人设等），弹窗告诉用户
     private val _notices = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -111,8 +113,9 @@ class ChatReplyEngine(
         val persona = db.personaDao().current() ?: stopWith(conversationId, "还没有设置我的人设")
         val bundle = presets.presetFor(PresetScene.CHAT) ?: stopWith(conversationId, "还没有聊天预设")
 
-        // 我发的照片还没识别过的，先识别好再读聊天记录
+        // 我发的照片、表情包还没识别过的，先识别好再读聊天记录
         describePhotos(conversationId)
+        describeStickers(conversationId)
 
         val read = reader.read(
             ContextReadRequest(
@@ -174,6 +177,16 @@ class ChatReplyEngine(
                 changed()
             }
         }
+    }
+
+    // 我发出去的表情包，发了哪张才认哪张；认过的记在表情包库里，不重复认
+    private suspend fun describeStickers(conversationId: Long) {
+        if (vision.config() == null) return
+        messages.latest(conversationId, RecentChatModule.DEFAULT_COUNT)
+            .filter { it.senderType == SenderType.USER && it.kind == MessageKind.STICKER }
+            .distinctBy { it.content }
+            .asReversed()
+            .forEach { stickers.describeSent(it.filePath, it.content) }
     }
 
     private suspend fun write(

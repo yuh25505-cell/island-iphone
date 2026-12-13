@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,7 @@ import com.island.phone.R
 import com.island.phone.app.chat.ChatNavText
 import com.island.phone.app.chat.conversation.input.InputGlyph
 import com.island.phone.app.chat.conversation.input.InputGlyphIcon
+import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.db.sticker.StickerGroupEntity
@@ -78,7 +80,7 @@ private const val TAB_ALL = -1L
 
 // 表情包管理页（P9-1d）：只从聊天 → 我 → 表情包进。
 // 盖在整个页面上的一整页（不是单独路由），进出没有动画，左右滑动返回或点左上角箭头关闭。
-// 上面一排分组（点一下切换，长按改名、排序、删除；「默认分组」固定存在，不能长按操作），中间四列宫格，底下工具条：导入文件、粘贴导入；
+// 上面一排分组（点一下切换，长按改名、排序、删除；「默认分组」固定存在，不能长按操作），中间四列宫格，底下「导入时识图」开关和工具条：导入文件、粘贴导入；
 // 点「编辑」进入多选：全选（再点取消全选）、移动（几个）、删除（几个）；切换分组时选中的清空
 @Composable
 fun StickerManagerScreen(onClose: () -> Unit) {
@@ -88,6 +90,7 @@ fun StickerManagerScreen(onClose: () -> Unit) {
     val repo = app.stickerRepository
     val scope = rememberCoroutineScope()
     val revision = StickerRevision.value.intValue
+    val recognizeOnImport by repo.recognizeOnImport.collectAsState(initial = false)
 
     var groups by remember { mutableStateOf<List<StickerGroupEntity>>(emptyList()) }
     var items by remember { mutableStateOf<List<StickerEntity>>(emptyList()) }
@@ -215,6 +218,23 @@ fun StickerManagerScreen(onClose: () -> Unit) {
                             )
                         }
                     }
+                }
+            }
+
+            // 导入时识图开关
+            if (!editing) {
+                Box(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.secondaryBackground),
+                ) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.sticker_recognize_on_import),
+                        checked = recognizeOnImport,
+                        divider = false,
+                        onChange = { on -> scope.launch { repo.setRecognizeOnImport(on) } },
+                    )
                 }
             }
 

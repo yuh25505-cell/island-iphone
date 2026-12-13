@@ -36,6 +36,12 @@ interface StickerDao {
     @Query("SELECT * FROM stickers ORDER BY createdAt, id")
     suspend fun all(): List<StickerEntity>
 
+    @Query("SELECT * FROM stickers WHERE id = :id")
+    suspend fun byId(id: Long): StickerEntity?
+
+    @Query("SELECT * FROM stickers WHERE name = :name LIMIT 1")
+    suspend fun byName(name: String): StickerEntity?
+
     @Query("SELECT sourceKey FROM stickers WHERE sourceKey != ''")
     suspend fun sourceKeys(): List<String>
 
@@ -68,4 +74,12 @@ interface StickerDao {
 
     @Query("UPDATE stickers SET lastUsedAt = :time WHERE id = :id")
     suspend fun touch(id: Long, time: Long)
+}
+
+// 聊天里发出去的表情包对应库里哪一张：先按名字找；改过名的，按聊天那份文件名里的编号找（时间_s编号.后缀）
+suspend fun StickerDao.findSent(filePath: String?, name: String): StickerEntity? {
+    byName(name)?.let { return it }
+    val fileName = filePath?.substringAfterLast('/') ?: return null
+    val id = Regex("_s(\\d+)\\.").find(fileName)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+    return byId(id)
 }

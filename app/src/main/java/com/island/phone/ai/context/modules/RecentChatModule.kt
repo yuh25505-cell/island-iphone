@@ -40,18 +40,23 @@ class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextM
                     ContextBlock.skipped(kind, SkipReason.FAILED, "指定一段范围要同时给出起止消息编号", source, env.now, ownerCharacterId = charId),
                 )
             }
-            val inRange = env.data.messagesInRange(charId, from, to).mapNotNull { ChatLineWriter.line(it, charName, userName) }
+            val inRange = env.data.messagesInRange(charId, from, to)
+                .mapNotNull { ChatLineWriter.line(it, charName, userName, stickerNote(it, env)) }
             return listOf(
                 ContextBlock.of(kind, inRange.joinToString("\n"), source, env.now, ownerCharacterId = charId),
             )
         }
 
         val count = (range?.recentCount ?: defaultCount).coerceIn(1, MAX_COUNT)
-        val lines = env.data.recentMessages(charId, count).mapNotNull { ChatLineWriter.line(it, charName, userName) }
+        val lines = env.data.recentMessages(charId, count)
+            .mapNotNull { ChatLineWriter.line(it, charName, userName, stickerNote(it, env)) }
         return listOf(
             ContextBlock.of(kind, lines.joinToString("\n"), source, env.now, ownerCharacterId = charId),
         )
     }
+
+    private suspend fun stickerNote(m: MessageEntity, env: ContextEnv): String =
+        if (m.kind == MessageKind.STICKER) env.data.stickerDescription(m.filePath, m.content) else ""
 
     private fun skip(detail: String, source: String, now: Long, owner: Long? = null) =
         ContextBlock.skipped(kind, SkipReason.EMPTY, detail, source, now, ownerCharacterId = owner)
@@ -68,7 +73,7 @@ object ChatLineWriter {
     // 我发的图片，content 里记的是「宽x高」，识图之后是「宽x高x画面描述」；只把画面描述发给模型
     private val sizeText = Regex("\\d+x\\d+(?:x(.*))?", RegexOption.DOT_MATCHES_ALL)
 
-    fun line(m: MessageEntity, charName: String, userName: String): String? {
+    fun line(m: MessageEntity, charName: String, userName: String, stickerNote: String = ""): String? {
         val from = when (m.senderType) {
             SenderType.USER -> userName
             SenderType.CHAR -> charName
@@ -93,6 +98,7 @@ object ChatLineWriter {
                 if (m.content.isBlank()) return null
                 fields.add("type" to "emoji")
                 fields.add("name" to m.content)
+                if (stickerNote.isNotBlank()) fields.add("description" to stickerNote)
             }
             MessageKind.VOICE -> {
                 fields.add("type" to "voice")

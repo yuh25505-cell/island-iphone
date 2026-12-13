@@ -4,6 +4,7 @@ import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.character.CharacterEntity
 import com.island.phone.data.db.character.PersonaEntity
+import com.island.phone.data.db.sticker.findSent
 
 // 读取模块要用到的资料入口。模块只认这个接口，不直接碰数据库，方便测试和以后换来源。
 interface ContextData {
@@ -25,6 +26,9 @@ interface ContextData {
     suspend fun messagesInRange(charId: Long, fromId: Long, toId: Long): List<MessageEntity> = emptyList()
 
     suspend fun lastMessage(charId: Long): MessageEntity?
+
+    // 聊天里这张表情包的画面内容，没识别过就是空
+    suspend fun stickerDescription(filePath: String?, name: String): String = ""
 }
 
 class DbContextData(private val db: IslandDatabase) : ContextData {
@@ -47,4 +51,7 @@ class DbContextData(private val db: IslandDatabase) : ContextData {
 
     override suspend fun lastMessage(charId: Long): MessageEntity? =
         db.messageDao().latestByChar(charId, 1).firstOrNull()
+
+    override suspend fun stickerDescription(filePath: String?, name: String): String =
+        db.stickerDao().findSent(filePath, name)?.description.orEmpty()
 }

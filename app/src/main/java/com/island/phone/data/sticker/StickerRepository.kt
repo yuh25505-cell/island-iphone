@@ -6,7 +6,9 @@ import com.island.phone.ai.vision.VisionRecognizer
 import com.island.phone.data.db.IslandDatabase
 import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.db.sticker.StickerGroupEntity
+import com.island.phone.data.db.sticker.findSent
 import com.island.phone.data.files.mediaDir
+import com.island.phone.data.settings.StickerPrefsStore
 import com.island.phone.net.HttpClients
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,8 +19,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -56,6 +60,7 @@ class StickerRepository(private val context: Context, private val db: IslandData
     private val importMutable = MutableStateFlow<StickerImportState?>(null)
     val importState: StateFlow<StickerImportState?> = importMutable
     private val recognizer by lazy { VisionRecognizer(context) }
+    private val prefs by lazy { StickerPrefsStore(context) }
 
     // 连接池放大：同时下载很多张时，不用反复重新握手
     private val importPool by lazy { ConnectionPool(32, 2, TimeUnit.MINUTES) }
@@ -100,6 +105,17 @@ class StickerRepository(private val context: Context, private val db: IslandData
     // 识图接口配好了才算开着
     suspend fun canRecognize(): Boolean = recognizer.config() != null
 
+    // 「导入时识图」开关
+    val recognizeOnImport: Flow<Boolean> get() = prefs.recognizeOnImport
+
+    suspend fun setRecognizeOnImport(on: Boolean) = prefs.setRecognizeOnImport(on)
+
+    // 发给角色的表情包：还没识别过的这时候才识别，结果记回表情包库，下次不用再认
+    suspend fun describeSent(filePath: String?, name: String) {
+        val sticker = dao.findSent(filePath, name) ?: return
+        if (sticker.description.isEmpty() && describe(sticker)) StickerRevision.bump()
+    }
+
     // 长按「重新识别」用：退出面板也继续跑
     fun recognizeLater(sticker: StickerEntity) {
         importScope.launch {
@@ -114,12 +130,12 @@ class StickerRepository(private val context: Context, private val db: IslandData
         return true
     }
 
-    // 导入完在后台一张张识别，识图没开就什么都不做；失败的留空
+    // 开关开着时，导入完在后台一张张识别；开关关着或识图接口没配就什么都不做；失败的留空
     private fun recognizeAfterImport(rows: List<StickerEntity>) {
         val pending = rows.filter { it.description.isEmpty() }
         if (pending.isEmpty()) return
         importScope.launch {
-            if (!canRecognize()) return@launch
+            if (!recognizeOnImport.first() || !canRecognize()) return@launch
             val gate = Semaphore(2)
             val count = AtomicInteger(0)
             coroutineScope {
