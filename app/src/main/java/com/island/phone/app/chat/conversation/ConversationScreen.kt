@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,8 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,8 +78,6 @@ import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
 import com.island.phone.data.db.chat.ChatSettingsEntity
 import com.island.phone.data.repo.ChatMessageRepository
-import com.island.phone.ui.control.IosNavBackArrow
-import com.island.phone.ui.control.IosNavEdge
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
 import com.island.phone.ui.dialog.IosChoiceDialog
@@ -82,10 +86,10 @@ import com.island.phone.ui.dialog.IosFormDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// 对话页（P9-1b，照苹果「信息」）：顶部左边返回，中间小头像加名字，右边「⋯」；
+// 对话页（P9-1b，照苹果「信息」）：顶部左边圆形返回、右边圆形「⋯」，中间是大头像，头像下面一个药丸形的名字条；
 // 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏加「＋」面板、表情面板。
 // 回车只是把文字存进去；「回复」按钮才让对方生成回复（P9-1c）。
-// 「⋯」直接打开私聊设置页（ConversationSettingsPage，盖在对话页上的一整页）：搜索聊天记录、自动回复、表情包范围、清空聊天都在那里，
+// 「⋯」或点头像名字条直接打开私聊设置页（ConversationSettingsPage，盖在对话页上的一整页）：搜索聊天记录、自动回复、表情包范围、清空聊天都在那里，
 // 点了搜索、自动回复、清空后由这里的弹窗接着处理。
 // 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发
 @OptIn(ExperimentalComposeUiApi::class)
@@ -706,7 +710,8 @@ private fun ChatRetryRow(text: String, onClick: () -> Unit) {
     }
 }
 
-// 对话页自己的导航栏：左返回，中间小头像加名字（点了和「⋯」一样），右「⋯」，底下一条细线
+// 对话页自己的导航栏（照苹果「信息」）：左右各一个带细边的圆形按钮（返回、⋯），中间大头像，
+// 头像下面一个药丸形名字条（对方在输入时名字后面换成「正在输入」）；点头像或名字条和「⋯」一样打开设置页
 @Composable
 private fun ConversationNavBar(
     name: String,
@@ -716,62 +721,88 @@ private fun ConversationNavBar(
     onMore: () -> Unit,
 ) {
     val colors = IslandTheme.colors
-    Box(Modifier.fillMaxWidth().height(52.dp).background(colors.background)) {
-        IosNavBackArrow(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
-        Row(
+    val centerSource = remember { MutableInteractionSource() }
+    Box(Modifier.fillMaxWidth().height(104.dp).background(colors.background)) {
+        NavCircleButton(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 10.dp), onBack) {
+            val tint = colors.label
+            Canvas(Modifier.size(width = 10.dp, height = 18.dp)) {
+                val stroke = 2.4.dp.toPx()
+                val w = size.width
+                val h = size.height
+                drawLine(tint, Offset(w * 0.9f, h * 0.04f), Offset(w * 0.1f, h * 0.5f), stroke, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.1f, h * 0.5f), Offset(w * 0.9f, h * 0.96f), stroke, StrokeCap.Round)
+            }
+        }
+        Column(
             Modifier
-                .align(Alignment.Center)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onMore),
-            verticalAlignment = Alignment.CenterVertically,
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp)
+                .clickable(interactionSource = centerSource, indication = null, onClick = onMore),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AvatarCircle(source = avatarPath, name = name, size = 30.dp)
-            Spacer(Modifier.width(8.dp))
-            Column {
+            AvatarCircle(source = avatarPath, name = name, size = 54.dp)
+            Spacer(Modifier.height(6.dp))
+            val pill = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .clip(pill)
+                    .border(0.5.dp, colors.separator, pill)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 BasicText(
                     text = name,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 180.dp),
-                    style = TextStyle(color = colors.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.widthIn(max = 150.dp),
+                    style = TextStyle(color = colors.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                 )
+                Spacer(Modifier.width(6.dp))
                 if (subtitle != null) {
                     BasicText(
                         text = subtitle,
                         maxLines = 1,
-                        style = TextStyle(color = colors.secondaryLabel, fontSize = 11.sp),
+                        style = TextStyle(color = colors.secondaryLabel, fontSize = 12.sp),
                     )
+                } else {
+                    val chevron = colors.gray3
+                    Canvas(Modifier.size(width = 6.dp, height = 10.dp)) {
+                        val stroke = 1.8.dp.toPx()
+                        val w = size.width
+                        val h = size.height
+                        drawLine(chevron, Offset(w * 0.1f, h * 0.04f), Offset(w * 0.9f, h * 0.5f), stroke, StrokeCap.Round)
+                        drawLine(chevron, Offset(w * 0.9f, h * 0.5f), Offset(w * 0.1f, h * 0.96f), stroke, StrokeCap.Round)
+                    }
                 }
             }
         }
-        ConversationMoreButton(modifier = Modifier.align(Alignment.CenterEnd), onClick = onMore)
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(colors.separator),
-        )
+        NavCircleButton(Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 10.dp), onMore) {
+            val tint = colors.label
+            Canvas(Modifier.size(width = 20.dp, height = 6.dp)) {
+                val r = size.height / 2f
+                val step = (size.width - r * 2f) / 2f
+                for (i in 0..2) drawCircle(tint, radius = r, center = Offset(r + step * i, r))
+            }
+        }
     }
 }
 
-// 右上角「⋯」：三个圆点，右边缘离屏幕右边 IosNavEdge
+// 导航栏两边的圆形按钮：底色加一圈细线，按下变淡
 @Composable
-private fun ConversationMoreButton(modifier: Modifier, onClick: () -> Unit) {
-    val tint = IslandTheme.colors.accent
+private fun NavCircleButton(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val colors = IslandTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
         modifier
-            .padding(end = IosNavEdge - 16.dp)
-            .size(width = 52.dp, height = 44.dp)
+            .size(42.dp)
             .alpha(if (pressed) 0.4f else 1f)
+            .clip(CircleShape)
+            .background(colors.background)
+            .border(0.5.dp, colors.separator, CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(width = 22.dp, height = 6.dp)) {
-            val r = size.height / 2f
-            val step = (size.width - r * 2f) / 2f
-            for (i in 0..2) drawCircle(tint, radius = r, center = Offset(r + step * i, r))
-        }
+        content()
     }
 }
