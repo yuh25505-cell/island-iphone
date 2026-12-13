@@ -5,7 +5,7 @@
     <string name="wallet_transfer">转账</string>
     <string name="wallet_adjust">调整余额</string>
     <string name="wallet_adjust_name">手动调整</string>
-    <string name="wallet_amount_label">金额（减少填负数）</string>
+    <string name="wallet_amount_label">金额</string>
     <string name="wallet_ok">确定</string>
     <string name="wallet_cancel">取消</string>
     <string name="wallet_close">关闭</string>

@@ -36,6 +36,9 @@ import com.island.phone.data.db.preset.WorldbookMountEntity
 import com.island.phone.data.db.sticker.StickerDao
 import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.db.sticker.StickerGroupEntity
+import com.island.phone.data.db.wallet.WalletAccountEntity
+import com.island.phone.data.db.wallet.WalletDao
+import com.island.phone.data.db.wallet.WalletFlowEntity
 import com.island.phone.data.db.worldbook.MIGRATION_10_11
 import com.island.phone.data.db.worldbook.MIGRATION_11_12
 import com.island.phone.data.db.worldbook.WorldbookDao
@@ -43,7 +46,7 @@ import com.island.phone.data.db.worldbook.WorldbookEntity
 import com.island.phone.data.db.worldbook.WorldbookEntryEntity
 import com.island.phone.data.db.worldbook.WorldbookShelfDao
 
-const val DB_VERSION = 25
+const val DB_VERSION = 26
 const val DB_NAME = "island.db"
 
 @Database(
@@ -54,6 +57,8 @@ const val DB_NAME = "island.db"
         ChatSettingsEntity::class,
         StickerGroupEntity::class,
         StickerEntity::class,
+        WalletAccountEntity::class,
+        WalletFlowEntity::class,
         MemoryRecordEntity::class,
         MemoryEmbeddingEntity::class,
         MemorySourceEntity::class,
@@ -84,6 +89,7 @@ abstract class IslandDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
     abstract fun conversationDao(): ConversationDao
     abstract fun stickerDao(): StickerDao
+    abstract fun walletDao(): WalletDao
     abstract fun memoryDao(): MemoryDao
     abstract fun memoryAuxDao(): MemoryAuxDao
     abstract fun presetDao(): PresetDao
@@ -122,6 +128,7 @@ abstract class IslandDatabase : RoomDatabase() {
                     MIGRATION_22_23,
                     MIGRATION_23_24,
                     MIGRATION_24_25,
+                    MIGRATION_25_26,
                 )
                 .build()
     }

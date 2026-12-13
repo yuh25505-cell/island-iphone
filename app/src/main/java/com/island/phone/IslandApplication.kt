@@ -26,6 +26,7 @@ import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.repo.ConversationRepository
 import com.island.phone.data.repo.MessageRepository
+import com.island.phone.data.repo.WalletRepository
 import com.island.phone.data.settings.ApiKind
 import com.island.phone.data.settings.ApiStore
 import com.island.phone.data.settings.EmbeddingPrefsStore
@@ -63,6 +64,9 @@ class IslandApplication : Application() {
 
     // 表情包库（P9-1d）：分组和表情包的增删改移、导入 docx / json 文件、发进聊天时复制一份
     val stickerRepository: StickerRepository by lazy { StickerRepository(this, database) }
+
+    // 钱包（P9-1e）：余额和流水
+    val walletRepository: WalletRepository by lazy { WalletRepository(database) }
     val backupManager: BackupManager by lazy { BackupManager(this, database) }
     private val rawReplySaver: RawReplySaver by lazy { RawReplySaver(this) }
     val chatClient: ChatClient by lazy {
