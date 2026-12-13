@@ -209,7 +209,7 @@ class ChatReplyEngine(
     }
 
     // allowedStickers 不为空时，角色发的表情包名字不在里面的整项丢掉。
-    // 没在看这个对话页时，每写进一条就单独弹一次系统通知（像微信、QQ），条与条之间隔一小会儿，才能一条一条弹出来
+    // 没在看这个对话页时，每写进一条就单独弹一次系统通知（像微信、QQ），条与条之间等上一条横幅收回去再弹下一条，才能按顺序一条一条弹
     private suspend fun write(
         conversationId: Long,
         name: String,
@@ -235,7 +235,8 @@ class ChatReplyEngine(
                         // 看着对话页时按字数停一下，像在打字
                         delay((content.second.length * 40L).coerceIn(600L, 2500L))
                     } else if (notified > 0 && ReplyNotifier.enabled(context)) {
-                        // 不在页面上：上一条通知弹出后稍等一下再写下一条，不然几条挤在一起弹不出来
+                        // 不在页面上：等上一条横幅收回去再写下一条。间隔太短的话，系统会把几条横幅叠在一起，
+                        // 最新的收回后又把旧的轮流弹回来，看起来就是乱序、重复
                         delay(NOTIFY_GAP_MS)
                     }
                 }
@@ -294,8 +295,9 @@ class ChatReplyEngine(
         // 核对引用原话时往回看的条数
         const val CHECK_WINDOW = 60
 
-        // 没在看对话页时，两条消息通知之间隔多久（毫秒）
-        const val NOTIFY_GAP_MS = 1500L
+        // 没在看对话页时，两条消息通知之间隔多久（毫秒）。手机上一条横幅大约停 5 秒才收回去，
+        // 要略长一点，前一条收完了再弹后一条，横幅才不会叠在一起
+        const val NOTIFY_GAP_MS = 5500L
 
         // 还没识别过的照片，content 只有「宽x高」
         val PHOTO_SIZE = Regex("\\d+x\\d+")
