@@ -22,6 +22,11 @@ object MessageKind {
 
     // 已读不回（0.1.247）：content 里是 TA 的内心活动，界面只显示一行「已读不回」
     const val SILENT = 6
+
+    // 位置、拍一拍、分享歌曲（0.1.304）：content 的写法见 data/repo/ChatCardContent
+    const val LOCATION = 7
+    const val PAT = 8
+    const val MUSIC = 9
 }
 
 @Entity(

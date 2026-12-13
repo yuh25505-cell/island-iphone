@@ -11,7 +11,7 @@ import com.island.phone.data.db.chat.ConversationRow
 import com.island.phone.data.db.chat.ConversationType
 import java.io.File
 
-// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、发表情包、发转账、撤回、删除、清空、清未读、搜索。只管存取，不碰界面，也不调模型
+// 对话页的存取（P9-1b）：读一页消息、发文字、发图片、发表情包、发转账、发位置、拍一拍、分享歌曲、撤回、删除、清空、清未读、搜索。只管存取，不碰界面，也不调模型
 class ChatMessageRepository(private val db: IslandDatabase) {
 
     suspend fun header(conversationId: Long): ConversationRow? = db.conversationDao().rowById(conversationId)
@@ -49,6 +49,10 @@ class ChatMessageRepository(private val db: IslandDatabase) {
             null,
             0L,
         )
+
+    // 我发一张卡片类的消息（P9-1f）：位置、拍一拍、分享歌曲，content 已经按 ChatCardContent 里的写法编好
+    suspend fun sendCard(conversationId: Long, kind: Int, content: String): MessageEntity? =
+        insert(conversationId, SenderType.USER, kind, content, null, 0L)
 
     // 角色回复的一条（P9-1c）
     suspend fun insertReply(conversationId: Long, kind: Int, content: String, quotedId: Long = 0L): MessageEntity? =
@@ -118,18 +122,20 @@ class ChatMessageRepository(private val db: IslandDatabase) {
             message.senderType == SenderType.USER &&
             message.kind != MessageKind.RECALLED &&
             message.kind != MessageKind.TRANSFER &&
+            message.kind != MessageKind.PAT &&
             now - message.createdAt <= RECALL_WINDOW_MS
         if (!allowed) return@withTransaction null
         markRecalled(message)
     }
 
-    // 角色撤回自己最近发的那一条（P9-1c）。转账不撤回
+    // 角色撤回自己最近发的那一条（P9-1c）。转账、拍一拍不撤回
     suspend fun recallLatestFromChar(conversationId: Long): MessageEntity? = db.withTransaction {
         val message = db.messageDao().latestInConversation(conversationId, 20).firstOrNull {
             it.senderType == SenderType.CHAR &&
                 it.kind != MessageKind.RECALLED &&
                 it.kind != MessageKind.SILENT &&
-                it.kind != MessageKind.TRANSFER
+                it.kind != MessageKind.TRANSFER &&
+                it.kind != MessageKind.PAT
         } ?: return@withTransaction null
         markRecalled(message)
     }
@@ -211,6 +217,9 @@ class ChatMessageRepository(private val db: IslandDatabase) {
             MessageKind.STICKER -> "[表情]"
             MessageKind.VOICE -> "[语音]"
             MessageKind.TRANSFER -> "[转账]"
+            MessageKind.LOCATION -> "[位置]"
+            MessageKind.MUSIC -> "[歌曲]"
+            MessageKind.PAT -> PatContent.parse(message.content)?.line() ?: "拍了拍"
             MessageKind.RECALLED ->
                 if (message.senderType == SenderType.USER) "你撤回了一条消息" else "${otherName.orEmpty()}撤回了一条消息"
             MessageKind.SILENT -> "已读不回"
