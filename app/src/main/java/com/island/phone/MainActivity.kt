@@ -88,5 +88,7 @@ class MainActivity : ComponentActivity() {
         if (id <= 0L) return
         openChatId = id
         intent.removeExtra(ReplyNotifier.EXTRA_CHAT_ID)
+        // 点了其中一条进来，这个对话剩下的通知一起收掉
+        ReplyNotifier.cancel(this, "chat:$id")
     }
 }

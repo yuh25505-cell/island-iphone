@@ -9,19 +9,27 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.Person
 import androidx.core.content.ContextCompat
+import com.island.phone.IslandApplication
 import com.island.phone.MainActivity
 import com.island.phone.R
+import com.island.phone.data.files.ImageSourceLoader
 import com.island.phone.data.files.RingtoneFiles
 import com.island.phone.data.settings.RingtoneStore
 import com.island.phone.data.settings.SystemPrefsStore
+import kotlinx.coroutines.CancellationException
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class NotifyTestResult { SENT, NO_PERMISSION, CHANNEL_OFF }
 
@@ -39,13 +47,14 @@ object ReplyNotifier {
     private const val LEGACY_DONE = "reply_done"
     private const val LEGACY_DONE_CUSTOM = "reply_done_custom"
 
-    // 每个会话的通知里最多保留几条，超过这个时间的旧消息不再带着
-    private const val MAX_LINES = 8
-    private const val LINE_LIFETIME_MS = 10 * 60 * 1000L
+    // 安卓限制一个软件最多同时挂 50 条通知，超了新的会发不出来，所以消息通知快满时先收掉最早的
+    private const val MAX_MESSAGE_CARDS = 40
 
-    private class Line(val text: String, val time: Long)
+    // 通知里头像的最大边长（像素）
+    private const val AVATAR_PX = 256
 
-    private val history = ConcurrentHashMap<Int, ArrayList<Line>>()
+    // 每条消息一个新编号，这样一条消息就是一张单独的通知
+    private val nextId = AtomicInteger((System.currentTimeMillis() % 1_000_000_000L).toInt())
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -102,21 +111,27 @@ object ReplyNotifier {
         post(context, taskId, title, context.getString(R.string.reply_failed_text))
     }
 
-    // 聊天里对方发来的一条消息：每条都单独弹一次通知（像微信、QQ）。
-    // 同一个会话的通知合在一张卡里，新消息一条条叠上去，点进去再看完整内容
-    fun notifyMessage(context: Context, taskId: String, title: String, text: String) {
+    // 聊天里对方发来的一条消息：一条消息就是一张单独的通知（像微信、QQ），
+    // 上面带角色人设里设置的头像，点进去看这个对话
+    @SuppressLint("MissingPermission")
+    suspend fun notifyMessage(context: Context, taskId: String, title: String, text: String) {
         val line = text.replace(Regex("\\s+"), " ").trim().take(100)
         if (line.isEmpty()) return
-        val id = taskId.hashCode()
-        val now = System.currentTimeMillis()
-        val lines = synchronized(history) {
-            val list = history.getOrPut(id) { ArrayList() }
-            list.removeAll { now - it.time > LINE_LIFETIME_MS }
-            list.add(Line(line, now))
-            while (list.size > MAX_LINES) list.removeAt(0)
-            ArrayList(list)
-        }
-        postMessages(context, taskId, title, lines)
+        ensureChannels(context)
+        if (!enabled(context)) return
+        val avatar = avatarOf(context, taskId)
+        val tone = doneTone(context)
+        val notification = buildMessage(
+            context,
+            if (tone != null) CHANNEL_DONE_CUSTOM else CHANNEL_DONE,
+            taskId,
+            title,
+            line,
+            avatar,
+        )
+        trimOld(context)
+        NotificationManagerCompat.from(context).notify(taskId, nextId.incrementAndGet(), notification)
+        if (tone != null) RingtonePlayer.notifyTone(context, tone)
     }
 
     // 是不是真的会弹通知：设置里开着、系统放行了（给调用的人决定要不要按条稍等一下）
@@ -142,8 +157,12 @@ object ReplyNotifier {
         runCatching { context.startActivity(intent) }
     }
 
+    // 把这个会话的通知全部收掉（一条消息一张，所以要一张张找出来）
     fun cancel(context: Context, taskId: String) {
-        history.remove(taskId.hashCode())
+        val manager = context.getSystemService(NotificationManager::class.java)
+        runCatching { manager.activeNotifications }.getOrNull()
+            ?.filter { it.tag == taskId }
+            ?.forEach { manager.cancel(it.tag, it.id) }
         NotificationManagerCompat.from(context).cancel(taskId.hashCode())
     }
 
@@ -201,50 +220,67 @@ object ReplyNotifier {
         if (tone != null) RingtonePlayer.notifyTone(context, tone)
     }
 
-    @SuppressLint("MissingPermission")
-    private fun postMessages(context: Context, taskId: String, title: String, lines: List<Line>) {
-        ensureChannels(context)
-        if (!enabled(context)) return
-        val id = taskId.hashCode()
-        val tone = doneTone(context)
-        val notification = buildMessages(
-            context,
-            if (tone != null) CHANNEL_DONE_CUSTOM else CHANNEL_DONE,
-            taskId,
-            title,
-            lines,
-        )
-        val compat = NotificationManagerCompat.from(context)
-        // 只更新同一张卡时，不少手机不会再弹第二次，所以先收掉再发，让每条都重新弹出来
-        if (lines.size > 1) compat.cancel(id)
-        compat.notify(id, notification)
-        if (tone != null) RingtonePlayer.notifyTone(context, tone)
+    private fun trimOld(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val cards = runCatching { manager.activeNotifications }.getOrNull()
+            ?.filter { it.tag?.startsWith(CHAT_TASK_PREFIX) == true }
+            ?: return
+        if (cards.size < MAX_MESSAGE_CARDS) return
+        cards.sortedBy { it.postTime }
+            .take(cards.size - MAX_MESSAGE_CARDS + 1)
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 
-    private fun buildMessages(
+    // 角色的头像；没设置头像或图片读不出来就返回空，通知照常发
+    private suspend fun avatarOf(context: Context, taskId: String): Bitmap? {
+        val chatId = chatIdOf(taskId) ?: return null
+        val app = context.applicationContext as? IslandApplication ?: return null
+        return try {
+            val source = app.chatMessageRepository.header(chatId)?.avatarPath.orEmpty()
+            if (source.isBlank()) null else ImageSourceLoader.load(app, source)?.let { circle(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // 从中间裁成圆形，和软件里的头像一个样子
+    private fun circle(source: Bitmap): Bitmap {
+        val edge = minOf(source.width, source.height)
+        val size = minOf(edge, AVATAR_PX)
+        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        val left = (source.width - edge) / 2
+        val top = (source.height - edge) / 2
+        canvas.drawBitmap(source, Rect(left, top, left + edge, top + edge), Rect(0, 0, size, size), paint)
+        return output
+    }
+
+    private fun buildMessage(
         context: Context,
         channelId: String,
         taskId: String,
         title: String,
-        lines: List<Line>,
-    ): Notification {
-        val me = Person.Builder().setName(context.getString(R.string.app_name)).build()
-        val sender = Person.Builder().setName(title).build()
-        val style = NotificationCompat.MessagingStyle(me)
-        lines.forEach { style.addMessage(it.text, it.time, sender) }
-        val last = lines.last()
-        return NotificationCompat.Builder(context, channelId)
+        text: String,
+        avatar: Bitmap?,
+    ): Notification =
+        NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_island)
+            .setLargeIcon(avatar)
             .setContentTitle(title)
-            .setContentText(last.text)
-            .setStyle(style)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setWhen(last.time)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(context, taskId))
             .build()
-    }
 
     private fun buildDone(context: Context, channelId: String, title: String, text: String): Notification =
         NotificationCompat.Builder(context, channelId)
@@ -265,13 +301,16 @@ object ReplyNotifier {
         return RingtoneFiles.fileOf(context, picked.fileName).takeIf { it.exists() }
     }
 
-    // 带会话任务编号时，点通知直接进那个对话；每个会话用自己的请求号，互相不覆盖
-    private fun openAppIntent(context: Context, taskId: String = ""): PendingIntent {
-        val chatId = if (taskId.startsWith(CHAT_TASK_PREFIX)) {
+    private fun chatIdOf(taskId: String): Long? =
+        if (taskId.startsWith(CHAT_TASK_PREFIX)) {
             taskId.removePrefix(CHAT_TASK_PREFIX).toLongOrNull()
         } else {
             null
         }
+
+    // 带会话任务编号时，点通知直接进那个对话；每个会话用自己的请求号，互相不覆盖
+    private fun openAppIntent(context: Context, taskId: String = ""): PendingIntent {
+        val chatId = chatIdOf(taskId)
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             if (chatId != null) putExtra(EXTRA_CHAT_ID, chatId)
