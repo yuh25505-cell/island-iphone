@@ -170,8 +170,15 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
     }
 
+    // 回到最新消息：离得远就一步直接到最新，不再一路滑过去（滑得远时会先停在某个时间戳再跳）；离得近才顺着滑一下
     fun scrollToBottom() {
-        scope.launch { listState.animateScrollToItem(0) }
+        scope.launch {
+            if (listState.firstVisibleItemIndex > NEAR_BOTTOM_ITEMS) {
+                listState.scrollToItem(0)
+            } else {
+                listState.animateScrollToItem(0)
+            }
+        }
     }
 
     // 我又发了新消息：旧的「重试」清掉，自动回复的倒计时从头开始
@@ -663,6 +670,9 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         }
     }
 }
+
+// 离最新消息还剩这么多条以内才顺着滑回去，再远就一步直接到最新
+private const val NEAR_BOTTOM_ITEMS = 8
 
 // 居中一行的系统提示（撤回、已读不回），气泡的连续分组在这里断开
 private fun isSystemLine(m: MessageEntity): Boolean =
