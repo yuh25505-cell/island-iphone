@@ -85,7 +85,7 @@ fun Modifier.liquidGlass(shape: Shape): Modifier {
     } else {
         listOf(colors.separator.copy(alpha = 0.25f), colors.separator)
     }
-    val tint = colors.background.copy(alpha = if (dark) 0.55f else 0.48f)
+    val tint = colors.background.copy(alpha = if (dark) 0.4f else 0.34f)
     val backdrop = LocalGlassBackdrop.current
     val blurLayer = rememberGraphicsLayer()
     var position by remember { mutableStateOf(Offset.Zero) }
@@ -93,7 +93,7 @@ fun Modifier.liquidGlass(shape: Shape): Modifier {
         .onGloballyPositioned { position = it.positionInRoot() }
         .drawBehind {
             if (Build.VERSION.SDK_INT >= 31 && backdrop != null) {
-                drawBlur(backdrop, blurLayer, position, 4.dp)
+                drawBlur(backdrop, blurLayer, position, 1.5.dp)
                 drawRect(tint)
             } else {
                 drawRect(tint.copy(alpha = 0.94f))
@@ -117,9 +117,9 @@ fun Modifier.fadingGlass(): Modifier {
         .drawBehind {
             val blurOn = Build.VERSION.SDK_INT >= 31 && backdrop != null
             if (Build.VERSION.SDK_INT >= 31 && backdrop != null) {
-                drawFadingBlur(backdrop, soft, position, 2.dp, 1f)
-                drawFadingBlur(backdrop, middle, position, 5.dp, 0.8f)
-                drawFadingBlur(backdrop, strong, position, 10.dp, 0.6f)
+                drawFadingBlur(backdrop, soft, position, 1.dp, 1f)
+                drawFadingBlur(backdrop, middle, position, 2.5.dp, 0.8f)
+                drawFadingBlur(backdrop, strong, position, 5.dp, 0.6f)
             }
             val alphas = if (blurOn) {
                 floatArrayOf(0.9f, 0.76f, 0.46f, 0.2f, 0.05f)
