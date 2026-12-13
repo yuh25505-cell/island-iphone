@@ -67,3 +67,10 @@ object HomeSecondPageLayout {
         HomeAppItem(column = 3, row = 5, label = "栖迟", iconName = "Dream"),
     )
 }
+
+// 前两页已经摆满，钱包入口放在第三页
+object HomeThirdPageLayout {
+    val items: List<HomeItem> = listOf(
+        HomeAppItem(column = 0, row = 0, label = "钱包", iconName = "Wallet"),
+    )
+}

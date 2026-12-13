@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.island.phone.R
 import com.island.phone.app.appearance.LocalAppearance
+import com.island.phone.app.chat.wallet.WalletScreen
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.core.theme.ThemeMode
 import com.island.phone.ui.dialog.IosActionSheet
@@ -40,6 +42,8 @@ fun HomeScreen(
     val wallpaper = LocalAppearance.current.wallpaper
     // 日间/夜间/跟随系统的选择弹窗和按钮保留着，主屏幕不再显示按钮，等外观 App 做好后改从那里打开
     var sheetVisible by remember { mutableStateOf(false) }
+    // 主屏幕的「钱包」和聊天里的钱包是同一个页面
+    var walletOpen by rememberSaveable { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         // 壁纸只铺在桌面这一页后面，其他页面不受影响
@@ -50,7 +54,10 @@ fun HomeScreen(
             }
         }
 
-        HomePager(Modifier.fillMaxSize(), onOpenApp = onOpenApp)
+        HomePager(
+            Modifier.fillMaxSize(),
+            onOpenApp = { name -> if (name == "Wallet") walletOpen = true else onOpenApp(name) },
+        )
 
         IosActionSheet(
             visible = sheetVisible,
@@ -80,6 +87,10 @@ fun HomeScreen(
             cancelText = stringResource(R.string.cancel),
             onDismiss = { sheetVisible = false },
         )
+
+        if (walletOpen) {
+            WalletScreen(onClose = { walletOpen = false })
+        }
     }
 }
 

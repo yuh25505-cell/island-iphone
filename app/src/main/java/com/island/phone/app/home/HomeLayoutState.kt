@@ -12,7 +12,7 @@ import com.island.phone.app.home.widget.custom.CwLibrary
 import kotlin.math.abs
 
 internal const val DOCK_PAGE = -1
-internal const val HOME_PAGE_COUNT = 2
+internal const val HOME_PAGE_COUNT = 3
 internal const val HOME_PAGE_MAX = 8
 internal const val DOCK_MAX = 4
 
@@ -34,7 +34,8 @@ internal class HomePlacement(val id: String, val page: Int, val column: Int, val
 
 internal object HomeCatalog {
     val items: MutableMap<String, HomeItem> = buildMap<String, HomeItem> {
-        (HomeFirstPageLayout.items + HomeSecondPageLayout.items + HomeFirstPageLayout.dock).forEach { put(it.id, it) }
+        (HomeFirstPageLayout.items + HomeSecondPageLayout.items + HomeThirdPageLayout.items + HomeFirstPageLayout.dock)
+            .forEach { put(it.id, it) }
     }.toMutableMap()
 
     val baseIds: Set<String> = items.keys.toSet()
@@ -42,6 +43,7 @@ internal object HomeCatalog {
     val defaults: List<HomePlacement> = buildList {
         HomeFirstPageLayout.items.forEach { add(HomePlacement(it.id, 0, it.column, it.row)) }
         HomeSecondPageLayout.items.forEach { add(HomePlacement(it.id, 1, it.column, it.row)) }
+        HomeThirdPageLayout.items.forEach { add(HomePlacement(it.id, 2, it.column, it.row)) }
         HomeFirstPageLayout.dock.forEachIndexed { index, item -> add(HomePlacement(item.id, DOCK_PAGE, index, 0)) }
     }
 
@@ -623,7 +625,8 @@ internal class HomeLayoutState private constructor() {
             state.hidden.removeAll { state.find(it) != null }
             HomeCatalog.defaults.forEach { d ->
                 if (state.find(d.id) == null && d.id !in state.hidden) {
-                    if (!state.tryAdd(d)) state.addAnywhere(d.id)
+                    // 原来的页都摆满时加一页放新图标，不能因为放不下就把用户排好的桌面重置
+                    if (!state.tryAdd(d) && !state.addAnywhere(d.id) && state.addPage()) state.addAnywhere(d.id)
                 }
             }
             if (HomeCatalog.baseIds.any { state.find(it) == null && it !in state.hidden }) return defaultState()
