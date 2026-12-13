@@ -146,6 +146,8 @@ class ReplyTaskManager(
         } catch (e: Exception) {
             // 系统不允许时仍继续回复，只是没有保活保护
         }
+        // 再挂一个加急后台任务守到回复写完，防止切到别的软件后被系统冻住
+        runCatching { ReplyHoldWork.enqueue(context) }
     }
 
     private fun setState(taskId: String, state: ReplyState) {
