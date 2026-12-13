@@ -52,25 +52,33 @@ object TypingPace {
     )
     private val ANGRY_WORDS = listOf("滚", "闭嘴", "烦死", "气死", "有病", "你什么意思", "凭什么", "够了", "别烦")
 
+    // 同一个字连着出现三次以上（哈哈哈、啊啊啊、！！！）
+    private val REPEATED = Regex("([\\p{L}\\p{N}！!？?])\\1{2,}")
+
     fun moodOf(text: String): TypingMood {
         val line = text.trim()
         val bare = line.trimEnd('。', '.', '，', ',', '~', '～', ' ')
         return when {
-            "…" in line || "..." in line || HESITANT_STARTS.any { line.startsWith(it) } -> TypingMood.HESITANT
+            "…" in line || "..." in line || "。。" in line || HESITANT_STARTS.any { line.startsWith(it) } -> TypingMood.HESITANT
             bare in COLD_WORDS -> TypingMood.COLD
             SERIOUS_WORDS.any { it in line } -> TypingMood.SERIOUS
             ANGRY_WORDS.any { it in line } -> TypingMood.ANGRY
+            REPEATED.containsMatchIn(line) -> TypingMood.EXCITED
             listOf("！", "!", "哈哈", "啊啊", "？？", "??").any { it in line } -> TypingMood.EXCITED
             else -> TypingMood.NORMAL
         }
     }
 
-    // typed：是不是一个字一个字打出来的话（文字、引用回复）
+    // 这一轮回复的手速：同一个人在同一阵子里，每条打得快慢是连着的，不是每条各随机各的
+    fun newRhythm(random: Random = Random.Default): Double = random.nextDouble(0.85, 1.2)
+
+    // typed：是不是一个字一个字打出来的话（文字、引用回复）；rhythm：这一轮的手速，见 newRhythm
     fun plan(
         kind: Int,
         text: String,
         typed: Boolean,
         first: Boolean,
+        rhythm: Double = 1.0,
         random: Random = Random.Default,
     ): List<TypingStep> {
         val steps = mutableListOf<TypingStep>()
@@ -95,7 +103,12 @@ object TypingPace {
             !spoken -> type(random.nextLong(1200, 2600).toDouble())
             else -> {
                 val length = units(text)
-                val total = (400 + length * 230) * mood.speed * random.nextDouble(0.8, 1.25)
+                // 起手要一点时间；字越多越容易打错、删了重打，平均每个字略慢一点
+                val slowdown = 1.0 + minOf(length, 80.0) / 400.0
+                // 接着上一条补一句的短话，手还热着，打得更快
+                val followUp = if (!first && length <= 6) 0.8 else 1.0
+                val total = (random.nextDouble(300.0, 650.0) + length * 230 * slowdown) *
+                    mood.speed * rhythm * followUp * random.nextDouble(0.85, 1.2)
                 when (mood) {
                     // 想说又没说：打一点停一下，再打一点
                     TypingMood.HESITANT -> {
@@ -124,6 +137,8 @@ object TypingPace {
                     }
                     // 其余：长话在半句之间偶尔停下来想一想
                     else -> {
+                        // 要写一大段，先在心里排一下
+                        if (length > 30) pause(500, 1500)
                         val parts = text.split('，', '。', '！', '？', '；', ',', '!', '?', ';')
                             .count { it.isNotBlank() }
                         if (length > 18 && parts > 1) {
