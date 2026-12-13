@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallet_title">钱包</string>
+    <string name="wallet_balance">余额</string>
+    <string name="wallet_transfer">转账</string>
+    <string name="wallet_adjust">调整余额</string>
+    <string name="wallet_adjust_name">手动调整</string>
+    <string name="wallet_amount_label">金额（减少填负数）</string>
+    <string name="wallet_ok">确定</string>
+    <string name="wallet_cancel">取消</string>
+    <string name="wallet_close">关闭</string>
+    <string name="wallet_status_pending">待处理</string>
+    <string name="wallet_status_received">已收下</string>
+    <string name="wallet_status_returned">已退回</string>
+    <string name="wallet_status_done">已完成</string>
+    <string name="wallet_kind_transfer">转账</string>
+    <string name="wallet_kind_order">美团订单</string>
+    <string name="wallet_kind_adjust">手动调整</string>
+    <string name="wallet_detail_peer">对象</string>
+    <string name="wallet_detail_amount">金额</string>
+    <string name="wallet_detail_time">时间</string>
+    <string name="wallet_detail_status">状态</string>
+    <string name="wallet_detail_note">备注</string>
+</resources>
