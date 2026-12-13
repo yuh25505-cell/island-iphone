@@ -1,5 +1,6 @@
 package com.island.phone.app.chat.conversation.input
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,17 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -60,9 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
 
-// 对话页底部输入栏（照苹果「信息」）：左边带细边的圆形「＋」，中间药丸形输入框，表情按钮放在输入框里靠右，最右边「回复」按钮。
+// 对话页底部输入栏（照苹果「信息」）：左边带细边的圆形「＋」，中间药丸形输入框，表情按钮藏在输入框里靠右（看不见但能点），最右边「回复」按钮。
 // 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复。
-// 自动回复在倒计时时，「回复」按钮四周有一圈慢慢变短的细环（countdown 是剩余比例），长按按钮出选项。
+// 自动回复倒计时不显示（countdown 暂时不画），倒计时中长按「回复」仍然出选项。
 // 文字超过一行时输入框里出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条。
 // 键盘一收起，输入框就失去焦点、光标消失；只有用户点了输入框才会有光标和键盘
 @Composable
@@ -163,7 +159,7 @@ fun InputBar(
                         }
                     }
                     Spacer(Modifier.width(4.dp))
-                    FieldEmojiButton(if (emojiActive) colors.accent else colors.secondaryLabel, onEmoji)
+                    HiddenEmojiButton(onEmoji)
                 }
             }
             Spacer(Modifier.width(6.dp))
@@ -172,7 +168,6 @@ fun InputBar(
             val latestLongPress by rememberUpdatedState(onReplyLongPress)
             Box(
                 Modifier
-                    .countdownRing(countdown, colors.accent)
                     .padding(3.dp)
                     .height(36.dp)
                     .alpha(if (!replyEnabled) 0.35f else if (replyPressed) 0.6f else 1f)
@@ -205,29 +200,7 @@ fun InputBar(
 
 private fun expandClick(action: () -> Unit): () -> Unit = action
 
-// 「回复」按钮四周的细环：fraction 从 1 慢慢变到 0，没在倒计时（null）就不画
-private fun Modifier.countdownRing(fraction: Float?, color: Color): Modifier =
-    if (fraction == null) {
-        this
-    } else {
-        drawBehind {
-            val stroke = 2.dp.toPx()
-            val inset = stroke / 2f
-            val radius = (size.height - stroke) / 2f
-            val path = Path().apply {
-                addRoundRect(
-                    RoundRect(inset, inset, size.width - inset, size.height - inset, CornerRadius(radius, radius)),
-                )
-            }
-            val measure = PathMeasure()
-            measure.setPath(path, false)
-            val part = Path()
-            measure.getSegment(0f, measure.length * fraction.coerceIn(0f, 1f), part, true)
-            drawPath(part, color, style = Stroke(width = stroke, cap = StrokeCap.Round))
-        }
-    }
-
-// 左边带细边的圆形「＋」
+// 左边带细边的圆形「＋」：外面只有按钮这一圈，里面只画十字
 @Composable
 private fun PlusCircleButton(tint: Color, onClick: () -> Unit) {
     val colors = IslandTheme.colors
@@ -242,24 +215,24 @@ private fun PlusCircleButton(tint: Color, onClick: () -> Unit) {
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        InputGlyphIcon(InputGlyph.Plus, tint, Modifier.size(24.dp))
+        Canvas(Modifier.size(18.dp)) {
+            val line = 2.2.dp.toPx()
+            val c = size.width / 2f
+            drawLine(tint, Offset(line, c), Offset(size.width - line, c), line, StrokeCap.Round)
+            drawLine(tint, Offset(c, line), Offset(c, size.height - line), line, StrokeCap.Round)
+        }
     }
 }
 
-// 输入框里靠右的表情按钮
+// 输入框里靠右的表情按钮：图标藏起来，点这个位置照样开关表情面板
 @Composable
-private fun FieldEmojiButton(tint: Color, onClick: () -> Unit) {
+private fun HiddenEmojiButton(onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     Box(
         Modifier
             .size(28.dp)
-            .alpha(if (pressed) 0.4f else 1f)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        InputGlyphIcon(InputGlyph.Smile, tint, Modifier.size(24.dp))
-    }
+    )
 }
 
 // 输入栏上方的引用条：左边一道色条，作者加被引用的那一句，右边一个叉取消引用

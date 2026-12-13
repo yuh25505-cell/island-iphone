@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -73,35 +74,30 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 对话页的气泡零件（照苹果「信息」）：我的绿色在右，对方浅灰在左，两边都不显示头像；一串连续消息只有最后一条带尾巴。
+// 对话页的气泡零件（照苹果「信息」）：我的蓝色在右，对方浅灰在左，两边都不显示头像；一串连续消息只有最后一条带尾巴。
 // 气泡做成独立组件，后面查岗、一起听直接拿来用
 
-private val TAIL_WIDTH = 6.dp
+// 我发的气泡颜色：iMessage 蓝（日间 / 夜间）
+private val MINE_BUBBLE_LIGHT = Color(0xFF007AFF)
+private val MINE_BUBBLE_DARK = Color(0xFF0A84FF)
 
-// 我发的气泡颜色：苹果「信息」的绿
-private val MINE_BUBBLE = Color(0xFF34C759)
-
-// 气泡形状：圆角 18 的长条，要尾巴时在下角多出一个弯钩
+// 气泡形状：圆角 20 的胶囊，要尾巴时在下角往下垂一个小弯钩（画在气泡下沿外面，不占左右宽度）
 class ChatBubbleShape(private val mine: Boolean, private val tail: Boolean) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val d = density.density
         val w = size.width
         val h = size.height
-        val tw = TAIL_WIDTH.value * d
-        val radius = minOf(18f * d, h / 2f)
-        val body = Path().apply {
-            val left = if (mine) 0f else tw
-            val right = if (mine) w - tw else w
-            addRoundRect(RoundRect(left, 0f, right, h, CornerRadius(radius, radius)))
-        }
+        val radius = minOf(20f * d, h / 2f)
+        val body = Path().apply { addRoundRect(RoundRect(0f, 0f, w, h, CornerRadius(radius, radius))) }
         if (!tail || h < 24f * d) return Outline.Generic(body)
-        val edge = w - tw
-        fun x(v: Float) = if (mine) v else w - v
+        fun x(fromEdge: Float) = if (mine) w - fromEdge * d else fromEdge * d
         val hook = Path().apply {
-            moveTo(x(edge - 12f * d), h - 16f * d)
-            lineTo(x(edge), h - 16f * d)
-            cubicTo(x(edge), h - 8f * d, x(edge + 2f * d), h - 2f * d, x(w), h)
-            cubicTo(x(edge - 3f * d), h, x(edge - 9f * d), h - 0.5f * d, x(edge - 12f * d), h - 3f * d)
+            moveTo(x(22f), h - 6f * d)
+            lineTo(x(22f), h)
+            cubicTo(x(16f), h, x(13f), h + 5f * d, x(8.5f), h + 6.5f * d)
+            quadraticTo(x(6.5f), h + 7f * d, x(7.5f), h + 4.5f * d)
+            cubicTo(x(9f), h + 1f * d, x(9f), h - 2f * d, x(8f), h - 5f * d)
+            lineTo(x(12f), h - 12f * d)
             close()
         }
         val merged = Path().apply { op(body, hook, PathOperation.Union) }
@@ -123,7 +119,7 @@ fun ChatMessageRow(
     bubble: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = topGap),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (topGap > 4.dp) 10.dp else 4.dp),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -144,14 +140,15 @@ fun ChatTextBubble(
 ) {
     val colors = IslandTheme.colors
     val density = LocalDensity.current
-    val background = if (mine) MINE_BUBBLE else colors.gray5
+    val mineColor = if (colors.background.luminance() < 0.5f) MINE_BUBBLE_DARK else MINE_BUBBLE_LIGHT
+    val background = if (mine) mineColor else colors.gray5
     val foreground = if (mine) Color.White else colors.label
     val shape = remember(mine, tail) { ChatBubbleShape(mine, tail) }
     val longPress by rememberUpdatedState(onLongPress)
     val quoteClick by rememberUpdatedState(onQuoteClick)
     val flashAlpha by animateFloatAsState(if (flash) 0.35f else 0f, tween(300), label = "bubbleFlash")
     var quoteHeightPx by remember { mutableStateOf(0) }
-    val topPadPx = with(density) { 8.dp.toPx() }
+    val topPadPx = with(density) { 10.dp.toPx() }
     val hasQuote = quote != null
     Box(
         Modifier
@@ -166,16 +163,11 @@ fun ChatTextBubble(
                     },
                 )
             }
-            .padding(
-                start = if (mine) 14.dp else 14.dp + TAIL_WIDTH,
-                end = if (mine) 14.dp + TAIL_WIDTH else 14.dp,
-                top = 8.dp,
-                bottom = 8.dp,
-            ),
+            .padding(horizontal = 15.dp, vertical = 9.dp),
     ) {
         Column {
             if (quote != null) {
-                val quoteShape = RoundedCornerShape(8.dp)
+                val quoteShape = RoundedCornerShape(11.dp)
                 Column(
                     Modifier
                         .onSizeChanged { quoteHeightPx = it.height }
