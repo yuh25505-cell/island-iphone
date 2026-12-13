@@ -56,7 +56,14 @@ fun HomeScreen(
 
         HomePager(
             Modifier.fillMaxSize(),
-            onOpenApp = { name -> if (name == "Wallet") walletOpen = true else onOpenApp(name) },
+            onOpenApp = { name ->
+                if (name == "Wallet") {
+                    walletOpen = true
+                } else {
+                    onOpenApp(name)
+                }
+                Unit
+            },
         )
 
         IosActionSheet(

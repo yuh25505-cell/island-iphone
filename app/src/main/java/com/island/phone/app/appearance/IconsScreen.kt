@@ -20,6 +20,7 @@ import com.island.phone.app.home.HomeAppIcon
 import com.island.phone.app.home.HomeAppItem
 import com.island.phone.app.home.HomeFirstPageLayout
 import com.island.phone.app.home.HomeSecondPageLayout
+import com.island.phone.app.home.HomeThirdPageLayout
 import com.island.phone.app.settings.SettingsGap
 import com.island.phone.app.settings.SettingsGroup
 import com.island.phone.app.settings.SettingsPage
@@ -42,7 +43,8 @@ fun IconsScreen(onBack: () -> Unit) {
         (
             HomeFirstPageLayout.items.filterIsInstance<HomeAppItem>() +
                 HomeFirstPageLayout.dock +
-                HomeSecondPageLayout.items.filterIsInstance<HomeAppItem>()
+                HomeSecondPageLayout.items.filterIsInstance<HomeAppItem>() +
+                HomeThirdPageLayout.items.filterIsInstance<HomeAppItem>()
             ).distinctBy { it.iconName }
     }
     var target by remember { mutableStateOf<HomeAppItem?>(null) }
