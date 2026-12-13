@@ -85,7 +85,8 @@ import kotlinx.coroutines.launch
 // 对话页（P9-1b，照苹果「信息」）：顶部左边返回，中间小头像加名字，右边「⋯」；
 // 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏加「＋」面板、表情面板。
 // 回车只是把文字存进去；「回复」按钮才让对方生成回复（P9-1c）。
-// 自动回复（P9-1c）：开关和等待时间暂时放在右上角「⋯」里，等 P9-1j 做私聊设置页时搬过去。
+// 「⋯」直接打开私聊设置页（ConversationSettingsPage，盖在对话页上的一整页）：搜索聊天记录、自动回复、表情包范围、清空聊天都在那里，
+// 点了搜索、自动回复、清空后由这里的弹窗接着处理。
 // 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -118,7 +119,6 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val quoteMe = stringResource(R.string.chat_conv_quote_me)
     val quoteGone = stringResource(R.string.chat_conv_quote_gone)
     val pictureText = stringResource(R.string.chat_conv_picture)
-    val searchText = stringResource(R.string.chat_conv_search)
     val recallText = stringResource(R.string.chat_conv_recall)
     val recalledMe = stringResource(R.string.chat_conv_recalled_me)
     val name = state.header?.name ?: unknown
@@ -128,6 +128,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val maxImage = (screenWidth * 0.6f).dp
     var editorVisible by remember { mutableStateOf(false) }
     var searchVisible by remember { mutableStateOf(false) }
+    var settingsVisible by remember { mutableStateOf(false) }
     var noticeText by remember { mutableStateOf("") }
 
     // 自动回复的设置和各个弹窗
@@ -239,7 +240,11 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 subtitle = if (replying) stringResource(R.string.chat_conv_typing) else null,
                 avatarPath = avatarPath,
                 onBack = onBack,
-                onMore = { state.openMenu() },
+                onMore = {
+                    panelState.close()
+                    keyboard?.hide()
+                    settingsVisible = true
+                },
             )
             Box(
                 Modifier
@@ -471,31 +476,21 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             onDismiss = { state.closeAction() },
         )
 
-        // 右上角「⋯」：搜索聊天记录、自动回复、清空聊天
-        IosChoiceDialog(
-            visible = state.menuVisible,
-            title = name,
-            items = listOf(
-                ChoiceItem(
-                    title = searchText,
-                    onClick = {
-                        state.closeMenu()
-                        panelState.close()
-                        keyboard?.hide()
-                        searchVisible = true
-                    },
-                ),
-                ChoiceItem(
-                    title = stringResource(R.string.chat_auto_title),
-                    onClick = {
-                        state.closeMenu()
-                        autoMenu = true
-                    },
-                ),
-                ChoiceItem(title = stringResource(R.string.chat_conv_clear), onClick = { state.askClear() }),
-            ),
-            cancelText = cancelText,
-            onDismiss = { state.closeMenu() },
+        // 私聊设置页（右上角「⋯」）：搜索聊天记录、自动回复、表情包范围、清空聊天。
+        // 放在下面各个弹窗前面，这样自动回复、清空的弹窗都盖在它上面
+        ConversationSettingsPage(
+            visible = settingsVisible,
+            conversationId = id,
+            autoValue = if (autoOn) waitLabel else stringResource(R.string.chat_auto_off),
+            onClose = { settingsVisible = false },
+            onSearch = {
+                settingsVisible = false
+                panelState.close()
+                keyboard?.hide()
+                searchVisible = true
+            },
+            onAuto = { autoMenu = true },
+            onClear = { state.askClear() },
         )
         IosConfirmDialog(
             visible = state.clearVisible,
@@ -503,6 +498,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             cancelText = cancelText,
             confirmText = stringResource(R.string.chat_conv_clear_confirm),
             onConfirm = {
+                settingsVisible = false
                 engine.stop(id)
                 engine.clearFailure(id)
                 scheduler.cancel(id)
