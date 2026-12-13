@@ -210,7 +210,7 @@ class ChatReplyEngine(
     }
 
     // allowedStickers 不为空时，角色发的表情包名字不在里面的整项丢掉。
-    // 开着「模拟真人打字速度」时，每条按长短「打」一会儿才出现；没在看这个对话页时，出现一条就弹一条系统通知
+    // 开着「模拟真人打字速度」时，每条按长短和情绪「打」一会儿才出现；没在看这个对话页时，出现一条就弹一条系统通知
     private suspend fun write(
         conversationId: Long,
         name: String,
@@ -235,7 +235,7 @@ class ChatReplyEngine(
             if (reply !is SilentRead) {
                 if (typing) {
                     val typed = reply is ParsedMessage.Text || reply is ParsedMessage.Quote
-                    delay(TypingPace.delayMs(content.first, content.second, typed, first = landed == 0))
+                    act(conversationId, TypingPace.plan(content.first, content.second, typed, first = landed == 0))
                 } else if (landed > 0 && !visible(conversationId)) {
                     // 关掉模拟打字时也稍微隔一下，通知的先后顺序才不会乱
                     delay(INSTANT_GAP_MS)
@@ -264,6 +264,18 @@ class ChatReplyEngine(
                 }
             }
             changed()
+        }
+    }
+
+    // 照着排好的节奏等：停顿的那几段把「正在输入」收起来；中途点停止也要复原
+    private suspend fun act(conversationId: Long, steps: List<TypingStep>) {
+        try {
+            for (step in steps) {
+                TypingHint.set(conversationId, !step.showTyping)
+                delay(step.ms)
+            }
+        } finally {
+            TypingHint.set(conversationId, false)
         }
     }
 

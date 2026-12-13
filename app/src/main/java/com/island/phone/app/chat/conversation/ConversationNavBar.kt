@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,19 +29,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.island.phone.IslandApplication
+import com.island.phone.app.chat.conversation.reply.TypingHint
 import com.island.phone.app.settings.AvatarCircle
 import com.island.phone.core.theme.IslandTheme
 import com.island.phone.ui.glass.fadingGlass
 import com.island.phone.ui.glass.liquidGlass
 
 // 对话页自己的导航栏（照苹果「信息」）：左右各一个玻璃圆形按钮（返回、⋯），和中间的大头像顶部对齐；
-// 名字条往上叠住一点，头像压在它上面（对方在输入时名字后面换成「正在输入」）；点头像或名字条和「⋯」一样打开设置页。
+// 名字条往上叠住一点，头像压在它上面（对方在输入时名字后面换成「正在输入」，对方停下来想的时候先收起）；
+// 点头像或名字条和「⋯」一样打开设置页。
 // 整条背后是渐变模糊，消息能从下面透出来；顶栏里的玻璃按钮和名字条只盖在这层渐变模糊上，不再自己去透消息
 @Composable
 fun ConversationNavBar(
@@ -52,6 +57,10 @@ fun ConversationNavBar(
 ) {
     val colors = IslandTheme.colors
     val centerSource = remember { MutableInteractionSource() }
+    val context = LocalContext.current
+    val engine = remember { (context.applicationContext as IslandApplication).chatReplyEngine }
+    val paused by TypingHint.paused.collectAsState()
+    val shownSubtitle = if (engine.visibleId in paused) null else subtitle
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().fadingGlass())
         Box(Modifier.statusBarsPadding().fillMaxWidth().height(114.dp)) {
@@ -90,9 +99,9 @@ fun ConversationNavBar(
                         style = TextStyle(color = colors.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                     )
                     Spacer(Modifier.width(6.dp))
-                    if (subtitle != null) {
+                    if (shownSubtitle != null) {
                         BasicText(
-                            text = subtitle,
+                            text = shownSubtitle,
                             maxLines = 1,
                             style = TextStyle(color = colors.secondaryLabel, fontSize = 12.sp),
                         )
