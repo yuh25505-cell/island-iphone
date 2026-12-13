@@ -11,4 +11,6 @@
     <string name="chat_pset_ungrouped">未分组</string>
     <string name="chat_pset_confirm">确定</string>
     <string name="chat_pset_human_typing">模拟真人打字速度</string>
+    <string name="chat_pset_trace">复制回复记录</string>
+    <string name="chat_pset_trace_done">已复制</string>
 </resources>
