@@ -18,6 +18,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.island.phone.core.theme.IslandTheme
@@ -69,7 +70,8 @@ fun InputPanelHost(
         Modifier
             .fillMaxWidth()
             .height(with(density) { reserve.toDp() })
-            .background(colors.background)
+            // 面板收着时不铺底色，让消息从最下面也能透出来
+            .background(if (animated > navPx) colors.background else Color.Transparent)
             .clipToBounds(),
         contentAlignment = Alignment.BottomCenter,
     ) {

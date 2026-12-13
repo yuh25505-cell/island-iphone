@@ -2,7 +2,6 @@ package com.island.phone.app.chat.conversation.input
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,10 +54,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.core.theme.IslandTheme
+import com.island.phone.ui.glass.liquidGlass
 
-// 对话页底部输入栏（照苹果「信息」）：左边带细边的圆形「＋」，中间药丸形输入框，表情按钮藏在输入框里靠右（看不见但能点），最右边「回复」按钮。
+// 对话页底部输入栏（照苹果「信息」）：左边玻璃圆形「＋」，中间玻璃药丸形输入框，表情按钮藏在输入框里靠右（看不见但能点），最右边「回复」按钮。
+// 整条没有底色，消息能从下面透出来。
 // 输入框里按回车 = 把这段文字发出去（只发，不让对方回复）；「回复」按钮才让对方生成回复。
-// 自动回复倒计时不显示（countdown 暂时不画），倒计时中长按「回复」仍然出选项。
+// 自动回复倒计时不显示，倒计时中长按「回复」仍然出选项。
 // 文字超过一行时输入框里出现展开图标，点开是全屏编辑；有引用时输入栏上方多一条引用条。
 // 键盘一收起，输入框就失去焦点、光标消失；只有用户点了输入框才会有光标和键盘
 @Composable
@@ -79,7 +80,6 @@ fun InputBar(
     quoteAuthor: String?,
     quoteText: String,
     onCancelQuote: () -> Unit,
-    countdown: Float? = null,
     onReplyLongPress: (() -> Unit)? = null,
 ) {
     val colors = IslandTheme.colors
@@ -107,7 +107,7 @@ fun InputBar(
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(colors.background)) {
+    Column(Modifier.fillMaxWidth()) {
         if (quoteAuthor != null) {
             QuoteStrip(author = quoteAuthor, text = quoteText, onCancel = onCancelQuote)
         }
@@ -123,8 +123,7 @@ fun InputBar(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 40.dp)
-                    .clip(fieldShape)
-                    .border(0.5.dp, colors.separator, fieldShape)
+                    .liquidGlass(fieldShape)
                     .onSizeChanged { boxWidthPx = it.width }
                     .padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -152,7 +151,7 @@ fun InputBar(
                             Modifier
                                 .size(24.dp)
                                 .alpha(if (expandPressed) 0.4f else 1f)
-                                .clickable(interactionSource = expandSource, indication = null, onClick = expandClick(onExpand)),
+                                .clickable(interactionSource = expandSource, indication = null, onClick = onExpand),
                             contentAlignment = Alignment.Center,
                         ) {
                             InputGlyphIcon(InputGlyph.Expand, colors.secondaryLabel, Modifier.size(20.dp))
@@ -198,20 +197,16 @@ fun InputBar(
     }
 }
 
-private fun expandClick(action: () -> Unit): () -> Unit = action
-
-// 左边带细边的圆形「＋」：外面只有按钮这一圈，里面只画十字
+// 左边的玻璃圆形「＋」：外面只有按钮这一圈，里面只画十字
 @Composable
 private fun PlusCircleButton(tint: Color, onClick: () -> Unit) {
-    val colors = IslandTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
         Modifier
             .size(40.dp)
             .alpha(if (pressed) 0.4f else 1f)
-            .clip(CircleShape)
-            .border(0.5.dp, colors.separator, CircleShape)
+            .liquidGlass(CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
