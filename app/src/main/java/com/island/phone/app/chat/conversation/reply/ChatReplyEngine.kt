@@ -13,6 +13,8 @@ import com.island.phone.ai.parse.HistoryLine
 import com.island.phone.ai.parse.SilentRead
 import com.island.phone.ai.prompt.OrderedPromptAssembler
 import com.island.phone.ai.prompt.PromptContext
+import com.island.phone.ai.prompt.StickerInfo
+import com.island.phone.ai.prompt.StickerSet
 import com.island.phone.ai.vision.VisionRecognizer
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.data.db.IslandDatabase
@@ -20,6 +22,7 @@ import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
 import com.island.phone.data.db.chat.ConversationType
+import com.island.phone.data.db.chat.StickerScope
 import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.ChatMessageRepository
@@ -44,7 +47,8 @@ import kotlinx.coroutines.withContext
 import com.island.phone.ai.parse.ChatMessage as ParsedMessage
 
 // P9-1c 回复整条链路：读资料 → 按聊天预设拼提示词 → 请求 → 解析 → 一条条写进数据库。
-// 活在整个软件里，切页面、切后台都继续；界面只看数据库和这里的状态
+// 活在整个软件里，切页面、切后台都继续；界面只看数据库和这里的状态。
+// 表情包（P9-1j）：发给角色的表情包清单按这个会话「能发哪些」的设置过滤；角色写了不允许的表情包，整项丢掉
 class ChatReplyEngine(
     private val context: Context,
     private val db: IslandDatabase,
@@ -117,6 +121,14 @@ class ChatReplyEngine(
         describePhotos(conversationId)
         describeStickers(conversationId)
 
+        // 这个会话里角色能发哪些表情包（私聊设置里选，默认全部都能发）
+        val stickerScope = StickerScope.of(db.conversationDao().settingsOf(conversationId))
+        val allowedStickers = stickers.all().filter { stickerScope.allows(it) }
+        val stickerSet = StickerSet(
+            items = allowedStickers.map { StickerInfo(it.name, it.description) },
+            vision = stickers.canRecognize(),
+        )
+
         val read = reader.read(
             ContextReadRequest(
                 appId = "chat",
@@ -133,6 +145,7 @@ class ChatReplyEngine(
             result = read,
             taskKey = TASK,
             context = PromptContext(charName = character.name, userName = persona.name),
+            stickers = stickerSet,
         )
         if (prompt.items.isEmpty()) stopWith(conversationId, "聊天预设里没有打开的条目")
 
@@ -153,7 +166,9 @@ class ChatReplyEngine(
         when (outcome) {
             is GuardedResult.Failed -> error(outcome.message)
             is GuardedResult.Success -> {
-                write(conversationId, character.name, outcome.value, recent)
+                // 有限制（只发选中分组 / 不发）时，只认允许的名字；不限制就不过滤
+                val allowedNames = if (stickerScope.limited) allowedStickers.map { it.name }.toSet() else null
+                write(conversationId, character.name, outcome.value, recent, allowedNames)
                 // 总结出问题不能影响这次回复
                 runCatching { onBatchLanded(character.id) }
             }
@@ -189,11 +204,13 @@ class ChatReplyEngine(
             .forEach { stickers.describeSent(it.filePath, it.content) }
     }
 
+    // allowedStickers 不为空时，角色发的表情包名字不在里面的整项丢掉
     private suspend fun write(
         conversationId: Long,
         name: String,
         replies: List<ParsedMessage>,
         recent: List<MessageEntity>,
+        allowedStickers: Set<String>?,
     ) {
         var unread = 0
         var preview = ""
@@ -202,6 +219,9 @@ class ChatReplyEngine(
                 if (reply is ParsedMessage.Recall) {
                     messages.recallLatestFromChar(conversationId)
                     changed()
+                    continue
+                }
+                if (reply is ParsedMessage.Emoji && allowedStickers != null && reply.name.trim() !in allowedStickers) {
                     continue
                 }
                 val content = contentOf(reply) ?: continue
