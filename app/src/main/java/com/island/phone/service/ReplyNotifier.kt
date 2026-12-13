@@ -54,6 +54,10 @@ object ReplyNotifier {
     // 安卓限制一个软件最多同时挂 50 条通知，超了新的会发不出来，所以消息通知快满时先收掉最早的
     private const val MAX_MESSAGE_CARDS = 40
 
+    // 每条消息通知自己单独一组。手机发现同一个软件挂着 4 条以上没分组的通知，会自动把它们折成一堆，
+    // 折起来以后后来的通知就不再弹出来了，所以每条都给一个不重复的组名，系统就不会替我们折叠
+    private const val MESSAGE_GROUP_PREFIX = "island.msg."
+
     // 通知头像画布的边长（像素）
     private const val AVATAR_PX = 256
 
@@ -130,16 +134,18 @@ object ReplyNotifier {
         if (!enabled(context)) return
         val avatar = squareAvatar(avatarOf(context, taskId), title)
         val tone = doneTone(context)
+        val id = nextId.incrementAndGet()
         val notification = buildMessage(
             context,
             if (tone != null) CHANNEL_DONE_CUSTOM else CHANNEL_DONE,
             taskId,
+            id,
             title,
             line,
             avatar,
         )
         trimOld(context)
-        NotificationManagerCompat.from(context).notify(taskId, nextId.incrementAndGet(), notification)
+        NotificationManagerCompat.from(context).notify(taskId, id, notification)
         if (tone != null) RingtonePlayer.notifyTone(context, tone)
     }
 
@@ -280,11 +286,13 @@ object ReplyNotifier {
         return output
     }
 
-    // 用系统的「聊天消息」样式，头像才会放在左边软件图标的位置。不设右边的大图，右边就只有时间
+    // 用系统的「聊天消息」样式，头像才会放在左边软件图标的位置。不设右边的大图，右边就只有时间。
+    // 每条通知一个不重复的组名且不发组摘要：系统不会把它们自动折成一堆，每一条都会单独弹出来
     private fun buildMessage(
         context: Context,
         channelId: String,
         taskId: String,
+        id: Int,
         title: String,
         text: String,
         avatar: Bitmap,
@@ -304,6 +312,9 @@ object ReplyNotifier {
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setGroup(MESSAGE_GROUP_PREFIX + id)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
+            .setOnlyAlertOnce(false)
             .setWhen(now)
             .setShowWhen(true)
             .setAutoCancel(true)
