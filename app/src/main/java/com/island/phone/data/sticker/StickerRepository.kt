@@ -25,14 +25,20 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
+import java.net.UnknownServiceException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
 
 sealed interface StickerImportState {
@@ -51,8 +57,24 @@ class StickerRepository(private val context: Context, private val db: IslandData
     val importState: StateFlow<StickerImportState?> = importMutable
     private val recognizer by lazy { VisionRecognizer(context) }
 
+    // 连接池放大：同时下载很多张时，不用反复重新握手
+    private val importPool by lazy { ConnectionPool(32, 2, TimeUnit.MINUTES) }
+
+    // 第一遍用：连不上、卡住的很快放弃，别拖着大家
+    private val quickClient by lazy {
+        HttpClients.shared.newBuilder()
+            .connectionPool(importPool)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    // 补跑用：慢一点、有耐心
     private val client by lazy {
         HttpClients.shared.newBuilder()
+            .connectionPool(importPool)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .callTimeout(60, TimeUnit.SECONDS)
@@ -300,8 +322,11 @@ class StickerRepository(private val context: Context, private val db: IslandData
         if (importMutable.value !is StickerImportState.Running) importMutable.value = null
     }
 
+    private enum class Outcome { OK, RETRY, DEAD }
+
     // fixedGroup 不为空时所有表情包都存进这个分组，为空时按每个表情包自己带的分组名建分组。
-    // 先用 8 路并发跑一遍，失败的等大家都跑完后用 2 路并发再补一遍（踩到对方限速时能救回来）
+    // 第一遍 20 路并发快速跑：连不上的很快放弃，同一个网站连续连不上就先跳过它；404 这种确定没有的不再试。
+    // 第二遍只补第一遍里「可能是一时没下成」的，4 路并发、有耐心地多试几种，整遍最多花 20 秒，到点就收工
     private suspend fun runImport(parsed: StickerFileParser.Parsed?, fixedGroup: Long?) {
         if (parsed == null || parsed.entries.isEmpty()) {
             importMutable.value = StickerImportState.Unreadable
@@ -334,10 +359,32 @@ class StickerRepository(private val context: Context, private val db: IslandData
         val nameHint = ConcurrentHashMap<String, Int>()
         val base = System.currentTimeMillis()
         val retryQueue = ConcurrentLinkedQueue<Pair<Int, StickerFileParser.Entry>>()
+        val hostDowns = ConcurrentHashMap<String, AtomicInteger>()
+        val lastRefresh = AtomicLong(0L)
 
-        // 下载（或直接拿内嵌图）并存一张，成功返回真
-        suspend fun handle(index: Int, entry: StickerFileParser.Entry): Boolean {
-            val bytes = entry.bytes ?: entry.url?.let { download(it) } ?: return false
+        // 界面最多一秒半刷新一次，别每存几张就让后面的页面把全库重读一遍
+        fun refreshSoon() {
+            val now = System.currentTimeMillis()
+            val prev = lastRefresh.get()
+            if (now - prev >= 1500 && lastRefresh.compareAndSet(prev, now)) StickerRevision.bump()
+        }
+
+        // 下载（或直接拿内嵌图）并存一张
+        suspend fun handle(index: Int, entry: StickerFileParser.Entry, quick: Boolean): Outcome {
+            val bytes: ByteArray = entry.bytes ?: run {
+                val url = entry.url ?: return Outcome.DEAD
+                val host = runCatching { url.toHttpUrl().host }.getOrNull()
+                if (quick && host != null && (hostDowns[host]?.get() ?: 0) >= HOST_DOWN_LIMIT) return Outcome.RETRY
+                val got = download(url, quick)
+                if (host != null) {
+                    if (got.bytes != null) {
+                        hostDowns[host]?.set(0)
+                    } else if (got.down) {
+                        hostDowns.getOrPut(host) { AtomicInteger(0) }.incrementAndGet()
+                    }
+                }
+                got.bytes ?: return if (got.gone) Outcome.DEAD else Outcome.RETRY
+            }
             val row = addImage(
                 bytes = bytes,
                 wantedName = entry.name,
@@ -347,22 +394,28 @@ class StickerRepository(private val context: Context, private val db: IslandData
                 createdAt = base + index,
                 notify = false,
                 nameHint = nameHint,
-            ) ?: return false
+            ) ?: return Outcome.DEAD
+            if (row.id <= 0) return Outcome.DEAD
             addedRows.add(row)
-            if (added.incrementAndGet() % 25 == 0) StickerRevision.bump()
-            return row.id > 0
+            added.incrementAndGet()
+            refreshSoon()
+            return Outcome.OK
         }
 
         var cancelled = false
         try {
-            val gate = Semaphore(8)
+            val gate = Semaphore(QUICK_PARALLEL)
             coroutineScope {
                 todo.forEachIndexed { index, entry ->
                     launch {
                         gate.withPermit {
-                            if (!handle(index, entry)) {
-                                failed.incrementAndGet()
-                                if (entry.url != null) retryQueue.add(index to entry)
+                            when (handle(index, entry, true)) {
+                                Outcome.OK -> {}
+                                Outcome.RETRY -> {
+                                    failed.incrementAndGet()
+                                    retryQueue.add(index to entry)
+                                }
+                                Outcome.DEAD -> failed.incrementAndGet()
                             }
                             done.incrementAndGet()
                             publish()
@@ -371,14 +424,16 @@ class StickerRepository(private val context: Context, private val db: IslandData
                 }
             }
             if (retryQueue.isNotEmpty()) {
-                val retryGate = Semaphore(2)
-                coroutineScope {
-                    retryQueue.forEach { (index, entry) ->
-                        launch {
-                            retryGate.withPermit {
-                                if (handle(index, entry)) {
-                                    failed.decrementAndGet()
-                                    publish()
+                withTimeoutOrNull(RETRY_BUDGET_MS) {
+                    val retryGate = Semaphore(RETRY_PARALLEL)
+                    coroutineScope {
+                        retryQueue.forEach { (index, entry) ->
+                            launch {
+                                retryGate.withPermit {
+                                    if (handle(index, entry, false) == Outcome.OK) {
+                                        failed.decrementAndGet()
+                                        publish()
+                                    }
                                 }
                             }
                         }
@@ -395,13 +450,20 @@ class StickerRepository(private val context: Context, private val db: IslandData
 
     private sealed interface Fetch {
         class Ok(val bytes: ByteArray) : Fetch
+        // 确定没有（404、太大、这种写法安卓不让连）：不用再试
         object Gone : Fetch
+        // 对方不给图、下回来不是图片：换个写法可能行
         object Failed : Fetch
+        // 连不上、超时：整个网站可能都不通
+        object Down : Fetch
     }
 
+    private class Downloaded(val bytes: ByteArray?, val gone: Boolean, val down: Boolean)
+
     // 下载一张图。依次试：把 http 升成 https（安卓默认不让走 http）、原网址带来源页头、原网址不带来源页头（有些图床防盗链）；
-    // 下回来不是图片（比如防盗链页面）算失败、换下一种；全部失败后歇半秒再试第一种；全部是 404 就不再试
-    private suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
+    // 下回来不是图片（比如防盗链页面）算失败、换下一种。
+    // 快速模式只跑一轮，连不上就立刻放弃；补跑模式失败后歇半秒再试第一种
+    private suspend fun download(url: String, quick: Boolean): Downloaded = withContext(Dispatchers.IO) {
         val origin = runCatching { url.toHttpUrl().let { it.scheme + "://" + it.host + "/" } }.getOrNull()
         val variants = ArrayList<Pair<String, String?>>()
         if (url.startsWith("http://", ignoreCase = true)) {
@@ -409,24 +471,32 @@ class StickerRepository(private val context: Context, private val db: IslandData
         }
         variants.add(url to origin)
         variants.add(url to null)
-        for (round in 0 until 2) {
+        val http = if (quick) quickClient else client
+        val rounds = if (quick) 1 else 2
+        var down = false
+        for (round in 0 until rounds) {
             var allGone = true
-            for ((index, variant) in variants.withIndex()) {
+            variantLoop@ for ((index, variant) in variants.withIndex()) {
                 if (round == 1 && index > 0) break
                 ensureActive()
-                when (val result = fetch(variant.first, variant.second)) {
-                    is Fetch.Ok -> return@withContext result.bytes
+                when (val result = fetch(http, variant.first, variant.second)) {
+                    is Fetch.Ok -> return@withContext Downloaded(result.bytes, gone = false, down = false)
                     Fetch.Gone -> {}
                     Fetch.Failed -> allGone = false
+                    Fetch.Down -> {
+                        allGone = false
+                        down = true
+                        break@variantLoop
+                    }
                 }
             }
-            if (allGone) return@withContext null
-            if (round == 0) delay(500)
+            if (allGone) return@withContext Downloaded(null, gone = true, down = false)
+            if (round < rounds - 1) delay(500)
         }
-        null
+        Downloaded(null, gone = false, down = down)
     }
 
-    private suspend fun fetch(url: String, referer: String?): Fetch {
+    private suspend fun fetch(http: OkHttpClient, url: String, referer: String?): Fetch {
         val job = coroutineContext[Job]
         var handle: DisposableHandle? = null
         return try {
@@ -435,7 +505,7 @@ class StickerRepository(private val context: Context, private val db: IslandData
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "image/*,*/*;q=0.8")
             if (referer != null) builder.header("Referer", referer)
-            val call = client.newCall(builder.build())
+            val call = http.newCall(builder.build())
             handle = job?.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
             call.execute().use { response ->
                 val body = response.body
@@ -455,6 +525,10 @@ class StickerRepository(private val context: Context, private val db: IslandData
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: UnknownServiceException) {
+            Fetch.Gone
+        } catch (e: IOException) {
+            Fetch.Down
         } catch (e: Exception) {
             Fetch.Failed
         } finally {
@@ -464,6 +538,10 @@ class StickerRepository(private val context: Context, private val db: IslandData
 
     private companion object {
         const val MAX_DOWNLOAD = 15L * 1024 * 1024
+        const val QUICK_PARALLEL = 20
+        const val RETRY_PARALLEL = 4
+        const val RETRY_BUDGET_MS = 20_000L
+        const val HOST_DOWN_LIMIT = 4
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
     }
