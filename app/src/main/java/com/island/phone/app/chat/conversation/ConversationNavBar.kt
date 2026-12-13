@@ -54,8 +54,8 @@ fun ConversationNavBar(
     val centerSource = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().fadingGlass())
-        Box(Modifier.statusBarsPadding().fillMaxWidth().height(104.dp)) {
-            NavCircleButton(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 2.dp), onBack) {
+        Box(Modifier.statusBarsPadding().fillMaxWidth().height(114.dp)) {
+            NavCircleButton(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 12.dp), onBack) {
                 val tint = colors.label
                 Canvas(Modifier.size(width = 10.dp, height = 18.dp).offset(x = (-1.5).dp)) {
                     val stroke = 2.4.dp.toPx()
@@ -68,7 +68,7 @@ fun ConversationNavBar(
             Column(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 2.dp)
+                    .padding(top = 12.dp)
                     .clickable(interactionSource = centerSource, indication = null, onClick = onMore),
                 verticalArrangement = Arrangement.spacedBy((-5).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -108,9 +108,9 @@ fun ConversationNavBar(
                     }
                 }
             }
-            NavCircleButton(Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 2.dp), onMore) {
+            NavCircleButton(Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 12.dp), onMore) {
                 val tint = colors.label
-                Canvas(Modifier.size(width = 28.dp, height = 6.dp)) {
+                Canvas(Modifier.size(width = 24.4.dp, height = 4.8.dp)) {
                     val r = size.height / 2f
                     val step = (size.width - r * 2f) / 2f
                     for (i in 0..2) drawCircle(tint, radius = r, center = Offset(r + step * i, r))
