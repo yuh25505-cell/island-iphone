@@ -11,15 +11,19 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.island.phone.IslandApplication
 import com.island.phone.MainActivity
 import com.island.phone.R
@@ -50,8 +54,13 @@ object ReplyNotifier {
     // 安卓限制一个软件最多同时挂 50 条通知，超了新的会发不出来，所以消息通知快满时先收掉最早的
     private const val MAX_MESSAGE_CARDS = 40
 
-    // 通知里头像的最大边长（像素）
+    // 通知头像画布的边长（像素）
     private const val AVATAR_PX = 256
+
+    // 圆角正方形占画布的比例、圆角占边长的比例。
+    // 有些手机会把左边这个位置再切成圆的，四周留一圈透明，圆角正方形就不会被切掉
+    private const val AVATAR_SCALE = 0.82f
+    private const val AVATAR_CORNER = 0.24f
 
     // 每条消息一个新编号，这样一条消息就是一张单独的通知
     private val nextId = AtomicInteger((System.currentTimeMillis() % 1_000_000_000L).toInt())
@@ -112,14 +121,14 @@ object ReplyNotifier {
     }
 
     // 聊天里对方发来的一条消息：一条消息就是一张单独的通知（像微信、QQ），
-    // 上面带角色人设里设置的头像，点进去看这个对话
+    // 左边是角色人设里设置的头像（圆角正方形），右边只有时间，点进去看这个对话
     @SuppressLint("MissingPermission")
     suspend fun notifyMessage(context: Context, taskId: String, title: String, text: String) {
         val line = text.replace(Regex("\\s+"), " ").trim().take(100)
         if (line.isEmpty()) return
         ensureChannels(context)
         if (!enabled(context)) return
-        val avatar = avatarOf(context, taskId)
+        val avatar = squareAvatar(avatarOf(context, taskId), title)
         val tone = doneTone(context)
         val notification = buildMessage(
             context,
@@ -231,13 +240,13 @@ object ReplyNotifier {
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
-    // 角色的头像；没设置头像或图片读不出来就返回空，通知照常发
+    // 角色的头像；没设置头像或图片读不出来就返回空
     private suspend fun avatarOf(context: Context, taskId: String): Bitmap? {
         val chatId = chatIdOf(taskId) ?: return null
         val app = context.applicationContext as? IslandApplication ?: return null
         return try {
             val source = app.chatMessageRepository.header(chatId)?.avatarPath.orEmpty()
-            if (source.isBlank()) null else ImageSourceLoader.load(app, source)?.let { circle(it) }
+            if (source.isBlank()) null else ImageSourceLoader.load(app, source)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -245,42 +254,62 @@ object ReplyNotifier {
         }
     }
 
-    // 从中间裁成圆形，和软件里的头像一个样子
-    private fun circle(source: Bitmap): Bitmap {
-        val edge = minOf(source.width, source.height)
-        val size = minOf(edge, AVATAR_PX)
-        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    // 从中间裁成圆角正方形；没有头像时画一个灰底、名字第一个字的圆角正方形
+    private fun squareAvatar(source: Bitmap?, name: String): Bitmap {
+        val output = Bitmap.createBitmap(AVATAR_PX, AVATAR_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
+        val side = AVATAR_PX * AVATAR_SCALE
+        val start = (AVATAR_PX - side) / 2f
+        val box = RectF(start, start, start + side, start + side)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-        val left = (source.width - edge) / 2
-        val top = (source.height - edge) / 2
-        canvas.drawBitmap(source, Rect(left, top, left + edge, top + edge), Rect(0, 0, size, size), paint)
+        if (source == null) paint.color = Color.rgb(142, 142, 147)
+        canvas.drawRoundRect(box, side * AVATAR_CORNER, side * AVATAR_CORNER, paint)
+        if (source != null) {
+            val edge = minOf(source.width, source.height)
+            val left = (source.width - edge) / 2
+            val top = (source.height - edge) / 2
+            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(source, Rect(left, top, left + edge, top + edge), box, paint)
+        } else {
+            paint.color = Color.WHITE
+            paint.textSize = side * 0.45f
+            paint.textAlign = Paint.Align.CENTER
+            val baseline = AVATAR_PX / 2f - (paint.ascent() + paint.descent()) / 2f
+            canvas.drawText(name.take(1), AVATAR_PX / 2f, baseline, paint)
+        }
         return output
     }
 
+    // 用系统的「聊天消息」样式，头像才会放在左边软件图标的位置。不设右边的大图，右边就只有时间
     private fun buildMessage(
         context: Context,
         channelId: String,
         taskId: String,
         title: String,
         text: String,
-        avatar: Bitmap?,
-    ): Notification =
-        NotificationCompat.Builder(context, channelId)
+        avatar: Bitmap,
+    ): Notification {
+        val now = System.currentTimeMillis()
+        val me = Person.Builder().setName(context.getString(R.string.app_name)).build()
+        val sender = Person.Builder()
+            .setName(title)
+            .setKey(taskId)
+            .setIcon(IconCompat.createWithBitmap(avatar))
+            .build()
+        val style = NotificationCompat.MessagingStyle(me).addMessage(text, now, sender)
+        return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_island)
-            .setLargeIcon(avatar)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setWhen(System.currentTimeMillis())
+            .setWhen(now)
             .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(context, taskId))
             .build()
+    }
 
     private fun buildDone(context: Context, channelId: String, title: String, text: String): Notification =
         NotificationCompat.Builder(context, channelId)
