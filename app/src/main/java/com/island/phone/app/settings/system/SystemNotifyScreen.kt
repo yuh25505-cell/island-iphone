@@ -25,6 +25,7 @@ import com.island.phone.app.settings.SettingsRow
 import com.island.phone.app.settings.SettingsSwitchRow
 import com.island.phone.data.settings.RingtoneStore
 import com.island.phone.data.settings.SystemPrefsStore
+import com.island.phone.service.BatteryGuard
 import com.island.phone.service.KeepAliveService
 import com.island.phone.service.NotifyTestResult
 import com.island.phone.service.ReplyNotifier
@@ -44,6 +45,7 @@ fun SystemNotifyScreen(onBack: () -> Unit, onOpenRingtone: () -> Unit) {
     val selectedId by ringStore.selectedId.collectAsState(initial = "")
     val tick = rememberResumeTick()
     val allowed = remember(tick) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    val unrestricted = remember(tick) { BatteryGuard.isUnrestricted(context) }
     val ringName = ringtones.firstOrNull { it.id == selectedId }?.name ?: "系统默认"
     val ringShown = if (ringName.length > 10) ringName.take(10) + "…" else ringName
 
@@ -77,12 +79,18 @@ fun SystemNotifyScreen(onBack: () -> Unit, onOpenRingtone: () -> Unit) {
             }
             SettingsGap()
             SettingsGroup {
-                SettingsSwitchRow(title = "静音保活", checked = keepAlive, divider = false) { v ->
+                SettingsSwitchRow(title = "静音保活", checked = keepAlive) { v ->
                     scope.launch {
                         store.setKeepAlive(v)
                         KeepAliveService.sync(context)
                     }
                 }
+                SettingsRow(
+                    title = "允许后台一直运行",
+                    value = if (unrestricted) "已开启" else "去设置",
+                    divider = false,
+                    onClick = { BatteryGuard.request(context) },
+                )
             }
             SettingsGap()
             SettingsGroup {
