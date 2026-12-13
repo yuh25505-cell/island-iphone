@@ -219,6 +219,7 @@ class ChatReplyEngine(
         allowedStickers: Set<String>?,
     ) {
         var landed = 0
+        val rhythm = TypingPace.newRhythm()
         for (reply in replies) {
             // 每条都重新读开关，打字途中关掉也马上生效
             val typing = db.conversationDao().settingsOf(conversationId)?.humanTyping != false
@@ -235,7 +236,7 @@ class ChatReplyEngine(
             if (reply !is SilentRead) {
                 if (typing) {
                     val typed = reply is ParsedMessage.Text || reply is ParsedMessage.Quote
-                    act(conversationId, TypingPace.plan(content.first, content.second, typed, first = landed == 0))
+                    act(conversationId, TypingPace.plan(content.first, content.second, typed, first = landed == 0, rhythm = rhythm))
                 } else if (landed > 0 && !visible(conversationId)) {
                     // 关掉模拟打字时也稍微隔一下，通知的先后顺序才不会乱
                     delay(INSTANT_GAP_MS)
