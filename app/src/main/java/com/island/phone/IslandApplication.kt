@@ -156,6 +156,7 @@ class IslandApplication : Application() {
             isRunning = { id -> id in chatReplyEngine.running.value },
             fire = { id -> chatReplyEngine.reply(id) },
             wakeup = SystemAutoReplyWakeup(this),
+            hold = { key, block -> replyTaskManager.keepAlive(key) { block() } },
         )
     }
 

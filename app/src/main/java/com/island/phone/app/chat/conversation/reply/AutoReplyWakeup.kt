@@ -9,13 +9,18 @@ import android.content.Intent
 import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.island.phone.IslandApplication
+import com.island.phone.service.ReplyNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
@@ -85,6 +90,8 @@ class AutoReplyAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 app.autoReplyScheduler.fireDue()
+                // 闹钟这边很快就结束了，另开一个后台任务守着，直到回复写完
+                waitForReplies(app)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -94,19 +101,35 @@ class AutoReplyAlarmReceiver : BroadcastReceiver() {
             }
         }
     }
+
+    private fun waitForReplies(context: Context) {
+        val request = OneTimeWorkRequestBuilder<AutoReplyWork>()
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork("chat_reply_wait", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
 }
 
-// 后台兜底任务：系统闹钟没响（被省电策略拦了）时，靠它到点叫醒
+// 后台兜底任务：系统闹钟没响（被省电策略拦了）时，靠它到点叫醒；并且一直守到回复写完，中途不让系统冻住软件
 class AutoReplyWork(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as IslandApplication
         try {
             app.autoReplyScheduler.fireDue()
+            delay(3000)
+            app.chatReplyEngine.running.first { it.isEmpty() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // 收工，任务留在数据库里，下次打开软件会接上
         }
         return Result.success()
+    }
+
+    // 安卓 12 以下执行加急任务时系统会要一条常驻通知
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        ReplyNotifier.ensureChannels(applicationContext)
+        return ForegroundInfo(1003, ReplyNotifier.buildRunning(applicationContext))
     }
 }

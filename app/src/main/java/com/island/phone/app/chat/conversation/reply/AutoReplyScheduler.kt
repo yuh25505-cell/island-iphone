@@ -24,6 +24,8 @@ class AutoReplyScheduler(
     private val fire: (Long) -> Unit,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val wakeup: AutoReplyWakeup? = null,
+    // 倒计时期间挂着后台保活，不然切到别的软件后会被系统冻住，要点开软件才会回复
+    private val hold: suspend (String, suspend () -> Unit) -> Unit = { _, block -> block() },
 ) {
     private val lock = Any()
 
@@ -116,9 +118,13 @@ class AutoReplyScheduler(
         jobs.remove(id)?.cancel()
         _countdowns.update { it + (id to AutoReplyCountdown(due, total)) }
         jobs[id] = scope.launch {
-            val remain = due - clock()
-            if (remain > 0) delay(remain)
-            onDue(id, due)
+            hold("auto:$id") {
+                val remain = due - clock()
+                if (remain > 0) delay(remain)
+                onDue(id, due)
+                // 多挂一小会儿，等回复那边接上保活再松手
+                delay(HANDOVER_MS)
+            }
         }
     }
 
@@ -178,5 +184,9 @@ class AutoReplyScheduler(
     private fun saveDue(id: Long, due: Long?) {
         if (due != null) wakeup?.schedule(id, due) else wakeup?.cancel(id)
         scope.launch { runCatching { dao.setAutoReplyDueAt(id, due) } }
+    }
+
+    private companion object {
+        const val HANDOVER_MS = 3000L
     }
 }

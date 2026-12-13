@@ -59,13 +59,18 @@ fun SystemNotifyScreen(onBack: () -> Unit, onOpenRingtone: () -> Unit) {
                 SettingsRow(
                     title = "系统通知权限",
                     value = if (allowed) "已开启" else "已关闭",
-                    divider = false,
                     onClick = {
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         runCatching { context.startActivity(intent) }
                     },
+                )
+                SettingsRow(
+                    title = "横幅弹出",
+                    value = "去设置",
+                    divider = false,
+                    onClick = { ReplyNotifier.openBannerSettings(context.applicationContext) },
                 )
             }
             SettingsGap()

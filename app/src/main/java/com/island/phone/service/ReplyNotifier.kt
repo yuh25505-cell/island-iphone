@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -128,6 +129,17 @@ object ReplyNotifier {
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
+    // 打开系统里「消息通知」这一类的设置页，在那里开横幅（悬浮）弹出
+    fun openBannerSettings(context: Context) {
+        ensureChannels(context)
+        val channelId = if (doneTone(context) != null) CHANNEL_DONE_CUSTOM else CHANNEL_DONE
+        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
     fun cancel(context: Context, taskId: String) {
         history.remove(taskId.hashCode())
         NotificationManagerCompat.from(context).cancel(taskId.hashCode())
@@ -198,7 +210,10 @@ object ReplyNotifier {
             title,
             lines,
         )
-        NotificationManagerCompat.from(context).notify(id, notification)
+        val compat = NotificationManagerCompat.from(context)
+        // 只更新同一张卡时，不少手机不会再弹第二次，所以先收掉再发，让每条都重新弹出来
+        if (lines.size > 1) compat.cancel(id)
+        compat.notify(id, notification)
         if (tone != null) RingtonePlayer.notifyTone(context, tone)
     }
 
