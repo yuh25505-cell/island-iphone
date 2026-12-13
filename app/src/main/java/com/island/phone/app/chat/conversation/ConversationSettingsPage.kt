@@ -1,10 +1,6 @@
 package com.island.phone.app.chat.conversation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,7 +53,7 @@ import com.island.phone.ui.dialog.IosMultiChoiceDialog
 import com.island.phone.ui.dialog.MultiChoiceItem
 import kotlinx.coroutines.launch
 
-// 私聊设置页（P9-1j 第一批）：盖在对话页上的一整页，从对话页右上角「⋯」进来。
+// 私聊设置页（P9-1j 第一批）：盖在对话页上的一整页，从对话页右上角「⋯」进来，进出都没有动画。
 // 搜索聊天记录、自动回复、清空聊天三项从原来的「⋯」弹窗搬到这里，点了由对话页去做；
 // 表情包一行点开是居中弹窗：全部都能发 / 只发选中的分组 / 不发表情包，选分组是居中多选弹窗，选择存进这个会话自己的设置
 @Composable
@@ -110,11 +106,7 @@ fun ConversationSettingsPage(
         else -> stringResource(R.string.chat_pset_value_all)
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInHorizontally(tween(250)) { it },
-        exit = slideOutHorizontally(tween(200)) { it },
-    ) {
+    if (visible) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
             ChatPage(
                 title = stringResource(R.string.chat_pset_title),
