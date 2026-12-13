@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import com.island.phone.MainActivity
 import com.island.phone.R
@@ -19,6 +20,7 @@ import com.island.phone.data.files.RingtoneFiles
 import com.island.phone.data.settings.RingtoneStore
 import com.island.phone.data.settings.SystemPrefsStore
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 enum class NotifyTestResult { SENT, NO_PERMISSION, CHANNEL_OFF }
 
@@ -26,8 +28,21 @@ object ReplyNotifier {
     const val RUNNING_ID = 1001
     private const val TEST_ID = 1002
     private const val CHANNEL_RUNNING = "reply_running"
-    private const val CHANNEL_DONE = "reply_done"
-    private const val CHANNEL_DONE_CUSTOM = "reply_done_custom"
+
+    // 消息通知要像微信、QQ 那样从屏幕上方弹出来，渠道重要程度必须是「高」。
+    // 系统不让软件事后改渠道的重要程度，所以换了新编号，旧的两个在 ensureChannels 里删掉
+    private const val CHANNEL_DONE = "reply_done_v2"
+    private const val CHANNEL_DONE_CUSTOM = "reply_done_custom_v2"
+    private const val LEGACY_DONE = "reply_done"
+    private const val LEGACY_DONE_CUSTOM = "reply_done_custom"
+
+    // 每个会话的通知里最多保留几条，超过这个时间的旧消息不再带着
+    private const val MAX_LINES = 8
+    private const val LINE_LIFETIME_MS = 10 * 60 * 1000L
+
+    private class Line(val text: String, val time: Long)
+
+    private val history = ConcurrentHashMap<Int, ArrayList<Line>>()
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -38,11 +53,13 @@ object ReplyNotifier {
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
+        manager.deleteNotificationChannel(LEGACY_DONE)
+        manager.deleteNotificationChannel(LEGACY_DONE_CUSTOM)
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_DONE,
                 context.getString(R.string.reply_channel_done),
-                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationManager.IMPORTANCE_HIGH,
             ),
         )
         // 选了自己导入的铃声时用这个渠道：系统不出声，由岛屿机自己播放选中的铃声
@@ -50,7 +67,7 @@ object ReplyNotifier {
             NotificationChannel(
                 CHANNEL_DONE_CUSTOM,
                 context.getString(R.string.reply_channel_done_custom),
-                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationManager.IMPORTANCE_HIGH,
             ).apply { setSound(null, null) },
         )
     }
@@ -82,7 +99,37 @@ object ReplyNotifier {
         post(context, taskId, title, context.getString(R.string.reply_failed_text))
     }
 
+    // 聊天里对方发来的一条消息：每条都单独弹一次通知（像微信、QQ）。
+    // 同一个会话的通知合在一张卡里，新消息一条条叠上去，点进去再看完整内容
+    fun notifyMessage(context: Context, taskId: String, title: String, text: String) {
+        val line = text.replace(Regex("\\s+"), " ").trim().take(100)
+        if (line.isEmpty()) return
+        val id = taskId.hashCode()
+        val now = System.currentTimeMillis()
+        val lines = synchronized(history) {
+            val list = history.getOrPut(id) { ArrayList() }
+            list.removeAll { now - it.time > LINE_LIFETIME_MS }
+            list.add(Line(line, now))
+            while (list.size > MAX_LINES) list.removeAt(0)
+            ArrayList(list)
+        }
+        postMessages(context, id, title, lines)
+    }
+
+    // 是不是真的会弹通知：设置里开着、系统放行了（给调用的人决定要不要按条稍等一下）
+    fun enabled(context: Context): Boolean {
+        if (!SystemPrefsStore.notifyDoneEnabled(context)) return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
     fun cancel(context: Context, taskId: String) {
+        history.remove(taskId.hashCode())
         NotificationManagerCompat.from(context).cancel(taskId.hashCode())
     }
 
@@ -140,6 +187,40 @@ object ReplyNotifier {
         if (tone != null) RingtonePlayer.notifyTone(context, tone)
     }
 
+    @SuppressLint("MissingPermission")
+    private fun postMessages(context: Context, id: Int, title: String, lines: List<Line>) {
+        ensureChannels(context)
+        if (!enabled(context)) return
+        val tone = doneTone(context)
+        val notification = buildMessages(
+            context,
+            if (tone != null) CHANNEL_DONE_CUSTOM else CHANNEL_DONE,
+            title,
+            lines,
+        )
+        NotificationManagerCompat.from(context).notify(id, notification)
+        if (tone != null) RingtonePlayer.notifyTone(context, tone)
+    }
+
+    private fun buildMessages(context: Context, channelId: String, title: String, lines: List<Line>): Notification {
+        val me = Person.Builder().setName(context.getString(R.string.app_name)).build()
+        val sender = Person.Builder().setName(title).build()
+        val style = NotificationCompat.MessagingStyle(me)
+        lines.forEach { style.addMessage(it.text, it.time, sender) }
+        val last = lines.last()
+        return NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_stat_island)
+            .setContentTitle(title)
+            .setContentText(last.text)
+            .setStyle(style)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setWhen(last.time)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(context))
+            .build()
+    }
+
     private fun buildDone(context: Context, channelId: String, title: String, text: String): Notification =
         NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_island)
@@ -147,6 +228,7 @@ object ReplyNotifier {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(System.currentTimeMillis())
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(context))
