@@ -209,6 +209,7 @@ internal class ChatItemReader(private val ctx: ChatContext) {
         return ChatMessage.Pat(from, target)
     }
 
+    // 分享歌曲：只认歌名和歌手。模型就算写了 note（附言）也不收，歌曲卡片不带附言
     private fun music(from: String, item: JsonObject): ChatMessage? {
         val title = item.string("title")?.trim().orEmpty()
         if (title.isEmpty()) return null
@@ -216,7 +217,7 @@ internal class ChatItemReader(private val ctx: ChatContext) {
             from,
             title,
             item.string("artist")?.trim().orEmpty(),
-            item.string("note")?.trim().orEmpty(),
+            "",
         )
     }
 
