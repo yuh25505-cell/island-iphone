@@ -240,6 +240,7 @@ fun ChatImageBubble(
     val height = boxWidth / ratio
     val targetPx = with(density) { boxWidth.roundToPx() }
     val longPress by rememberUpdatedState(onLongPress)
+    var viewing by remember(path) { mutableStateOf(false) }
     val flashAlpha by animateFloatAsState(if (flash) 0.35f else 0f, tween(300), label = "imageFlash")
     val bitmap by produceState<ImageBitmap?>(initialValue = ChatImageCache.peek(path, targetPx), path, targetPx) {
         if (value == null && !path.isNullOrEmpty()) {
@@ -251,7 +252,12 @@ fun ChatImageBubble(
             .size(width = boxWidth, height = height)
             .clip(IMAGE_SHAPE)
             .background(colors.gray5)
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { longPress() }) },
+            .pointerInput(path) {
+                detectTapGestures(
+                    onLongPress = { longPress() },
+                    onTap = { if (!path.isNullOrEmpty()) viewing = true },
+                )
+            },
     ) {
         val image = bitmap
         if (image != null) {
@@ -265,6 +271,9 @@ fun ChatImageBubble(
         if (flashAlpha > 0f) {
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flashAlpha)))
         }
+    }
+    if (viewing && !path.isNullOrEmpty()) {
+        ChatImageViewer(path = path, onClose = { viewing = false })
     }
 }
 
