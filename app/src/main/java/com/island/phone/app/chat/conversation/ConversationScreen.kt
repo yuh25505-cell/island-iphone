@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.island.phone.IslandApplication
 import com.island.phone.R
+import com.island.phone.ai.voice.VoiceTranscriber
 import com.island.phone.app.chat.ChatRevision
 import com.island.phone.app.chat.conversation.input.EmojiPanel
 import com.island.phone.app.chat.conversation.input.FunctionItem
@@ -92,7 +93,7 @@ import java.io.File
 // 转账（P9-1e、P9-1f）：「＋」面板里的「转账」，点对方发来的转账选收款或退回（ConversationTransfer）。
 // 位置、拍一拍（P9-1f）：「＋」面板里的两个图标（ConversationCards）。分享歌曲不在这里手填：真实音乐软件分享进来的走 ChatShare，音乐 App 做好后从那边分享。
 // 另外（P9-1f）：双击顶部大头像拍一拍；长按角色发的、我库里没有的表情包可以加进来；点「你撤回了一条消息」能看原文。
-// 语音（P9-1g）：输入栏最右边的麦克风按住说话；语音气泡和录音在 ConversationVoice
+// 语音（P9-1g）：输入栏最右边的麦克风按住说话；语音气泡和录音在 ConversationVoice；配了「语音转文字」接口的话，发出后自动转成文字（ai/voice/VoiceTranscriber）
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -213,7 +214,8 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         scrollToBottom()
     }
 
-    // 录好一条语音：存成一条语音消息，记上录音文件的位置；没发出去就把录音删掉
+    // 录好一条语音：存成一条语音消息，记上录音文件的位置；没发出去就把录音删掉。
+    // 发出后在后台转成文字（没配「语音转文字」接口就不转），转好了写进这条消息，对话页刷新后气泡下面能展开文字
     fun sendVoice(path: String) {
         scope.launch {
             val sent = app.chatMessageRepository.sendCard(id, MessageKind.VOICE, "")
@@ -224,6 +226,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 state.refresh()
                 ChatRevision.bumpConversations()
                 afterSend()
+                VoiceTranscriber.run(context, app.database, sent.id, path) { state.refresh() }
             }
         }
     }
