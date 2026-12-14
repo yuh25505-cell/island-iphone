@@ -34,14 +34,19 @@ class MainActivity : ComponentActivity() {
     // 点消息通知进来时要打开的对话编号，0 表示没有
     private var openChatId by mutableStateOf(0L)
 
+    // 从别的软件点「分享」选岛屿机进来的文字和标题，空表示没有
+    private var shareText by mutableStateOf("")
+    private var shareSubject by mutableStateOf("")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = SettingsStore(applicationContext)
         val initialMode = runBlocking { store.themeMode.first() }
 
-        // 只认新点进来的通知；系统重建页面、从最近任务里打开时不再跳
+        // 只认新点进来的通知和分享；系统重建页面、从最近任务里打开时不再跳
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             takeChat(intent)
+            takeShare(intent)
         }
 
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -73,6 +78,12 @@ class MainActivity : ComponentActivity() {
                     },
                     openChatId = openChatId,
                     onChatOpened = { openChatId = 0L },
+                    shareText = shareText,
+                    shareSubject = shareSubject,
+                    onShareHandled = {
+                        shareText = ""
+                        shareSubject = ""
+                    },
                 )
             }
         }
@@ -81,6 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeChat(intent)
+        takeShare(intent)
     }
 
     private fun takeChat(intent: Intent) {
@@ -90,5 +102,18 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(ReplyNotifier.EXTRA_CHAT_ID)
         // 点了其中一条进来，这个对话剩下的通知一起收掉
         ReplyNotifier.cancel(this, "chat:$id")
+    }
+
+    // 音乐软件点「分享」过来的文字：记下来，由界面弹「发给谁」；取走之后把这个动作清掉，免得重复处理
+    private fun takeShare(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND) return
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        if (text.isBlank()) return
+        val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()
+            ?: intent.getCharSequenceExtra(Intent.EXTRA_TITLE)?.toString()
+            ?: ""
+        shareText = text
+        shareSubject = subject
+        intent.action = null
     }
 }

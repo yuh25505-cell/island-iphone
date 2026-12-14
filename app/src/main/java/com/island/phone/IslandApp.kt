@@ -19,6 +19,7 @@ import com.island.phone.app.appearance.LockWallpaperScreen
 import com.island.phone.app.appearance.WallpaperScreen
 import com.island.phone.app.boot.BootScreen
 import com.island.phone.app.chat.ChatApp
+import com.island.phone.app.chat.ChatShareLayer
 import com.island.phone.app.chat.contacts.CharacterEditScreen
 import com.island.phone.app.chat.contacts.ContactDetailScreen
 import com.island.phone.app.chat.contacts.RelationsScreen
@@ -72,6 +73,9 @@ fun IslandApp(
     onModeChange: (ThemeMode) -> Unit,
     openChatId: Long = 0L,
     onChatOpened: () -> Unit = {},
+    shareText: String = "",
+    shareSubject: String = "",
+    onShareHandled: () -> Unit = {},
 ) {
     val navigator = remember { IslandNavigator(Route.Home) }
     var booting by rememberSaveable { mutableStateOf(true) }
@@ -305,6 +309,13 @@ fun IslandApp(
                 )
             }
         }
+        // 从音乐软件分享歌曲进来：弹「发给谁」，选完发出并打开那个聊天。放在锁屏和开机画面下面，锁着的时候看不到
+        ChatShareLayer(
+            text = shareText,
+            subject = shareSubject,
+            onFinished = onShareHandled,
+            onSent = { id -> navigator.openConversation(id) },
+        )
         if (locked) {
             LockScreen(onUnlocked = { locked = false })
         }
