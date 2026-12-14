@@ -25,6 +25,7 @@ import com.island.phone.data.db.SenderType
 import com.island.phone.data.db.chat.ConversationType
 import com.island.phone.data.db.chat.StickerScope
 import com.island.phone.data.db.preset.PresetScene
+import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.repo.ChatTransferRepository
@@ -55,11 +56,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import com.island.phone.ai.parse.ChatMessage as ParsedMessage
+import com.island.phone.ai.parse.StickerInfo as ParsedSticker
 
 // P9-1c 回复整条链路：读资料 → 按聊天预设拼提示词 → 请求 → 解析 → 一条条写进数据库。
 // 活在整个软件里，切页面、切后台都继续；界面只看数据库和这里的状态。
-// 表情包（P9-1j）：发给角色的表情包清单按这个会话「能发哪些」的设置过滤；角色写了不允许的表情包，整项丢掉。
+// 表情包（P9-1j、P9-1f）：发给角色的表情包清单按这个会话「能发哪些」的设置过滤；解析时拿同一份清单按名字找图，
+// 找到的复制一份进聊天图片文件夹显示成图片；清单里没有的整项丢掉。
 // 转账（P9-1e）：角色发来的转账存成转账气泡；角色收下或退回我的转账，改那笔的状态，退回时钱回到我的钱包。
 // 位置、拍一拍、分享歌曲（P9-1f）：存成专门的卡片消息
 class ChatReplyEngine(
@@ -201,7 +205,13 @@ class ChatReplyEngine(
         val history = recent.filter { it.kind == MessageKind.TEXT }.map {
             HistoryLine(if (it.senderType == SenderType.USER) persona.name else character.name, it.content)
         }
-        val parseContext = ChatContext.single(ChatScene.PRIVATE, character.name, persona.name, history)
+        val parseContext = ChatContext.single(
+            ChatScene.PRIVATE,
+            character.name,
+            persona.name,
+            history,
+            allowedStickers.map { ParsedSticker(it.name, it.description) },
+        )
 
         trace("发出请求 在前台=${foreground.isForeground}")
         val asked = SystemClock.elapsedRealtime()
@@ -220,9 +230,7 @@ class ChatReplyEngine(
                 error(outcome.message)
             }
             is GuardedResult.Success -> {
-                // 有限制（只发选中分组 / 不发）时，只认允许的名字；不限制就不过滤
-                val allowedNames = if (stickerScope.limited) allowedStickers.map { it.name }.toSet() else null
-                write(conversationId, character.name, outcome.value, recent, allowedNames)
+                write(conversationId, character.name, outcome.value, recent, allowedStickers)
                 // 总结出问题不能影响这次回复
                 runCatching { onBatchLanded(character.id) }
             }
@@ -258,14 +266,14 @@ class ChatReplyEngine(
             .forEach { stickers.describeSent(it.filePath, it.content) }
     }
 
-    // allowedStickers 不为空时，角色发的表情包名字不在里面的整项丢掉。
+    // library 是角色这次能发的表情包，按名字找到图。
     // 开着「模拟真人打字速度」时，每条按长短和情绪「打」一会儿才出现；没在看这个对话页时，出现一条就弹一条系统通知
     private suspend fun write(
         conversationId: Long,
         name: String,
         replies: List<ParsedMessage>,
         recent: List<MessageEntity>,
-        allowedStickers: Set<String>?,
+        library: List<StickerEntity>,
     ) {
         var landed = 0
         val rhythm = TypingPace.newRhythm()
@@ -276,9 +284,6 @@ class ChatReplyEngine(
                 if (typing) delay(TypingPace.RECALL_MS)
                 messages.recallLatestFromChar(conversationId)
                 changed()
-                continue
-            }
-            if (reply is ParsedMessage.Emoji && allowedStickers != null && reply.name.trim() !in allowedStickers) {
                 continue
             }
             // 角色收下或退回我最近的一笔转账：改那笔的状态，不单独发一条消息
@@ -304,7 +309,22 @@ class ChatReplyEngine(
             } else {
                 0L
             }
-            val saved = messages.insertReply(conversationId, content.first, content.second, quotedId) ?: return
+            // 表情包：先把图复制一份进聊天图片文件夹，写完消息后记上图片位置
+            val stickerPath = if (reply is ParsedMessage.Emoji) {
+                library.firstOrNull { it.name == reply.name }?.let { stickers.copyForChat(it) }
+            } else {
+                null
+            }
+            val inserted = messages.insertReply(conversationId, content.first, content.second, quotedId)
+            if (inserted == null) {
+                stickerPath?.let { runCatching { File(it).delete() } }
+                return
+            }
+            val saved = if (stickerPath != null) {
+                inserted.copy(filePath = stickerPath).also { db.messageDao().update(it) }
+            } else {
+                inserted
+            }
             if (reply !is SilentRead) {
                 landed++
                 trace("第${landed}条已写入 在页面上=${visible(conversationId)} 通知开着=${ReplyNotifier.enabled(context)}")
