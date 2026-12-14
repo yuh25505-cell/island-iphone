@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -64,6 +65,7 @@ import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
 import com.island.phone.data.db.chat.ChatSettingsEntity
+import com.island.phone.data.files.mediaDir
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.repo.ChatTransferRepository
 import com.island.phone.data.repo.LocationContent
@@ -78,6 +80,7 @@ import com.island.phone.ui.glass.LocalGlassBackdrop
 import com.island.phone.ui.glass.glassSource
 import com.island.phone.ui.glass.rememberGlassBackdrop
 import kotlinx.coroutines.launch
+import java.io.File
 
 // 对话页（P9-1b，照苹果「信息」）：顶部左边圆形返回、右边圆形「⋯」，中间是大头像，头像下面一个药丸形的名字条；
 // 中间消息列表倒着排（最新在最底下），往上翻自动接着读更旧的；底部输入栏加「＋」面板、表情面板。
@@ -88,7 +91,8 @@ import kotlinx.coroutines.launch
 // 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发。
 // 转账（P9-1e、P9-1f）：「＋」面板里的「转账」，点对方发来的转账选收款或退回（ConversationTransfer）。
 // 位置、拍一拍（P9-1f）：「＋」面板里的两个图标（ConversationCards）。分享歌曲不在这里手填：真实音乐软件分享进来的走 ChatShare，音乐 App 做好后从那边分享。
-// 另外（P9-1f）：双击顶部大头像拍一拍；长按角色发的、我库里没有的表情包可以加进来；点「你撤回了一条消息」能看原文
+// 另外（P9-1f）：双击顶部大头像拍一拍；长按角色发的、我库里没有的表情包可以加进来；点「你撤回了一条消息」能看原文。
+// 语音（P9-1g）：输入栏最右边的麦克风按住说话；语音气泡和录音在 ConversationVoice
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -112,6 +116,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val panelState = rememberInputPanelState()
     val stickers = rememberConversationStickers()
     val focusRequester = remember { FocusRequester() }
+    val voiceFolder = remember { File(context.mediaDir(), "chat") }
     val unknown = stringResource(R.string.chat_messages_unknown)
     val cancelText = stringResource(R.string.chat_cancel)
     val deleteText = stringResource(R.string.chat_delete)
@@ -206,6 +211,21 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         engine.clearFailure(id)
         scheduler.onUserSent(id)
         scrollToBottom()
+    }
+
+    // 录好一条语音：存成一条语音消息，记上录音文件的位置；没发出去就把录音删掉
+    fun sendVoice(path: String) {
+        scope.launch {
+            val sent = app.chatMessageRepository.sendCard(id, MessageKind.VOICE, "")
+            if (sent == null) {
+                runCatching { File(path).delete() }
+            } else {
+                app.database.messageDao().update(sent.copy(filePath = path))
+                state.refresh()
+                ChatRevision.bumpConversations()
+                afterSend()
+            }
+        }
     }
 
     // 转账：发出一笔就和发一条消息一样处理；点收款、退回后把那一条原地换成新状态
@@ -369,6 +389,14 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                             flash = flash,
                                             onLongPress = { state.openAction(m) },
                                         )
+                                    } else if (m.kind == MessageKind.VOICE) {
+                                        ChatVoiceBubble(
+                                            path = m.filePath,
+                                            text = m.content,
+                                            mine = mine,
+                                            flash = flash,
+                                            onLongPress = { state.openAction(m) },
+                                        )
                                     } else if (m.kind == MessageKind.TRANSFER) {
                                         ChatTransferBubble(
                                             content = TransferContent.parse(m.content),
@@ -456,55 +484,62 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                     )
                 }
                 val quoting = state.quoting
-                InputBar(
-                    value = state.input,
-                    onValueChange = { state.input = it },
-                    onSend = {
-                        state.send { afterSend() }
-                        if (panelState.panelOpen) panelState.close()
-                    },
-                    replyText = stringResource(if (replying) R.string.chat_conv_stop else R.string.chat_conv_reply),
-                    replyEnabled = state.loaded,
-                    onReply = {
-                        scheduler.cancel(id)
-                        if (replying) engine.stop(id) else engine.reply(id)
-                    },
-                    focusRequester = focusRequester,
-                    plusActive = panelState.panel == InputPanel.Function,
-                    emojiActive = panelState.panel == InputPanel.Emoji,
-                    onPlus = {
-                        if (panelState.panel == InputPanel.Function) {
-                            panelState.toKeyboard()
-                            runCatching { focusRequester.requestFocus() }
-                            keyboard?.show()
-                        } else {
-                            panelState.open(InputPanel.Function)
-                            keyboard?.hide()
-                        }
-                    },
-                    onEmoji = {
-                        if (panelState.panel == InputPanel.Emoji) {
-                            panelState.toKeyboard()
-                            runCatching { focusRequester.requestFocus() }
-                            keyboard?.show()
-                        } else {
-                            panelState.open(InputPanel.Emoji)
-                            keyboard?.hide()
-                        }
-                    },
-                    onFieldTap = {
-                        if (panelState.panelOpen) panelState.toKeyboard()
-                        keyboard?.show()
-                    },
-                    onExpand = {
-                        panelState.close()
-                        editorVisible = true
-                    },
-                    quoteAuthor = quoting?.let { if (it.senderType == SenderType.USER) quoteMe else name },
-                    quoteText = quoting?.let { ChatMessageRepository.quoteLine(it) }.orEmpty(),
-                    onCancelQuote = { state.cancelQuote() },
-                    onReplyLongPress = if (countdown != null) ({ countdownMenu = true }) else null,
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Box(Modifier.weight(1f)) {
+                        InputBar(
+                            value = state.input,
+                            onValueChange = { state.input = it },
+                            onSend = {
+                                state.send { afterSend() }
+                                if (panelState.panelOpen) panelState.close()
+                            },
+                            replyText = stringResource(if (replying) R.string.chat_conv_stop else R.string.chat_conv_reply),
+                            replyEnabled = state.loaded,
+                            onReply = {
+                                scheduler.cancel(id)
+                                if (replying) engine.stop(id) else engine.reply(id)
+                            },
+                            focusRequester = focusRequester,
+                            plusActive = panelState.panel == InputPanel.Function,
+                            emojiActive = panelState.panel == InputPanel.Emoji,
+                            onPlus = {
+                                if (panelState.panel == InputPanel.Function) {
+                                    panelState.toKeyboard()
+                                    runCatching { focusRequester.requestFocus() }
+                                    keyboard?.show()
+                                } else {
+                                    panelState.open(InputPanel.Function)
+                                    keyboard?.hide()
+                                }
+                            },
+                            onEmoji = {
+                                if (panelState.panel == InputPanel.Emoji) {
+                                    panelState.toKeyboard()
+                                    runCatching { focusRequester.requestFocus() }
+                                    keyboard?.show()
+                                } else {
+                                    panelState.open(InputPanel.Emoji)
+                                    keyboard?.hide()
+                                }
+                            },
+                            onFieldTap = {
+                                if (panelState.panelOpen) panelState.toKeyboard()
+                                keyboard?.show()
+                            },
+                            onExpand = {
+                                panelState.close()
+                                editorVisible = true
+                            },
+                            quoteAuthor = quoting?.let { if (it.senderType == SenderType.USER) quoteMe else name },
+                            quoteText = quoting?.let { ChatMessageRepository.quoteLine(it) }.orEmpty(),
+                            onCancelQuote = { state.cancelQuote() },
+                            onReplyLongPress = if (countdown != null) ({ countdownMenu = true }) else null,
+                        )
+                    }
+                    Box(Modifier.padding(end = 10.dp, bottom = 8.dp)) {
+                        VoiceMicButton(folder = voiceFolder, onRecorded = { path -> sendVoice(path) })
+                    }
+                }
                 InputPanelHost(
                     state = panelState,
                     functionItems = functionItems,
@@ -812,13 +847,13 @@ private fun isSystemLine(m: MessageEntity): Boolean =
 private fun bubbleText(m: MessageEntity): String = when (m.kind) {
     MessageKind.IMAGE -> "[图片] ${m.content}"
     MessageKind.STICKER -> "[表情] ${m.content}"
-    MessageKind.VOICE -> "[语音] ${m.content}"
     else -> m.content
 }
 
-// 我撤回的那条原来是什么。撤回后类型记成「已撤回」，原文还留着：带图片文件的按内容分出图片和表情包
+// 我撤回的那条原来是什么。撤回后类型记成「已撤回」，原文还留着：带文件的按内容分出语音、图片和表情包
 private fun recalledOriginal(m: MessageEntity): String = when {
     m.filePath == null -> m.content.replace('|', ' ')
+    m.filePath.endsWith(".m4a") -> "[语音]"
     Regex("^\\d+x\\d+").containsMatchIn(m.content) -> "[图片]"
     else -> "[表情] ${m.content}"
 }
