@@ -87,7 +87,8 @@ import kotlinx.coroutines.launch
 // 点了搜索、自动回复、清空后由这里的弹窗接着处理。
 // 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发。
 // 转账（P9-1e、P9-1f）：「＋」面板里的「转账」，点对方发来的转账选收款或退回（ConversationTransfer）。
-// 位置、拍一拍（P9-1f）：「＋」面板里的两个图标（ConversationCards）。分享歌曲不在这里手填：真实音乐软件分享进来的走 ChatShare，音乐 App 做好后从那边分享
+// 位置、拍一拍（P9-1f）：「＋」面板里的两个图标（ConversationCards）。分享歌曲不在这里手填：真实音乐软件分享进来的走 ChatShare，音乐 App 做好后从那边分享。
+// 另外（P9-1f）：双击顶部大头像拍一拍；长按角色发的、我库里没有的表情包可以加进来；点「你撤回了一条消息」能看原文
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -130,6 +131,8 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     var searchVisible by remember { mutableStateOf(false) }
     var settingsVisible by remember { mutableStateOf(false) }
     var noticeText by remember { mutableStateOf("") }
+    var recalledShown by remember { mutableStateOf<MessageEntity?>(null) }
+    var keepable by remember { mutableStateOf(false) }
     val backdrop = rememberGlassBackdrop()
     val density = LocalDensity.current
     var topPx by remember { mutableStateOf(0) }
@@ -170,6 +173,16 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     LaunchedEffect(state.input) { scheduler.setDraft(id, state.input) }
 
     LaunchedEffect(countdown == null) { if (countdown == null) countdownMenu = false }
+
+    // 长按的是角色发的表情包、我库里又没有同名的，菜单里才给「加入我的表情包」
+    val pressedMessage = state.actionMessage
+    LaunchedEffect(pressedMessage?.id) {
+        keepable = false
+        val m = pressedMessage ?: return@LaunchedEffect
+        if (m.kind == MessageKind.STICKER && m.senderType == SenderType.CHAR && m.filePath != null) {
+            keepable = !stickers.inLibrary(m.content)
+        }
+    }
 
     // 本来就在最底下时，来了新消息跟着滚下去
     val newestId = state.items.firstOrNull()?.id
@@ -319,12 +332,14 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                         Column(Modifier.fillMaxWidth()) {
                             if (showTime) ChatTimeSeparator(m.createdAt)
                             if (m.kind == MessageKind.RECALLED) {
+                                val mineRecalled = m.senderType == SenderType.USER
                                 ChatSystemLine(
-                                    if (m.senderType == SenderType.USER) {
+                                    text = if (mineRecalled) {
                                         recalledMe
                                     } else {
                                         stringResource(R.string.chat_conv_recalled_other, name)
                                     },
+                                    onClick = if (mineRecalled) ({ recalledShown = m }) else null,
                                 )
                             } else if (m.kind == MessageKind.SILENT) {
                                 ChatSystemLine(stringResource(R.string.chat_conv_silent, name))
@@ -427,6 +442,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                         keyboard?.hide()
                         settingsVisible = true
                     },
+                    onPat = { cards.pat() },
                 )
             }
             Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomPx = it.height }) {
@@ -524,6 +540,17 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                             ),
                         )
                     }
+                    if (keepable && target.kind == MessageKind.STICKER && target.senderType == SenderType.CHAR) {
+                        add(
+                            ChoiceItem(
+                                title = "加入我的表情包",
+                                onClick = {
+                                    stickers.keep(target)
+                                    state.closeAction()
+                                },
+                            ),
+                        )
+                    }
                     add(
                         ChoiceItem(
                             title = quoteText,
@@ -546,6 +573,25 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                 items = actionItems,
                 cancelText = cancelText,
                 onDismiss = { state.closeAction() },
+            )
+
+            // 点「你撤回了一条消息」：看原文，文字可以复制
+            val recalled = recalledShown
+            val recalledText = recalled?.let { recalledOriginal(it) }.orEmpty()
+            IosChoiceDialog(
+                visible = recalled != null,
+                title = recalledText,
+                items = listOf(
+                    ChoiceItem(
+                        title = copyText,
+                        onClick = {
+                            clipboard.setText(AnnotatedString(recalledText))
+                            recalledShown = null
+                        },
+                    ),
+                ),
+                cancelText = stringResource(R.string.chat_conv_ok),
+                onDismiss = { recalledShown = null },
             )
 
             // 私聊设置页（右上角「⋯」）：搜索聊天记录、自动回复、表情包范围、清空聊天。
@@ -762,12 +808,19 @@ private const val NEAR_BOTTOM_ITEMS = 8
 private fun isSystemLine(m: MessageEntity): Boolean =
     m.kind == MessageKind.RECALLED || m.kind == MessageKind.SILENT || m.kind == MessageKind.PAT
 
-// 专门的气泡还没做的类型，先用带方括号的文字显示（角色发的表情包要等 P9-1f 按名字找图）
+// 专门的气泡还没做的类型，先用带方括号的文字显示（表情包只有找不到图时才走这里）
 private fun bubbleText(m: MessageEntity): String = when (m.kind) {
     MessageKind.IMAGE -> "[图片] ${m.content}"
     MessageKind.STICKER -> "[表情] ${m.content}"
     MessageKind.VOICE -> "[语音] ${m.content}"
     else -> m.content
+}
+
+// 我撤回的那条原来是什么。撤回后类型记成「已撤回」，原文还留着：带图片文件的按内容分出图片和表情包
+private fun recalledOriginal(m: MessageEntity): String = when {
+    m.filePath == null -> m.content.replace('|', ' ')
+    Regex("^\\d+x\\d+").containsMatchIn(m.content) -> "[图片]"
+    else -> "[表情] ${m.content}"
 }
 
 // 回复失败时，最后一条消息下面居中的「重试」

@@ -286,12 +286,21 @@ private fun parseRatio(sizeText: String): Float {
     return (w / h).coerceIn(0.6f, 1.8f)
 }
 
-// 居中的灰色一行：撤回提示等系统提示
+// 居中的灰色一行：撤回提示等系统提示。传了 onClick 的可以点（我撤回的点开看原文）
 @Composable
-fun ChatSystemLine(text: String) {
+fun ChatSystemLine(text: String, onClick: (() -> Unit)? = null) {
+    val tap = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onClick,
+        )
+    }
     BasicText(
         text = text,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().then(tap).padding(horizontal = 32.dp, vertical = 8.dp),
         style = TextStyle(color = IslandTheme.colors.secondaryLabel, fontSize = 13.sp, textAlign = TextAlign.Center),
     )
 }

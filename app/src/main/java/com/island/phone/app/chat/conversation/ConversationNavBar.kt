@@ -2,6 +2,7 @@ package com.island.phone.app.chat.conversation
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,11 +25,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +48,7 @@ import com.island.phone.ui.glass.liquidGlass
 
 // 对话页自己的导航栏（照苹果「信息」）：左右各一个玻璃圆形按钮（返回、⋯），和中间的大头像顶部对齐；
 // 名字条往上叠住一点，头像压在它上面（对方在输入时名字后面换成「正在输入」，对方停下来想的时候先收起）；
-// 点头像或名字条和「⋯」一样打开设置页。
+// 点头像或名字条和「⋯」一样打开设置页；双击头像拍一拍（P9-1f）。
 // 整条背后是渐变模糊，消息能从下面透出来；顶栏里的玻璃按钮和名字条只盖在这层渐变模糊上，不再自己去透消息
 @Composable
 fun ConversationNavBar(
@@ -54,6 +57,7 @@ fun ConversationNavBar(
     avatarPath: String,
     onBack: () -> Unit,
     onMore: () -> Unit,
+    onPat: () -> Unit,
 ) {
     val colors = IslandTheme.colors
     val centerSource = remember { MutableInteractionSource() }
@@ -61,6 +65,8 @@ fun ConversationNavBar(
     val engine = remember { (context.applicationContext as IslandApplication).chatReplyEngine }
     val paused by TypingHint.paused.collectAsState()
     val shownSubtitle = if (engine.visibleId in paused) null else subtitle
+    val more by rememberUpdatedState(onMore)
+    val pat by rememberUpdatedState(onPat)
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().fadingGlass())
         Box(Modifier.statusBarsPadding().fillMaxWidth().height(114.dp)) {
@@ -82,7 +88,13 @@ fun ConversationNavBar(
                 verticalArrangement = Arrangement.spacedBy((-5).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.zIndex(1f)) {
+                Box(
+                    Modifier
+                        .zIndex(1f)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { more() }, onDoubleTap = { pat() })
+                        },
+                ) {
                     AvatarCircle(source = avatarPath, name = name, size = 60.dp)
                 }
                 Row(

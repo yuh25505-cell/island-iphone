@@ -15,15 +15,19 @@ import com.island.phone.app.chat.sticker.StickerGroupMenu
 import com.island.phone.app.chat.sticker.StickerImportHost
 import com.island.phone.app.chat.sticker.StickerItemMenu
 import com.island.phone.app.chat.sticker.StickerPasteDialog
+import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.sticker.StickerEntity
 import com.island.phone.data.db.sticker.StickerGroupEntity
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.sticker.StickerRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
-// 对话页里和表情包有关的东西（P9-1d）：点表情面板里的一张发出去、面板「＋」的导入文件和粘贴导入、长按菜单、分组改名和删除
+// 对话页里和表情包有关的东西（P9-1d）：点表情面板里的一张发出去、面板「＋」的导入文件和粘贴导入、长按菜单、分组改名和删除、
+// 把聊天里角色发的表情包加回我的库（P9-1f）
 class ConversationStickers internal constructor(
     private val library: StickerRepository,
     private val messages: ChatMessageRepository,
@@ -56,6 +60,26 @@ class ConversationStickers internal constructor(
             runCatching { library.markUsed(sticker.id) }
             ChatRevision.bumpConversations()
             onSent()
+        }
+    }
+
+    // 我的库里有没有叫这个名字的
+    suspend fun inLibrary(name: String): Boolean = library.all().any { it.name == name }
+
+    // 把聊天里的一张表情包存进我的库（放在未分组）
+    fun keep(message: MessageEntity) {
+        val path = message.filePath ?: return
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) { runCatching { File(path).readBytes() }.getOrNull() } ?: return@launch
+            runCatching {
+                library.addImage(
+                    bytes = bytes,
+                    wantedName = message.content,
+                    description = "",
+                    groupId = 0L,
+                    sourceKey = "chat:${message.id}:${System.currentTimeMillis()}",
+                )
+            }
         }
     }
 }
