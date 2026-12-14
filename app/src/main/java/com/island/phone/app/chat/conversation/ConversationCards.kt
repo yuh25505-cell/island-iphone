@@ -1,47 +1,17 @@
 package com.island.phone.app.chat.conversation
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.repo.ChatMessageRepository
@@ -54,137 +24,8 @@ import com.island.phone.ui.dialog.IosToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// 卡片类消息（P9-1f）：位置卡片、分享歌曲卡片、拍一拍的居中提示行，以及「＋」面板里「位置」「分享歌曲」「拍一拍」的填写弹窗和发送。
-// 位置先用手机定位填好地址，再确认发送（定位不到也能手动填）；歌曲等 P9-7 做好后再改成从音乐里选
-
-private val CARD_WIDTH = 224.dp
-private val CARD_SHAPE = RoundedCornerShape(14.dp)
-
-// 位置卡片：上面一块画着街道和大头针的小地图，下面是地点名和地址
-@Composable
-fun ChatLocationBubble(
-    content: LocationContent?,
-    flash: Boolean,
-    onLongPress: () -> Unit,
-) {
-    val colors = IslandTheme.colors
-    val longPress by rememberUpdatedState(onLongPress)
-    val flashAlpha by animateFloatAsState(if (flash) 0.35f else 0f, tween(300), label = "locationFlash")
-    val accent = colors.accent
-    val road = colors.background
-    Column(
-        Modifier
-            .width(CARD_WIDTH)
-            .clip(CARD_SHAPE)
-            .background(colors.gray5)
-            .background(accent.copy(alpha = flashAlpha))
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { longPress() }) },
-    ) {
-        Canvas(Modifier.fillMaxWidth().height(84.dp)) {
-            val w = size.width
-            val h = size.height
-            val thick = 6.dp.toPx()
-            drawRect(accent.copy(alpha = 0.12f))
-            drawLine(road, Offset(0f, h * 0.35f), Offset(w, h * 0.5f), thick, StrokeCap.Round)
-            drawLine(road, Offset(w * 0.3f, 0f), Offset(w * 0.4f, h), thick, StrokeCap.Round)
-            drawLine(road, Offset(w * 0.72f, 0f), Offset(w * 0.62f, h), thick * 0.7f, StrokeCap.Round)
-            val cx = w * 0.5f
-            val cy = h * 0.4f
-            val head = 10.dp.toPx()
-            val tip = Path().apply {
-                moveTo(cx - head * 0.75f, cy + head * 0.6f)
-                lineTo(cx, cy + head * 2.1f)
-                lineTo(cx + head * 0.75f, cy + head * 0.6f)
-                close()
-            }
-            drawPath(tip, accent)
-            drawCircle(accent, radius = head, center = Offset(cx, cy))
-            drawCircle(Color.White, radius = head * 0.4f, center = Offset(cx, cy))
-        }
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-            BasicText(
-                text = content?.name.orEmpty(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(color = colors.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-            )
-            if (content != null && content.address.isNotBlank()) {
-                BasicText(
-                    text = content.address,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                )
-            }
-        }
-    }
-}
-
-// 分享歌曲卡片：左边一块带音符的封面，右边歌名和歌手，有附言时下面再列一行
-@Composable
-fun ChatMusicBubble(
-    content: MusicContent?,
-    flash: Boolean,
-    onLongPress: () -> Unit,
-) {
-    val colors = IslandTheme.colors
-    val longPress by rememberUpdatedState(onLongPress)
-    val flashAlpha by animateFloatAsState(if (flash) 0.35f else 0f, tween(300), label = "musicFlash")
-    Column(
-        Modifier
-            .width(CARD_WIDTH)
-            .clip(CARD_SHAPE)
-            .background(colors.gray5)
-            .background(colors.accent.copy(alpha = flashAlpha))
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { longPress() }) },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(colors.accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(22.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    val line = 2.dp.toPx()
-                    drawCircle(Color.White, radius = w * 0.17f, center = Offset(w * 0.34f, h * 0.76f))
-                    drawLine(Color.White, Offset(w * 0.5f, h * 0.76f), Offset(w * 0.5f, h * 0.18f), line, StrokeCap.Round)
-                    drawLine(Color.White, Offset(w * 0.5f, h * 0.18f), Offset(w * 0.84f, h * 0.34f), line, StrokeCap.Round)
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                BasicText(
-                    text = content?.title.orEmpty(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = colors.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-                )
-                if (content != null && content.artist.isNotBlank()) {
-                    BasicText(
-                        text = content.artist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-                    )
-                }
-            }
-        }
-        if (content != null && content.note.isNotBlank()) {
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.label.copy(alpha = 0.12f)))
-            BasicText(
-                text = content.note,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                style = TextStyle(color = colors.secondaryLabel, fontSize = 13.sp),
-            )
-        }
-    }
-}
+// 卡片类消息（P9-1f）：拍一拍的提示行，以及「位置」「分享歌曲」「拍一拍」的弹窗和发送。卡片外观在 ChatCards.kt。
+// 位置先用手机定位填好地址；歌曲会读剪贴板里音乐软件复制的链接自动填好
 
 // 拍一拍那一行居中提示的文字：A 拍了拍 B；读不出来时就叫「拍了拍」
 fun patText(m: MessageEntity): String = PatContent.parse(m.content)?.line() ?: "拍了拍"
@@ -203,7 +44,9 @@ class ConversationCards(
     var toastVisible by mutableStateOf(false)
     var toastText by mutableStateOf("")
     var wantLocation by mutableStateOf(false)
+    var wantMusic by mutableStateOf(false)
     var locationPrefill by mutableStateOf(listOf("", ""))
+    var musicPrefill by mutableStateOf(listOf("", "", "", ""))
     private var locating = false
 
     fun openLocation() {
@@ -226,6 +69,17 @@ class ConversationCards(
     }
 
     fun openMusic() {
+        wantMusic = true
+    }
+
+    // 剪贴板里是音乐链接就先填好
+    fun showMusic(clip: String) {
+        val song = parseSong(clip)
+        musicPrefill = if (musicSource(song.url) != "音乐") {
+            listOf(song.url, song.title, song.artist, "")
+        } else {
+            listOf("", "", "", "")
+        }
         musicVisible = true
     }
 
@@ -245,15 +99,18 @@ class ConversationCards(
         send(MessageKind.LOCATION, LocationContent(place, addressText.trim()).encode())
     }
 
-    // 歌名必须填，歌手和附言可以空
-    fun submitMusic(titleText: String, artistText: String, noteText: String) {
+    // 链接栏可以直接粘整段分享文字；链接跟在附言后面存，卡片上不显示
+    fun submitMusic(linkText: String, titleText: String, artistText: String, noteText: String) {
         musicVisible = false
-        val title = titleText.trim()
+        val song = parseSong(linkText)
+        val title = titleText.trim().ifEmpty { song.title }
         if (title.isEmpty()) {
             say("歌名要填")
             return
         }
-        send(MessageKind.MUSIC, MusicContent(title, artistText.trim(), noteText.trim()).encode())
+        val artist = artistText.trim().ifEmpty { song.artist }
+        val note = "${noteText.trim()} ${song.url}".trim()
+        send(MessageKind.MUSIC, MusicContent(title, artist, note).encode())
     }
 
     // 拍一拍对方：一行「我的名字 拍了拍 对方名字」，不让对方自动回复
@@ -291,6 +148,12 @@ fun ConversationCardsLayer(c: ConversationCards) {
             permission.launch(names)
         }
     }
+    LaunchedEffect(c.wantMusic) {
+        if (!c.wantMusic) return@LaunchedEffect
+        c.wantMusic = false
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        c.showMusic(clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
+    }
     IosFormDialog(
         visible = c.locationVisible,
         title = "位置",
@@ -308,15 +171,16 @@ fun ConversationCardsLayer(c: ConversationCards) {
         visible = c.musicVisible,
         title = "分享歌曲",
         fields = listOf(
+            FormField(label = "链接", maxLength = 300),
             FormField(label = "歌名", maxLength = 40),
             FormField(label = "歌手", maxLength = 40),
             FormField(label = "附言", maxLength = 60),
         ),
-        values = listOf("", "", ""),
+        values = c.musicPrefill,
         saveText = "发送",
         cancelText = "取消",
-        onSave = { values ->
-            c.submitMusic(values.getOrElse(0) { "" }, values.getOrElse(1) { "" }, values.getOrElse(2) { "" })
+        onSave = { v ->
+            c.submitMusic(v.getOrElse(0) { "" }, v.getOrElse(1) { "" }, v.getOrElse(2) { "" }, v.getOrElse(3) { "" })
         },
         onDismiss = { c.musicVisible = false },
     )
