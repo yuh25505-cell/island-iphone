@@ -28,6 +28,9 @@ import com.island.phone.data.db.preset.PresetScene
 import com.island.phone.data.preset.PresetRepository
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.repo.ChatTransferRepository
+import com.island.phone.data.repo.LocationContent
+import com.island.phone.data.repo.MusicContent
+import com.island.phone.data.repo.PatContent
 import com.island.phone.data.repo.TransferContent
 import com.island.phone.data.repo.TransferStatus
 import com.island.phone.net.ApiConfig
@@ -57,7 +60,8 @@ import com.island.phone.ai.parse.ChatMessage as ParsedMessage
 // P9-1c 回复整条链路：读资料 → 按聊天预设拼提示词 → 请求 → 解析 → 一条条写进数据库。
 // 活在整个软件里，切页面、切后台都继续；界面只看数据库和这里的状态。
 // 表情包（P9-1j）：发给角色的表情包清单按这个会话「能发哪些」的设置过滤；角色写了不允许的表情包，整项丢掉。
-// 转账（P9-1e）：角色发来的转账存成转账气泡；角色收下或退回我的转账，改那笔的状态，退回时钱回到我的钱包
+// 转账（P9-1e）：角色发来的转账存成转账气泡；角色收下或退回我的转账，改那笔的状态，退回时钱回到我的钱包。
+// 位置、拍一拍、分享歌曲（P9-1f）：存成专门的卡片消息
 class ChatReplyEngine(
     private val context: Context,
     private val db: IslandDatabase,
@@ -283,7 +287,7 @@ class ChatReplyEngine(
                 changed()
                 continue
             }
-            val content = contentOf(reply) ?: continue
+            val content = contentOf(reply, name) ?: continue
             if (reply !is SilentRead) {
                 if (typing) {
                     val typed = reply is ParsedMessage.Text || reply is ParsedMessage.Quote
@@ -340,9 +344,10 @@ class ChatReplyEngine(
         withContext(Dispatchers.Main) { ChatRevision.bumpConversations() }
     }
 
-    // 每种回复存成什么。转账已经是专门的气泡（金额按「分」存，金额不是正数的整项丢掉）；
-    // 位置等其他专门的气泡要等 P9-1f 的后面几步，现在先存成带方括号的文字
-    private fun contentOf(reply: ParsedMessage): Pair<Int, String>? = when (reply) {
+    // 每种回复存成什么。转账、位置、拍一拍、分享歌曲都已经是专门的气泡（转账金额按「分」存，金额不是正数的整项丢掉）；
+    // 通话、点外卖等要等 P9-1f 的后面几步，现在先存成带方括号的文字。
+    // name 是角色名字：拍一拍拍的人缺省或者写成别人时，私聊里拍的人一定是角色自己
+    private fun contentOf(reply: ParsedMessage, name: String): Pair<Int, String>? = when (reply) {
         is ParsedMessage.Text -> MessageKind.TEXT to reply.text
         is ParsedMessage.Quote -> MessageKind.TEXT to reply.text
         is ParsedMessage.Image -> MessageKind.IMAGE to reply.description
@@ -356,10 +361,31 @@ class ChatReplyEngine(
                 MessageKind.TRANSFER to TransferContent(cents, TransferStatus.PENDING, reply.note.trim()).encode()
             }
         }
-        is ParsedMessage.Location -> MessageKind.TEXT to "[位置] ${reply.name} ${reply.address}".trim()
+        is ParsedMessage.Location -> {
+            val place = reply.name.orEmpty().trim()
+            if (place.isEmpty()) {
+                null
+            } else {
+                MessageKind.LOCATION to LocationContent(place, reply.address.orEmpty().trim()).encode()
+            }
+        }
+        is ParsedMessage.Pat -> {
+            val target = reply.target.orEmpty().trim()
+            if (target.isEmpty()) {
+                null
+            } else {
+                MessageKind.PAT to PatContent(name, target).encode()
+            }
+        }
+        is ParsedMessage.Music -> {
+            val title = reply.title.orEmpty().trim()
+            if (title.isEmpty()) {
+                null
+            } else {
+                MessageKind.MUSIC to MusicContent(title, reply.artist.orEmpty().trim(), reply.note.orEmpty().trim()).encode()
+            }
+        }
         is ParsedMessage.Call -> MessageKind.TEXT to if (reply.video) "[视频通话]" else "[语音通话]"
-        is ParsedMessage.Pat -> MessageKind.TEXT to "[拍一拍] ${reply.from} 拍了拍 ${reply.target}"
-        is ParsedMessage.Music -> MessageKind.TEXT to "[歌曲] ${reply.title} ${reply.artist} ${reply.note}".trim()
         is ParsedMessage.Delivery ->
             MessageKind.TEXT to "[外卖] ${reply.shop} ${reply.items.joinToString("、")} ${reply.note}".trim()
         is SilentRead -> MessageKind.SILENT to reply.thought
