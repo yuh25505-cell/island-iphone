@@ -66,6 +66,8 @@ import com.island.phone.data.db.SenderType
 import com.island.phone.data.db.chat.ChatSettingsEntity
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.repo.ChatTransferRepository
+import com.island.phone.data.repo.LocationContent
+import com.island.phone.data.repo.MusicContent
 import com.island.phone.data.repo.TransferContent
 import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
@@ -84,7 +86,8 @@ import kotlinx.coroutines.launch
 // 「⋯」或点头像名字条直接打开私聊设置页（ConversationSettingsPage，盖在对话页上的一整页）：搜索聊天记录、自动回复、表情包范围、清空聊天都在那里，
 // 点了搜索、自动回复、清空后由这里的弹窗接着处理。
 // 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发。
-// 转账（P9-1e、P9-1f）：「＋」面板里的「转账」，点对方发来的转账选收款或退回（ConversationTransfer）
+// 转账（P9-1e、P9-1f）：「＋」面板里的「转账」，点对方发来的转账选收款或退回（ConversationTransfer）。
+// 位置、拍一拍、分享歌曲（P9-1f）：「＋」面板里的三个图标（ConversationCards）
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -212,6 +215,22 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         )
     }
 
+    // 位置、拍一拍、分享歌曲：发出一条就和发一条消息一样处理
+    val cards = remember(id) {
+        ConversationCards(
+            repo = app.chatMessageRepository,
+            scope = scope,
+            conversationId = id,
+            peerName = { state.header?.name.orEmpty() },
+            myName = { app.database.personaDao().current()?.name.orEmpty() },
+            onSent = {
+                state.refresh()
+                ChatRevision.bumpConversations()
+                afterSend()
+            },
+        )
+    }
+
     fun applyAuto(enabled: Boolean, seconds: Int?) {
         scope.launch {
             runCatching { scheduler.apply(id, enabled, seconds) }
@@ -222,15 +241,28 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         state.sendImages(context, uris) { afterSend() }
     }
+    // 面板里的顺序：图片、位置、转账、拍一拍、分享歌曲（通话、点外卖做好后插到对应的位置）
     val functionItems = remember(pictureText) {
         listOf(
             FunctionItem(pictureText, InputGlyph.Picture) {
                 panelState.close()
                 pickImages.launch("image/*")
             },
+            FunctionItem("位置", InputGlyph.Location) {
+                panelState.close()
+                cards.openLocation()
+            },
             FunctionItem("转账", InputGlyph.Transfer) {
                 panelState.close()
                 transfers.openForm()
+            },
+            FunctionItem("拍一拍", InputGlyph.Pat) {
+                panelState.close()
+                cards.pat()
+            },
+            FunctionItem("分享歌曲", InputGlyph.Music) {
+                panelState.close()
+                cards.openMusic()
             },
         )
     }
@@ -300,6 +332,8 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                 )
                             } else if (m.kind == MessageKind.SILENT) {
                                 ChatSystemLine(stringResource(R.string.chat_conv_silent, name))
+                            } else if (m.kind == MessageKind.PAT) {
+                                ChatSystemLine(patText(m))
                             } else {
                                 val mine = m.senderType == SenderType.USER
                                 val flash = state.flashId == m.id
@@ -330,6 +364,18 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
                                             fromMe = mine,
                                             flash = flash,
                                             onClick = { transfers.tap(m) },
+                                            onLongPress = { state.openAction(m) },
+                                        )
+                                    } else if (m.kind == MessageKind.LOCATION) {
+                                        ChatLocationBubble(
+                                            content = LocationContent.parse(m.content),
+                                            flash = flash,
+                                            onLongPress = { state.openAction(m) },
+                                        )
+                                    } else if (m.kind == MessageKind.MUSIC) {
+                                        ChatMusicBubble(
+                                            content = MusicContent.parse(m.content),
+                                            flash = flash,
                                             onLongPress = { state.openAction(m) },
                                         )
                                     } else {
@@ -706,6 +752,9 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
 
             // 转账：填写弹窗、收款退回弹窗、支付密码页
             ConversationTransferLayer(transfers)
+
+            // 位置、分享歌曲：填写弹窗和提示条
+            ConversationCardsLayer(cards)
         }
     }
 }
@@ -713,9 +762,9 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
 // 离最新消息还剩这么多条以内才顺着滑回去，再远就一步直接到最新
 private const val NEAR_BOTTOM_ITEMS = 8
 
-// 居中一行的系统提示（撤回、已读不回），气泡的连续分组在这里断开
+// 居中一行的系统提示（撤回、已读不回、拍一拍），气泡的连续分组在这里断开
 private fun isSystemLine(m: MessageEntity): Boolean =
-    m.kind == MessageKind.RECALLED || m.kind == MessageKind.SILENT
+    m.kind == MessageKind.RECALLED || m.kind == MessageKind.SILENT || m.kind == MessageKind.PAT
 
 // 专门的气泡还没做的类型，先用带方括号的文字显示（角色发的表情包要等 P9-1f 按名字找图）
 private fun bubbleText(m: MessageEntity): String = when (m.kind) {
