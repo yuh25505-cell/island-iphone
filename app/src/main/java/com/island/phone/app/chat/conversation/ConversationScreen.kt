@@ -87,7 +87,7 @@ import kotlinx.coroutines.launch
 // 点了搜索、自动回复、清空后由这里的弹窗接着处理。
 // 表情面板（P9-1d）：点一张直接发出去，面板不收起（照微信），可以连着发。
 // 转账（P9-1e、P9-1f）：「＋」面板里的「转账」，点对方发来的转账选收款或退回（ConversationTransfer）。
-// 位置、拍一拍、分享歌曲（P9-1f）：「＋」面板里的三个图标（ConversationCards）
+// 位置、拍一拍（P9-1f）：「＋」面板里的两个图标（ConversationCards）。分享歌曲不在这里手填：真实音乐软件分享进来的走 ChatShare，音乐 App 做好后从那边分享
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(id: Long, onBack: () -> Unit) {
@@ -215,7 +215,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
         )
     }
 
-    // 位置、拍一拍、分享歌曲：发出一条就和发一条消息一样处理
+    // 位置、拍一拍：发出一条就和发一条消息一样处理
     val cards = remember(id) {
         ConversationCards(
             repo = app.chatMessageRepository,
@@ -241,7 +241,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         state.sendImages(context, uris) { afterSend() }
     }
-    // 面板里的顺序：图片、位置、转账、拍一拍、分享歌曲（通话、点外卖做好后插到对应的位置）
+    // 面板里的顺序：图片、位置、转账、拍一拍（通话、点外卖做好后插到对应的位置）
     val functionItems = remember(pictureText) {
         listOf(
             FunctionItem(pictureText, InputGlyph.Picture) {
@@ -259,10 +259,6 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             FunctionItem("拍一拍", InputGlyph.Pat) {
                 panelState.close()
                 cards.pat()
-            },
-            FunctionItem("分享歌曲", InputGlyph.Music) {
-                panelState.close()
-                cards.openMusic()
             },
         )
     }
@@ -753,7 +749,7 @@ fun ConversationScreen(id: Long, onBack: () -> Unit) {
             // 转账：填写弹窗、收款退回弹窗、支付密码页
             ConversationTransferLayer(transfers)
 
-            // 位置、分享歌曲：填写弹窗和提示条
+            // 位置：选择和填写弹窗、提示条
             ConversationCardsLayer(cards)
         }
     }
