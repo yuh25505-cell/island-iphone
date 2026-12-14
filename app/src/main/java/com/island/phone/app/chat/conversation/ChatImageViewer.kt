@@ -12,8 +12,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-// 看大图：黑底整页（日间夜间都用黑底，和苹果相册一样），双指放大，返回手势关闭
+// 看大图：黑底整页（日间夜间都用黑底，和苹果相册一样），双指放大，点图片外的空白处或返回手势关闭
 @Composable
 fun ChatImageViewer(path: String, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -72,6 +74,7 @@ fun ChatImageViewer(path: String, onClose: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         scale = (scale * zoom).coerceIn(1f, 5f)
@@ -84,34 +87,34 @@ fun ChatImageViewer(path: String, onClose: () -> Unit) {
                     bitmap = it,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = offset.x
-                        translationY = offset.y
-                    },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .aspectRatio(it.width.toFloat() / it.height)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        }
+                        // 点在图片上不退出
+                        .pointerInput(Unit) { detectTapGestures {} },
                 )
             }
-            ViewerButton("完成", Modifier.align(Alignment.TopStart), onClose)
-            ViewerButton(result ?: "保存到相册", Modifier.align(Alignment.BottomCenter)) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) save(null) else picker.launch(File(path).name)
-            }
+            BasicText(
+                text = result ?: "保存到相册",
+                style = TextStyle(color = Color.White, fontSize = 17.sp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 96.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .clickable {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) save(null) else picker.launch(File(path).name)
+                    }
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            )
         }
     }
-}
-
-@Composable
-private fun ViewerButton(text: String, modifier: Modifier, onClick: () -> Unit) {
-    BasicText(
-        text = text,
-        style = TextStyle(color = Color.White, fontSize = 17.sp),
-        modifier = modifier
-            .padding(16.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.18f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp),
-    )
 }
 
 // target 为空时直接写进系统相册（安卓 10 起）

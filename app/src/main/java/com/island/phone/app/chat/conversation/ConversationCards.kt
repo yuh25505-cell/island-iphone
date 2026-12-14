@@ -1,5 +1,10 @@
 package com.island.phone.app.chat.conversation
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 // 卡片类消息（P9-1f）：位置卡片、分享歌曲卡片、拍一拍的居中提示行，以及「＋」面板里「位置」「分享歌曲」「拍一拍」的填写弹窗和发送。
-// 位置不接真实地图，只是一张带地点名和地址的卡片，点开只能看；歌曲等 P9-7 做好后再改成从音乐里选
+// 位置先用手机定位填好地址，再确认发送（定位不到也能手动填）；歌曲等 P9-7 做好后再改成从音乐里选
 
 private val CARD_WIDTH = 224.dp
 private val CARD_SHAPE = RoundedCornerShape(14.dp)
@@ -195,9 +202,27 @@ class ConversationCards(
     var musicVisible by mutableStateOf(false)
     var toastVisible by mutableStateOf(false)
     var toastText by mutableStateOf("")
+    var wantLocation by mutableStateOf(false)
+    var locationPrefill by mutableStateOf(listOf("", ""))
+    private var locating = false
 
     fun openLocation() {
-        locationVisible = true
+        wantLocation = true
+    }
+
+    // 定位完打开弹窗，地址已经填好；allowed 为 false 或定位不到时留空手动填
+    fun locate(context: Context, allowed: Boolean) {
+        if (locating) return
+        locating = true
+        scope.launch {
+            if (allowed) say("正在定位…")
+            val place = if (allowed) currentPlace(context) else null
+            toastVisible = false
+            locationPrefill = if (place != null) listOf("我的位置", place) else listOf("", "")
+            if (place == null) say("没定位到，可以手动填")
+            locationVisible = true
+            locating = false
+        }
     }
 
     fun openMusic() {
@@ -252,6 +277,20 @@ class ConversationCards(
 // 位置、分享歌曲的填写弹窗和提示条，盖在对话页最上面
 @Composable
 fun ConversationCardsLayer(c: ConversationCards) {
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        c.locate(context, result.values.any { it })
+    }
+    LaunchedEffect(c.wantLocation) {
+        if (!c.wantLocation) return@LaunchedEffect
+        c.wantLocation = false
+        val names = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (names.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+            c.locate(context, true)
+        } else {
+            permission.launch(names)
+        }
+    }
     IosFormDialog(
         visible = c.locationVisible,
         title = "位置",
@@ -259,7 +298,7 @@ fun ConversationCardsLayer(c: ConversationCards) {
             FormField(label = "地点名", maxLength = 30),
             FormField(label = "地址", maxLength = 60),
         ),
-        values = listOf("", ""),
+        values = c.locationPrefill,
         saveText = "发送",
         cancelText = "取消",
         onSave = { values -> c.submitLocation(values.getOrElse(0) { "" }, values.getOrElse(1) { "" }) },
