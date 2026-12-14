@@ -55,8 +55,8 @@ import com.island.phone.core.theme.IslandTheme
 import com.island.phone.data.repo.LocationContent
 import com.island.phone.data.repo.MusicContent
 
-private val CARD_WIDTH = 272.dp
-private val CARD_SHAPE = RoundedCornerShape(24.dp)
+private val MUSIC_WIDTH = 226.dp
+private val MUSIC_SHAPE = RoundedCornerShape(20.dp)
 private val LOCATION_WIDTH = 214.dp
 private val LOCATION_SHAPE = RoundedCornerShape(18.dp)
 private val PIN_BLUE = Color(0xFF2F7BF5)
@@ -164,11 +164,11 @@ fun ChatMusicBubble(content: MusicContent?, flash: Boolean, onLongPress: () -> U
     }
     Row(
         Modifier
-            .width(CARD_WIDTH)
-            .clip(CARD_SHAPE)
+            .width(MUSIC_WIDTH)
+            .clip(MUSIC_SHAPE)
             .background(surface)
             .background(colors.accent.copy(alpha = if (flash) 0.3f else 0f))
-            .border(0.5.dp, colors.separator, CARD_SHAPE)
+            .border(0.5.dp, colors.separator, MUSIC_SHAPE)
             .pointerInput(url) {
                 detectTapGestures(
                     onLongPress = { longPress() },
@@ -179,10 +179,10 @@ fun ChatMusicBubble(content: MusicContent?, flash: Boolean, onLongPress: () -> U
                     },
                 )
             }
-            .padding(14.dp),
+            .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(96.dp).clip(RoundedCornerShape(18.dp))) {
+        Box(Modifier.size(78.dp).clip(RoundedCornerShape(15.dp))) {
             if (cover != null) {
                 Canvas(Modifier.matchParentSize()) { drawCover(cover) }
             } else {
@@ -197,7 +197,7 @@ fun ChatMusicBubble(content: MusicContent?, flash: Boolean, onLongPress: () -> U
                     drawRect(Brush.verticalGradient(listOf(pair.first, pair.second)))
                 }
             }
-            Canvas(Modifier.align(Alignment.Center).size(34.dp)) {
+            Canvas(Modifier.align(Alignment.Center).size(28.dp)) {
                 drawCircle(Color(0x8C2C2C2E))
                 val w = size.width
                 val play = Path().apply {
@@ -207,31 +207,31 @@ fun ChatMusicBubble(content: MusicContent?, flash: Boolean, onLongPress: () -> U
                     close()
                 }
                 drawPath(play, Color.White)
-                drawPath(play, Color.White, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
+                drawPath(play, Color.White, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).height(96.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).height(78.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column {
-                Line(title, colors.label, 17.sp, bold = true, lines = 2)
+                Line(title, colors.label, 14.5.sp, bold = true, lines = 2)
                 if (artist.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Line(artist, soft, 14.sp)
+                    Spacer(Modifier.height(1.dp))
+                    Line(artist, soft, 12.sp)
                 }
             }
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .height(25.dp)
+                    .clip(RoundedCornerShape(13.dp))
                     .background(pill)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Canvas(Modifier.size(16.dp, 14.dp)) { drawEqualizer(soft) }
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.weight(1f)) { Line(source, soft, 13.sp) }
-                Canvas(Modifier.size(8.dp, 12.dp)) { drawChevron(soft, 1.8.dp.toPx()) }
+                Canvas(Modifier.size(13.dp, 11.dp)) { drawEqualizer(soft) }
+                Spacer(Modifier.width(5.dp))
+                Box(Modifier.weight(1f)) { Line(source, soft, 11.5.sp) }
+                Canvas(Modifier.size(7.dp, 10.dp)) { drawChevron(soft, 1.5.dp.toPx()) }
             }
         }
     }
