@@ -9,10 +9,13 @@ import com.island.phone.ai.prompt.PromptReplyCleaner
 import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.db.SenderType
+import com.island.phone.data.repo.LocationContent
+import com.island.phone.data.repo.MusicContent
+import com.island.phone.data.repo.PatContent
 import com.island.phone.data.repo.TransferContent
 
 // 最近聊天原文。每一条都带说话人（from），私聊也一样，模型只看 from 认人。
-// 现在聊天表里有文字、图片、表情包、语音、转账、已读不回；引用、拍一拍、撤回等聊天 App 做好后在 ChatLineWriter 里补。
+// 现在聊天表里有文字、引用、图片、表情包、语音、转账、位置、拍一拍、分享歌曲、撤回、已读不回；通话、点外卖等做好后在 ChatLineWriter 里补。
 // 相遇、栖迟的历史、群聊的记录等各自接入时再接，现在返回写明原因的跳过块。
 // 记忆总结指定「一段消息编号范围」的读取已经接上（0.1.217）
 class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextModule {
@@ -41,19 +44,25 @@ class RecentChatModule(private val defaultCount: Int = DEFAULT_COUNT) : ContextM
                     ContextBlock.skipped(kind, SkipReason.FAILED, "指定一段范围要同时给出起止消息编号", source, env.now, ownerCharacterId = charId),
                 )
             }
-            val inRange = env.data.messagesInRange(charId, from, to)
-                .mapNotNull { ChatLineWriter.line(it, charName, userName, stickerNote(it, env)) }
+            val inRange = linesOf(env.data.messagesInRange(charId, from, to), charName, userName, env)
             return listOf(
                 ContextBlock.of(kind, inRange.joinToString("\n"), source, env.now, ownerCharacterId = charId),
             )
         }
 
         val count = (range?.recentCount ?: defaultCount).coerceIn(1, MAX_COUNT)
-        val lines = env.data.recentMessages(charId, count)
-            .mapNotNull { ChatLineWriter.line(it, charName, userName, stickerNote(it, env)) }
+        val lines = linesOf(env.data.recentMessages(charId, count), charName, userName, env)
         return listOf(
             ContextBlock.of(kind, lines.joinToString("\n"), source, env.now, ownerCharacterId = charId),
         )
+    }
+
+    // 每条消息写成一行。引用的那句话在这批消息里找，找不到（已经超出读取范围）就只写回复的文字
+    private suspend fun linesOf(list: List<MessageEntity>, charName: String, userName: String, env: ContextEnv): List<String> {
+        val byId = list.associateBy { it.id }
+        return list.mapNotNull { m ->
+            ChatLineWriter.line(m, charName, userName, stickerNote(m, env), byId[m.quotedId])
+        }
     }
 
     private suspend fun stickerNote(m: MessageEntity, env: ContextEnv): String =
@@ -77,7 +86,8 @@ object ChatLineWriter {
     // 这几个字段在记录里写成数字，不加引号
     private val numberFields = setOf("amount")
 
-    fun line(m: MessageEntity, charName: String, userName: String, stickerNote: String = ""): String? {
+    // quoted：这条消息引用的那条（没引用或找不到时是空）。一条消息有时写成两行（角色自己撤回的：原文加一行撤回）
+    fun line(m: MessageEntity, charName: String, userName: String, stickerNote: String = "", quoted: MessageEntity? = null): String? {
         val from = when (m.senderType) {
             SenderType.USER -> userName
             SenderType.CHAR -> charName
@@ -85,11 +95,29 @@ object ChatLineWriter {
         }
         // 角色自己写的话里夹着的时间标记要去掉
         val text = if (m.senderType == SenderType.CHAR) PromptReplyCleaner.stripTimeMarks(m.content) else m.content
+        // 撤回：角色自己撤回的，原文留着再跟一行撤回（角色记得自己写过什么）；我撤回的，只留一行撤回（角色不知道内容）
+        if (m.kind == MessageKind.RECALLED) {
+            val recall = json(listOf("from" to from, "type" to "recall"))
+            if (m.senderType == SenderType.USER || text.isBlank()) return recall
+            return json(listOf("from" to from, "text" to text)) + "\n" + recall
+        }
+        // 拍一拍：谁拍了谁，用存下来的两个名字
+        if (m.kind == MessageKind.PAT) {
+            val pat = PatContent.parse(m.content) ?: return null
+            return json(listOf("from" to pat.from, "type" to "pat", "target" to pat.target))
+        }
         val fields = ArrayList<Pair<String, String>>()
         fields.add("from" to from)
         when (m.kind) {
             MessageKind.TEXT -> {
                 if (text.isBlank()) return null
+                // 引用：写清「引用的是谁的话」和原文；只引用文字消息
+                if (quoted != null && quoted.kind == MessageKind.TEXT && quoted.content.isNotBlank()) {
+                    val author = if (quoted.senderType == SenderType.USER) userName else charName
+                    fields.add("type" to "quote")
+                    fields.add("quote_from" to author)
+                    fields.add("quote" to quoted.content)
+                }
                 fields.add("text" to text)
             }
             MessageKind.IMAGE -> {
@@ -119,6 +147,19 @@ object ChatLineWriter {
                 } else if (m.content.isNotBlank()) {
                     fields.add("note" to m.content)
                 }
+            }
+            MessageKind.LOCATION -> {
+                fields.add("type" to "location")
+                val place = LocationContent.parse(m.content) ?: return null
+                fields.add("name" to place.name)
+                if (place.address.isNotBlank()) fields.add("address" to place.address)
+            }
+            MessageKind.MUSIC -> {
+                fields.add("type" to "music")
+                val song = MusicContent.parse(m.content) ?: return null
+                fields.add("title" to song.title)
+                if (song.artist.isNotBlank()) fields.add("artist" to song.artist)
+                if (song.note.isNotBlank()) fields.add("note" to song.note)
             }
             MessageKind.SILENT -> {
                 fields.add("type" to "silent")
