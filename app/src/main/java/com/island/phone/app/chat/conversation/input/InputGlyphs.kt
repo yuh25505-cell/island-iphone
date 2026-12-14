@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 
 // 输入栏和面板用到的几个线条图标，自己画，不依赖图标库
-enum class InputGlyph { Plus, Smile, Expand, Picture, Close, Transfer }
+enum class InputGlyph { Plus, Smile, Expand, Picture, Close, Transfer, Location, Pat, Music }
 
 @Composable
 fun InputGlyphIcon(glyph: InputGlyph, tint: Color, modifier: Modifier = Modifier) {
@@ -87,6 +87,30 @@ fun InputGlyphIcon(glyph: InputGlyph, tint: Color, modifier: Modifier = Modifier
                 drawLine(tint, Offset(w * 0.8f, h * 0.66f), Offset(w * 0.2f, h * 0.66f), line, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.2f, h * 0.66f), Offset(w * 0.36f, h * 0.5f), line, StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.2f, h * 0.66f), Offset(w * 0.36f, h * 0.82f), line, StrokeCap.Round)
+            }
+            // 位置：一个水滴形的大头针，里面一个小圆
+            InputGlyph.Location -> {
+                val pin = Path().apply {
+                    moveTo(w * 0.5f, h * 0.88f)
+                    cubicTo(w * 0.2f, h * 0.6f, w * 0.2f, h * 0.14f, w * 0.5f, h * 0.14f)
+                    cubicTo(w * 0.8f, h * 0.14f, w * 0.8f, h * 0.6f, w * 0.5f, h * 0.88f)
+                    close()
+                }
+                drawPath(pin, tint, style = stroke)
+                drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.42f), style = stroke)
+            }
+            // 拍一拍：下面一个圆（手指），上面三条轻轻拍出去的短线
+            InputGlyph.Pat -> {
+                drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.5f, h * 0.64f), style = stroke)
+                drawLine(tint, Offset(w * 0.5f, h * 0.12f), Offset(w * 0.5f, h * 0.28f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.2f, h * 0.2f), Offset(w * 0.3f, h * 0.34f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.8f, h * 0.2f), Offset(w * 0.7f, h * 0.34f), line, StrokeCap.Round)
+            }
+            // 分享歌曲：一个音符
+            InputGlyph.Music -> {
+                drawCircle(tint, radius = w * 0.13f, center = Offset(w * 0.36f, h * 0.74f), style = stroke)
+                drawLine(tint, Offset(w * 0.49f, h * 0.74f), Offset(w * 0.49f, h * 0.2f), line, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.49f, h * 0.2f), Offset(w * 0.8f, h * 0.34f), line, StrokeCap.Round)
             }
         }
     }
