@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,56 +66,54 @@ fun ChatLocationBubble(content: LocationContent?, flash: Boolean, onLongPress: (
     val water = if (dark) Color(0xFF17334D) else Color(0xFFADD6F5)
     val road = if (dark) Color(0xFF3A424C) else Color.White
     val main = if (dark) Color(0xFF6B5A2E) else Color(0xFFFFD66B)
-    Box(
+    Column(
         Modifier
             .width(CARD_WIDTH)
             .clip(CARD_SHAPE)
             .background(land)
+            .background(colors.accent.copy(alpha = if (flash) 0.3f else 0f))
             .pointerInput(Unit) { detectTapGestures(onLongPress = { longPress() }) },
     ) {
-        Column {
-            Canvas(Modifier.fillMaxWidth().height(128.dp)) {
-                val w = size.width
-                val h = size.height
-                val u = 1.dp.toPx()
-                drawCircle(park, w * 0.26f, Offset(w * 0.08f, h * 0.1f))
-                drawCircle(park, w * 0.2f, Offset(w * 0.93f, h * 0.92f))
-                val river = Path().apply {
-                    moveTo(w * 0.62f, -10 * u)
-                    quadraticTo(w * 0.7f, h * 0.45f, w * 1.05f, h * 0.38f)
-                }
-                drawPath(river, water, style = Stroke(18 * u, cap = StrokeCap.Round))
-                drawLine(road, Offset(0f, h * 0.78f), Offset(w, h * 0.62f), 6 * u)
-                drawLine(road, Offset(w * 0.22f, 0f), Offset(w * 0.34f, h), 5 * u)
-                drawLine(road, Offset(w * 0.78f, 0f), Offset(w * 0.66f, h), 4 * u)
-                drawLine(main, Offset(0f, h * 0.3f), Offset(w, h * 0.9f), 9 * u)
-                val spot = Offset(w * 0.5f, h * 0.595f)
-                drawCircle(Color(0x33007AFF), 24 * u, spot)
-                drawCircle(Color.White, 10 * u, spot)
-                drawCircle(Color(0xFF007AFF), 7 * u, spot)
+        Canvas(Modifier.fillMaxWidth().height(128.dp)) {
+            val w = size.width
+            val h = size.height
+            val u = 1.dp.toPx()
+            drawCircle(park, w * 0.26f, Offset(w * 0.08f, h * 0.1f))
+            drawCircle(park, w * 0.2f, Offset(w * 0.93f, h * 0.92f))
+            val river = Path().apply {
+                moveTo(w * 0.62f, -10 * u)
+                quadraticTo(w * 0.7f, h * 0.45f, w * 1.05f, h * 0.38f)
             }
-            Row(
-                Modifier
-                    .padding(8.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.background.copy(alpha = 0.92f))
-                    .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFF453A)), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Line(content?.name.orEmpty(), colors.label, 16.sp, bold = true)
-                    if (content != null && content.address.isNotBlank()) {
-                        Line(content.address, colors.secondaryLabel, 13.sp, lines = 2)
-                    }
+            drawPath(river, water, style = Stroke(18 * u, cap = StrokeCap.Round))
+            drawLine(road, Offset(0f, h * 0.78f), Offset(w, h * 0.62f), 6 * u)
+            drawLine(road, Offset(w * 0.22f, 0f), Offset(w * 0.34f, h), 5 * u)
+            drawLine(road, Offset(w * 0.78f, 0f), Offset(w * 0.66f, h), 4 * u)
+            drawLine(main, Offset(0f, h * 0.3f), Offset(w, h * 0.9f), 9 * u)
+            val spot = Offset(w * 0.5f, h * 0.595f)
+            drawCircle(Color(0x33007AFF), 24 * u, spot)
+            drawCircle(Color.White, 10 * u, spot)
+            drawCircle(Color(0xFF007AFF), 7 * u, spot)
+        }
+        Row(
+            Modifier
+                .padding(8.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.background.copy(alpha = 0.92f))
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFF453A)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(12.dp).clip(CircleShape).background(Color.White))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Line(content?.name.orEmpty(), colors.label, 16.sp, bold = true)
+                if (content != null && content.address.isNotBlank()) {
+                    Line(content.address, colors.secondaryLabel, 13.sp, lines = 2)
                 }
             }
         }
-        if (flash) Box(Modifier.matchParentSize().background(colors.accent.copy(alpha = 0.3f)))
     }
 }
 
@@ -136,11 +133,12 @@ fun ChatMusicBubble(content: MusicContent?, flash: Boolean, onLongPress: () -> U
         "汽水音乐" -> Color(0xFF7B61FF) to Color(0xFF35248C)
         else -> Color(0xFFFA2D55) to Color(0xFF7A1F4B)
     }
-    Box(
+    Column(
         Modifier
             .width(CARD_WIDTH)
             .clip(CARD_SHAPE)
             .background(Brush.linearGradient(listOf(top, bottom)))
+            .background(Color.White.copy(alpha = if (flash) 0.3f else 0f))
             .pointerInput(url) {
                 detectTapGestures(
                     onLongPress = { longPress() },
@@ -150,44 +148,42 @@ fun ChatMusicBubble(content: MusicContent?, flash: Boolean, onLongPress: () -> U
                         }
                     },
                 )
-            },
+            }
+            .padding(14.dp),
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(62.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.18f))) {
-                    val r = size.width / 2f
-                    drawCircle(Color(0xFF151515), r * 0.82f)
-                    drawCircle(Color.White.copy(alpha = 0.14f), r * 0.62f, style = Stroke(1.dp.toPx()))
-                    drawCircle(top, r * 0.32f)
-                    drawCircle(Color.White, r * 0.08f)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Line(content?.title.orEmpty(), Color.White, 17.sp, bold = true, lines = 2)
-                    if (content != null && content.artist.isNotBlank()) {
-                        Line(content.artist, Color.White.copy(alpha = 0.75f), 14.sp)
-                    }
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(62.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.18f))) {
+                val r = size.width / 2f
+                drawCircle(Color(0xFF151515), r * 0.82f)
+                drawCircle(Color.White.copy(alpha = 0.14f), r * 0.62f, style = Stroke(1.dp.toPx()))
+                drawCircle(top, r * 0.32f)
+                drawCircle(Color.White, r * 0.08f)
             }
-            if (note.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Line(note, Color.White, 14.sp, lines = 2)
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Line(source, Color.White.copy(alpha = 0.7f), 13.sp, bold = true) }
-                Canvas(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
-                    val w = size.width
-                    val play = Path().apply {
-                        moveTo(w * 0.39f, w * 0.3f)
-                        lineTo(w * 0.72f, w * 0.5f)
-                        lineTo(w * 0.39f, w * 0.7f)
-                        close()
-                    }
-                    drawPath(play, Color.White)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Line(content?.title.orEmpty(), Color.White, 17.sp, bold = true, lines = 2)
+                if (content != null && content.artist.isNotBlank()) {
+                    Line(content.artist, Color.White.copy(alpha = 0.75f), 14.sp)
                 }
             }
         }
-        if (flash) Box(Modifier.matchParentSize().background(Color.White.copy(alpha = 0.3f)))
+        if (note.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Line(note, Color.White, 14.sp, lines = 2)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Line(source, Color.White.copy(alpha = 0.7f), 13.sp, bold = true) }
+            Canvas(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
+                val w = size.width
+                val play = Path().apply {
+                    moveTo(w * 0.39f, w * 0.3f)
+                    lineTo(w * 0.72f, w * 0.5f)
+                    lineTo(w * 0.39f, w * 0.7f)
+                    close()
+                }
+                drawPath(play, Color.White)
+            }
+        }
     }
 }
