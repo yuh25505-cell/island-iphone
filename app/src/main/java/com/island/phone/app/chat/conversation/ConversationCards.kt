@@ -16,16 +16,18 @@ import com.island.phone.data.db.MessageEntity
 import com.island.phone.data.db.MessageKind
 import com.island.phone.data.repo.ChatMessageRepository
 import com.island.phone.data.repo.LocationContent
-import com.island.phone.data.repo.MusicContent
 import com.island.phone.data.repo.PatContent
+import com.island.phone.ui.dialog.ChoiceItem
 import com.island.phone.ui.dialog.FormField
+import com.island.phone.ui.dialog.IosChoiceDialog
 import com.island.phone.ui.dialog.IosFormDialog
 import com.island.phone.ui.dialog.IosToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 // 卡片类消息（P9-1f）：拍一拍的提示行，以及「位置」「分享歌曲」「拍一拍」的弹窗和发送。卡片外观在 ChatCards.kt。
-// 位置先用手机定位填好地址；歌曲会读剪贴板里音乐软件复制的链接自动填好
+// 位置先选「当前位置」或「虚拟位置」：当前位置用手机定位填好地点名和地址并记下经纬度（卡片显示真实地图），虚拟位置自己随便填（卡片显示示意地图）。
+// 歌曲会读剪贴板里音乐软件复制的链接自动填好，发出前再去读封面
 
 // 拍一拍那一行居中提示的文字：A 拍了拍 B；读不出来时就叫「拍了拍」
 fun patText(m: MessageEntity): String = PatContent.parse(m.content)?.line() ?: "拍了拍"
@@ -39,30 +41,60 @@ class ConversationCards(
     private val myName: suspend () -> String,
     private val onSent: (MessageEntity) -> Unit,
 ) {
+    var locationChoiceVisible by mutableStateOf(false)
     var locationVisible by mutableStateOf(false)
     var musicVisible by mutableStateOf(false)
     var toastVisible by mutableStateOf(false)
     var toastText by mutableStateOf("")
     var wantLocation by mutableStateOf(false)
     var wantMusic by mutableStateOf(false)
+    var locationTitle by mutableStateOf("位置")
     var locationPrefill by mutableStateOf(listOf("", ""))
-    var musicPrefill by mutableStateOf(listOf("", "", "", ""))
+    var musicPrefill by mutableStateOf(listOf("", "", ""))
+    private var spotLat: Double? = null
+    private var spotLng: Double? = null
     private var locating = false
 
     fun openLocation() {
+        locationChoiceVisible = true
+    }
+
+    // 选「发送当前位置」：先要定位权限，权限在 ConversationCardsLayer 里处理
+    fun chooseReal() {
+        locationChoiceVisible = false
         wantLocation = true
     }
 
-    // 定位完打开弹窗，地址已经填好；allowed 为 false 或定位不到时留空手动填
+    // 选「发送虚拟位置」：直接打开空白的填写弹窗
+    fun chooseVirtual() {
+        locationChoiceVisible = false
+        spotLat = null
+        spotLng = null
+        locationTitle = "虚拟位置"
+        locationPrefill = listOf("", "")
+        locationVisible = true
+    }
+
+    // 定位完打开弹窗，地点名和地址已经填好；allowed 为 false 或定位不到时按虚拟位置处理，留空手动填
     fun locate(context: Context, allowed: Boolean) {
         if (locating) return
         locating = true
         scope.launch {
             if (allowed) say("正在定位…")
-            val place = if (allowed) currentPlace(context) else null
+            val spot = if (allowed) currentSpot(context) else null
             toastVisible = false
-            locationPrefill = if (place != null) listOf("我的位置", place) else listOf("", "")
-            if (place == null) say("没定位到，可以手动填")
+            if (spot != null) {
+                spotLat = spot.lat
+                spotLng = spot.lng
+                locationTitle = "当前位置"
+                locationPrefill = listOf(spot.name, spot.address)
+            } else {
+                spotLat = null
+                spotLng = null
+                locationTitle = "虚拟位置"
+                locationPrefill = listOf("", "")
+                say("没定位到，可以手动填")
+            }
             locationVisible = true
             locating = false
         }
@@ -76,9 +108,9 @@ class ConversationCards(
     fun showMusic(clip: String) {
         val song = parseSong(clip)
         musicPrefill = if (musicSource(song.url) != "音乐") {
-            listOf(song.url, song.title, song.artist, "")
+            listOf(song.url, song.title, song.artist)
         } else {
-            listOf("", "", "", "")
+            listOf("", "", "")
         }
         musicVisible = true
     }
@@ -88,7 +120,7 @@ class ConversationCards(
         toastVisible = true
     }
 
-    // 地点名必须填，地址可以空
+    // 地点名必须填，地址可以空；当前位置会带上经纬度，虚拟位置不带
     fun submitLocation(nameText: String, addressText: String) {
         locationVisible = false
         val place = nameText.trim()
@@ -96,21 +128,32 @@ class ConversationCards(
             say("地点名要填")
             return
         }
-        send(MessageKind.LOCATION, LocationContent(place, addressText.trim()).encode())
+        val content = LocationContent(place, addressText.trim(), spotLat, spotLng)
+        spotLat = null
+        spotLng = null
+        send(MessageKind.LOCATION, content.encode())
     }
 
-    // 链接栏可以直接粘整段分享文字；链接跟在附言后面存，卡片上不显示
-    fun submitMusic(linkText: String, titleText: String, artistText: String, noteText: String) {
+    // 链接栏可以直接粘整段分享文字；发出前先去读封面和歌名，填了的歌名歌手优先
+    fun submitMusic(linkText: String, titleText: String, artistText: String) {
         musicVisible = false
         val song = parseSong(linkText)
         val title = titleText.trim().ifEmpty { song.title }
-        if (title.isEmpty()) {
+        if (title.isEmpty() && song.url.isEmpty()) {
             say("歌名要填")
             return
         }
-        val artist = artistText.trim().ifEmpty { song.artist }
-        val note = "${noteText.trim()} ${song.url}".trim()
-        send(MessageKind.MUSIC, MusicContent(title, artist, note).encode())
+        val artist = artistText.trim()
+        scope.launch {
+            say("正在读取歌曲…")
+            val read = MusicResolve.fromShare(linkText, title, artist)
+            toastVisible = false
+            val content = read.copy(
+                title = title.ifEmpty { read.title },
+                artist = artist.ifEmpty { read.artist },
+            )
+            send(MessageKind.MUSIC, content.encode())
+        }
     }
 
     // 拍一拍对方：一行「我的名字 拍了拍 对方名字」，不让对方自动回复
@@ -131,7 +174,7 @@ class ConversationCards(
     }
 }
 
-// 位置、分享歌曲的填写弹窗和提示条，盖在对话页最上面
+// 位置、分享歌曲的选择、填写弹窗和提示条，盖在对话页最上面
 @Composable
 fun ConversationCardsLayer(c: ConversationCards) {
     val context = LocalContext.current
@@ -154,9 +197,19 @@ fun ConversationCardsLayer(c: ConversationCards) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         c.showMusic(clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
     }
+    IosChoiceDialog(
+        visible = c.locationChoiceVisible,
+        title = "位置",
+        items = listOf(
+            ChoiceItem(title = "发送当前位置", onClick = { c.chooseReal() }),
+            ChoiceItem(title = "发送虚拟位置", onClick = { c.chooseVirtual() }),
+        ),
+        cancelText = "取消",
+        onDismiss = { c.locationChoiceVisible = false },
+    )
     IosFormDialog(
         visible = c.locationVisible,
-        title = "位置",
+        title = c.locationTitle,
         fields = listOf(
             FormField(label = "地点名", maxLength = 30),
             FormField(label = "地址", maxLength = 60),
@@ -174,14 +227,11 @@ fun ConversationCardsLayer(c: ConversationCards) {
             FormField(label = "链接", maxLength = 300),
             FormField(label = "歌名", maxLength = 40),
             FormField(label = "歌手", maxLength = 40),
-            FormField(label = "附言", maxLength = 60),
         ),
         values = c.musicPrefill,
         saveText = "发送",
         cancelText = "取消",
-        onSave = { v ->
-            c.submitMusic(v.getOrElse(0) { "" }, v.getOrElse(1) { "" }, v.getOrElse(2) { "" }, v.getOrElse(3) { "" })
-        },
+        onSave = { v -> c.submitMusic(v.getOrElse(0) { "" }, v.getOrElse(1) { "" }, v.getOrElse(2) { "" }) },
         onDismiss = { c.musicVisible = false },
     )
     IosToast(visible = c.toastVisible, text = c.toastText, onDismiss = { c.toastVisible = false })
