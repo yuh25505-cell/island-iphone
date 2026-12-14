@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -43,7 +42,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +57,8 @@ import com.island.phone.data.repo.MusicContent
 
 private val CARD_WIDTH = 272.dp
 private val CARD_SHAPE = RoundedCornerShape(24.dp)
+private val LOCATION_WIDTH = 214.dp
+private val LOCATION_SHAPE = RoundedCornerShape(18.dp)
 private val PIN_BLUE = Color(0xFF2F7BF5)
 
 @Composable
@@ -89,11 +89,11 @@ fun ChatLocationBubble(content: LocationContent?, flash: Boolean, onLongPress: (
     }
     Column(
         Modifier
-            .width(CARD_WIDTH)
-            .clip(CARD_SHAPE)
+            .width(LOCATION_WIDTH)
+            .clip(LOCATION_SHAPE)
             .background(surface)
             .background(colors.accent.copy(alpha = if (flash) 0.3f else 0f))
-            .border(0.5.dp, colors.separator, CARD_SHAPE)
+            .border(0.5.dp, colors.separator, LOCATION_SHAPE)
             .pointerInput(content) {
                 detectTapGestures(
                     onLongPress = { longPress() },
@@ -101,9 +101,9 @@ fun ChatLocationBubble(content: LocationContent?, flash: Boolean, onLongPress: (
                 )
             },
     ) {
-        Box(Modifier.fillMaxWidth().height(120.dp).clipToBounds()) {
+        Box(Modifier.fillMaxWidth().height(86.dp).clipToBounds()) {
             Canvas(Modifier.matchParentSize()) {
-                val pinWidth = 28.dp.toPx()
+                val pinWidth = 20.dp.toPx()
                 if (map != null) {
                     drawCover(map)
                     if (dark) drawRect(Color.Black.copy(alpha = 0.36f))
@@ -115,30 +115,30 @@ fun ChatLocationBubble(content: LocationContent?, flash: Boolean, onLongPress: (
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Canvas(Modifier.size(22.dp, 28.dp)) {
+            Canvas(Modifier.size(15.dp, 19.dp)) {
                 drawPin(size.width / 2f, size.height, size.width, gray, surface, null)
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Line(content?.name.orEmpty(), colors.label, 18.sp, bold = true)
+                Line(content?.name.orEmpty(), colors.label, 15.sp, bold = true)
                 if (content != null && content.address.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Line(content.address, colors.secondaryLabel, 15.sp, lines = 2)
+                    Spacer(Modifier.height(1.dp))
+                    Line(content.address, colors.secondaryLabel, 12.sp, lines = 2)
                 }
             }
         }
-        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
+        Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(0.5.dp).background(colors.separator))
         Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Canvas(Modifier.size(22.dp)) { drawNavArrow(gray) }
-            Spacer(Modifier.width(14.dp))
-            Box(Modifier.weight(1f)) { Line("查看位置", colors.label, 17.sp) }
-            Canvas(Modifier.size(14.dp, 18.dp)) { drawChevron(gray, 2.dp.toPx()) }
+            Canvas(Modifier.size(15.dp)) { drawNavArrow(gray) }
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) { Line("查看位置", colors.label, 14.sp) }
+            Canvas(Modifier.size(9.dp, 13.dp)) { drawChevron(gray, 1.6.dp.toPx()) }
         }
     }
 }
@@ -337,21 +337,21 @@ private fun DrawScope.drawVirtualMap(dark: Boolean) {
     val road = if (dark) Color(0xFF4A515A) else Color(0xFFF7F8F9)
     drawRect(land)
     fun blockAt(l: Float, t: Float, r: Float, b: Float) {
-        drawRoundRect(block, Offset(w * l, h * t), Size(w * (r - l), h * (b - t)), CornerRadius(4 * u))
+        drawRoundRect(block, Offset(w * l, h * t), Size(w * (r - l), h * (b - t)), CornerRadius(3 * u))
     }
     blockAt(0.02f, 0.05f, 0.23f, 0.40f)
     blockAt(0.02f, 0.56f, 0.21f, 0.97f)
     blockAt(0.33f, 0.04f, 0.52f, 0.18f)
     blockAt(0.76f, 0.04f, 0.93f, 0.20f)
-    drawRoundRect(park, Offset(w * 0.30f, h * 0.26f), Size(w * 0.40f, h * 0.66f), CornerRadius(14 * u))
+    drawRoundRect(park, Offset(w * 0.30f, h * 0.26f), Size(w * 0.40f, h * 0.66f), CornerRadius(10 * u))
     val river = Path().apply {
         moveTo(w * 0.70f, -4 * u)
         cubicTo(w * 0.72f, h * 0.30f, w * 0.84f, h * 0.56f, w * 1.06f, h * 0.84f)
     }
     drawPath(river, water, style = Stroke(width = w * 0.075f, cap = StrokeCap.Round))
-    drawLine(road, Offset(0f, h * 0.45f), Offset(w * 0.66f, h * 0.17f), 5 * u)
-    drawLine(road, Offset(w * 0.26f, 0f), Offset(w * 0.29f, h), 5 * u)
-    drawLine(road, Offset(w * 0.28f, h * 0.20f), Offset(w * 0.64f, h * 0.20f), 3 * u)
-    drawLine(road, Offset(w * 0.40f, h), Offset(w, h * 0.50f), 6 * u)
-    drawLine(road, Offset(w * 0.90f, 0f), Offset(w * 0.80f, h * 0.30f), 3 * u)
+    drawLine(road, Offset(0f, h * 0.45f), Offset(w * 0.66f, h * 0.17f), 4 * u)
+    drawLine(road, Offset(w * 0.26f, 0f), Offset(w * 0.29f, h), 4 * u)
+    drawLine(road, Offset(w * 0.28f, h * 0.20f), Offset(w * 0.64f, h * 0.20f), 2.5f * u)
+    drawLine(road, Offset(w * 0.40f, h), Offset(w, h * 0.50f), 5 * u)
+    drawLine(road, Offset(w * 0.90f, 0f), Offset(w * 0.80f, h * 0.30f), 2.5f * u)
 }

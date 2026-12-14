@@ -1,7 +1,6 @@
 package com.island.phone.app.chat.conversation
 
 import android.Manifest
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,14 +24,14 @@ import com.island.phone.ui.dialog.IosToast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// 卡片类消息（P9-1f）：拍一拍的提示行，以及「位置」「分享歌曲」「拍一拍」的弹窗和发送。卡片外观在 ChatCards.kt。
+// 卡片类消息（P9-1f）：拍一拍的提示行，以及「位置」「拍一拍」的弹窗和发送。卡片外观在 ChatCards.kt。
 // 位置先选「当前位置」或「虚拟位置」：当前位置用手机定位填好地点名和地址并记下经纬度（卡片显示真实地图），虚拟位置自己随便填（卡片显示示意地图）。
-// 歌曲会读剪贴板里音乐软件复制的链接自动填好，发出前再去读封面
+// 歌曲卡片不在这里发：真实音乐软件分享进来的走 ChatShare.kt，岛屿机自己的音乐 App 做好后从那边分享
 
 // 拍一拍那一行居中提示的文字：A 拍了拍 B；读不出来时就叫「拍了拍」
 fun patText(m: MessageEntity): String = PatContent.parse(m.content)?.line() ?: "拍了拍"
 
-// 对话页里「位置」「分享歌曲」「拍一拍」的状态和动作。onSent：我发出了一条新的
+// 对话页里「位置」「拍一拍」的状态和动作。onSent：我发出了一条新的
 class ConversationCards(
     private val repo: ChatMessageRepository,
     private val scope: CoroutineScope,
@@ -43,14 +42,11 @@ class ConversationCards(
 ) {
     var locationChoiceVisible by mutableStateOf(false)
     var locationVisible by mutableStateOf(false)
-    var musicVisible by mutableStateOf(false)
     var toastVisible by mutableStateOf(false)
     var toastText by mutableStateOf("")
     var wantLocation by mutableStateOf(false)
-    var wantMusic by mutableStateOf(false)
     var locationTitle by mutableStateOf("位置")
     var locationPrefill by mutableStateOf(listOf("", ""))
-    var musicPrefill by mutableStateOf(listOf("", "", ""))
     private var spotLat: Double? = null
     private var spotLng: Double? = null
     private var locating = false
@@ -100,21 +96,6 @@ class ConversationCards(
         }
     }
 
-    fun openMusic() {
-        wantMusic = true
-    }
-
-    // 剪贴板里是音乐链接就先填好
-    fun showMusic(clip: String) {
-        val song = parseSong(clip)
-        musicPrefill = if (musicSource(song.url) != "音乐") {
-            listOf(song.url, song.title, song.artist)
-        } else {
-            listOf("", "", "")
-        }
-        musicVisible = true
-    }
-
     private fun say(text: String) {
         toastText = text
         toastVisible = true
@@ -132,28 +113,6 @@ class ConversationCards(
         spotLat = null
         spotLng = null
         send(MessageKind.LOCATION, content.encode())
-    }
-
-    // 链接栏可以直接粘整段分享文字；发出前先去读封面和歌名，填了的歌名歌手优先
-    fun submitMusic(linkText: String, titleText: String, artistText: String) {
-        musicVisible = false
-        val song = parseSong(linkText)
-        val title = titleText.trim().ifEmpty { song.title }
-        if (title.isEmpty() && song.url.isEmpty()) {
-            say("歌名要填")
-            return
-        }
-        val artist = artistText.trim()
-        scope.launch {
-            say("正在读取歌曲…")
-            val read = MusicResolve.fromShare(linkText, title, artist)
-            toastVisible = false
-            val content = read.copy(
-                title = title.ifEmpty { read.title },
-                artist = artist.ifEmpty { read.artist },
-            )
-            send(MessageKind.MUSIC, content.encode())
-        }
     }
 
     // 拍一拍对方：一行「我的名字 拍了拍 对方名字」，不让对方自动回复
@@ -174,7 +133,7 @@ class ConversationCards(
     }
 }
 
-// 位置、分享歌曲的选择、填写弹窗和提示条，盖在对话页最上面
+// 位置的选择、填写弹窗和提示条，盖在对话页最上面
 @Composable
 fun ConversationCardsLayer(c: ConversationCards) {
     val context = LocalContext.current
@@ -190,12 +149,6 @@ fun ConversationCardsLayer(c: ConversationCards) {
         } else {
             permission.launch(names)
         }
-    }
-    LaunchedEffect(c.wantMusic) {
-        if (!c.wantMusic) return@LaunchedEffect
-        c.wantMusic = false
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        c.showMusic(clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
     }
     IosChoiceDialog(
         visible = c.locationChoiceVisible,
@@ -219,20 +172,6 @@ fun ConversationCardsLayer(c: ConversationCards) {
         cancelText = "取消",
         onSave = { values -> c.submitLocation(values.getOrElse(0) { "" }, values.getOrElse(1) { "" }) },
         onDismiss = { c.locationVisible = false },
-    )
-    IosFormDialog(
-        visible = c.musicVisible,
-        title = "分享歌曲",
-        fields = listOf(
-            FormField(label = "链接", maxLength = 300),
-            FormField(label = "歌名", maxLength = 40),
-            FormField(label = "歌手", maxLength = 40),
-        ),
-        values = c.musicPrefill,
-        saveText = "发送",
-        cancelText = "取消",
-        onSave = { v -> c.submitMusic(v.getOrElse(0) { "" }, v.getOrElse(1) { "" }, v.getOrElse(2) { "" }) },
-        onDismiss = { c.musicVisible = false },
     )
     IosToast(visible = c.toastVisible, text = c.toastText, onDismiss = { c.toastVisible = false })
 }
